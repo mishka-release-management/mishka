@@ -1,4 +1,5 @@
 import { Command, CommanderError } from 'commander';
+import { registerDoctor } from './commands/doctor.js';
 import { registerInit } from './commands/init.js';
 import { registerValidate } from './commands/validate.js';
 import type { CliContext } from './context.js';
@@ -26,6 +27,7 @@ export async function run(argv: string[], context: CliContext): Promise<number> 
   // One line per command.
   registerInit(program, execute);
   registerValidate(program, execute);
+  registerDoctor(program, execute);
 
   try {
     await program.parseAsync(argv, { from: 'user' });

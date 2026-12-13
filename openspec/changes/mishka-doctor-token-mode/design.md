@@ -48,6 +48,14 @@ Every probe body is invalid by construction, which a unit test pins down: each p
 
 The CLI prints a table grouped by repo, with OK or MISSING per permission, then the token's login and type. Any MISSING or unreachable repo exits 1. A missing token exits 2, as in #16.
 
+### Settled during the build
+
+- The meta repo is the `origin` remote of the directory that holds `mishka.yml`, as in `mishka init`. Without one, doctor exits 1 and says so.
+- Doctor reads and parses `mishka.yml` only. It does not call `validateSetup`, which also checks branches and `.mishka.yml` files.
+- Only the permissions in the table are probed, so no read of issues is sent. The scopes header and the login come from one `GET /user`.
+- A token with no scope can read a public repository, so read rows there are OK.
+- An empty repository answers 404 to the contents probe; that counts as readable.
+
 ## Risks / Trade-offs
 
 - [If GitHub ever accepted one of the invalid bodies, a probe would write] → The bodies omit fields GitHub documents as required, and the test pins that down. Doctor stays read-only by design.
