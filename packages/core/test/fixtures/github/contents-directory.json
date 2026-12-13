@@ -1,0 +1,14 @@
+{
+  "status": 200,
+  "headers": {
+    "content-type": "application/json; charset=utf-8",
+    "x-ratelimit-remaining": "4999"
+  },
+  "body": [
+    {
+      "type": "file",
+      "name": "a.yml",
+      "path": ".mishka.yml/a.yml"
+    }
+  ]
+}
