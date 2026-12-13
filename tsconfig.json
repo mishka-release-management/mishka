@@ -1,0 +1,9 @@
+{
+  // Type-checks every package from source, so it needs no prior build.
+  "extends": "./tsconfig.base.json",
+  "compilerOptions": {
+    "noEmit": true,
+    "paths": { "@mishka/core": ["./packages/core/src/index.ts"] }
+  },
+  "include": ["packages/*/src", "packages/*/test", "test", "*.config.ts"]
+}

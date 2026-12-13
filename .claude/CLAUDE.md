@@ -13,7 +13,7 @@ Mishka is GitHub-native release orchestration for teams that ship several reposi
 The full workflow, with the board columns and the OpenSpec step each one maps to, is in `docs/contributing/workflow.md`. Follow it exactly. In short:
 
 1. **Plan first.** One issue is one OpenSpec change, named after the issue. Use `/openspec-propose` to write the proposal, spec delta, design and tasks. Put the issue number in `proposal.md`, and copy the issue's requirements and scenarios into the spec delta under the capability the issue names.
-2. **Commit the plan and stop.** Create a `feature/`, `fix/` or `chore/` branch from `dev` named `<type>/<issue-number>-<change-name>`, commit only the change artifacts, open a draft pull request and move the issue to **Review Requested**. Do not write source code until the maintainer comments `plan approved`.
+2. **Commit the plan and stop.** Create a `feature/`, `fix/` or `chore/` branch from `develop` named `<type>/<issue-number>-<change-name>`, commit only the change artifacts, open a draft pull request and move the issue to **Review Requested**. Do not write source code until the maintainer comments `plan approved`.
 3. **Build.** Use `/openspec-apply-change`. Every scenario becomes at least one test whose name contains the scenario title.
 4. **Review.** The orchestrator reviews the code, then the maintainer does the final review. Requested changes come back through **Changes Requested**.
 5. **Archive.** After merge, run `/openspec-archive-change`.
@@ -24,7 +24,7 @@ The `work-issue` skill walks through these steps for one issue.
 
 ## Repository layout
 
-The planned layout below arrives with the workspace scaffold issue (#1). Until then, only `docs/` and `openspec/` exist.
+`packages/`, `docs/` and `openspec/` exist today. `schemas/` and `templates/` arrive with the issues that need them.
 
 ```text
 packages/
@@ -39,7 +39,7 @@ openspec/ # live specs (specs/) and in-flight changes (changes/)
 
 ## Commands
 
-These work once the workspace scaffold (#1) has landed.
+`schemas` and `secrets:scan` arrive with their own issues; the rest work today.
 
 ```bash
 pnpm install
