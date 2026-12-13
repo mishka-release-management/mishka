@@ -1,0 +1,7 @@
+dist
+pnpm-lock.yaml
+# Prose and generated agent tooling are not formatted.
+*.md
+.agents
+.claude
+openspec
