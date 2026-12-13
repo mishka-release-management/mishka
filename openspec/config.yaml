@@ -12,6 +12,8 @@ context: |
   Mishka only edits issue content inside its own mishka:begin/mishka:end markers,
   audit event comments are append-only, and every command and handler is idempotent.
   Mishka is GitHub-only; do not plan other platforms or providers unless the issue asks.
+  Design context for the MVP is docs/design/mvp-spec.md. It is context, not a live
+  spec: openspec/specs/ holds only behavior that exists.
 
 rules:
   proposal:
