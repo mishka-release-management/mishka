@@ -46,3 +46,11 @@ export {
   writeSection,
 } from './render/sections.js';
 export type { Section } from './render/sections.js';
+export {
+  ManifestCorruptError,
+  ManifestV1,
+  parseManifest,
+  serializeManifest,
+  writeManifest,
+  type Manifest,
+} from './state/manifest.js';
