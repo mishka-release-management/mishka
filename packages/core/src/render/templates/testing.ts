@@ -11,7 +11,7 @@ _{{.}}_
 
 {{/note}}
 {{#prs}}
-- [ ] [#{{number}}]({{url}}) {{title}} (by {{author}})
+- [ ] <!-- mishka:item {{id}} {{fingerprint}} --> [#{{number}}]({{url}}) {{title}} (by {{author}})
 {{/prs}}
 {{^prs}}
 No pull requests to test.

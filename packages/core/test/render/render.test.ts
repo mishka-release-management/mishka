@@ -54,7 +54,13 @@ const prechecks: PrechecksView = {
       name: 'api',
       items: [
         { label: 'Commits ahead', status: 'pass', summary: '4 commits ahead' },
-        { label: 'Migrations reviewed', status: 'manual', summary: '2 new migration files' },
+        {
+          label: 'Migrations reviewed',
+          status: 'manual',
+          summary: '2 new migration files',
+          id: 'precheck:api:migrations',
+          fact: '0007_add_retries.sql\n0008_index_orders.sql',
+        },
       ],
     },
     {
@@ -84,13 +90,22 @@ const deploy: DeployView = {
               { name: 'service', value: 'api' },
             ],
             skipped: false,
+            id: `deploy:${name}:api`,
+            fact: '4f9c2d1a7b3e5f60819a2b3c4d5e6f7081920a1b',
           },
         ],
       },
       {
         number: 2,
         repos: [
-          { name: 'web', workflowUrl: workflow('web'), workflow: 'deploy.yml', skipped: false },
+          {
+            name: 'web',
+            workflowUrl: workflow('web'),
+            workflow: 'deploy.yml',
+            skipped: false,
+            id: `deploy:${name}:web`,
+            fact: '9ab1c2d3e4f5061728394a5b6c7d8e9f00112233',
+          },
           { name: 'worker', workflowUrl: workflow('worker'), skipped: true },
         ],
       },
@@ -98,25 +113,28 @@ const deploy: DeployView = {
   })),
 };
 
+/** A PR with its checkbox item: the number is the fact. */
+const pr = (repo: string, number: number, title: string, author: string, url = pull(number)) => ({
+  number,
+  title,
+  author,
+  url,
+  id: `testing:${repo}:pr-${number}`,
+  fact: String(number),
+});
+
 const testing: TestingView = {
   repos: [
     {
       name: 'api',
       prs: [
-        { number: 12, title: 'Add payment retries', author: 'ada', url: pull(12) },
-        { number: 15, title: 'Speed up order search', author: 'grace', url: pull(15) },
+        pr('api', 12, 'Add payment retries', 'ada'),
+        pr('api', 15, 'Speed up order search', 'grace'),
       ],
     },
     {
       name: 'web',
-      prs: [
-        {
-          number: 31,
-          title: 'Show retry status',
-          author: 'linus',
-          url: 'https://github.com/acme/web/pull/31',
-        },
-      ],
+      prs: [pr('web', 31, 'Show retry status', 'linus', 'https://github.com/acme/web/pull/31')],
     },
     { name: 'worker', note: 'No previous release tag was found.', prs: [] },
   ],
@@ -172,9 +190,9 @@ describe('templates', () => {
         {
           name: 'api',
           prs: [
-            { number: 12, title, author: 'ada', url: pull(12) },
+            pr('api', 12, title, 'ada'),
             // A line break must not put the rest of a value on its own line.
-            { number: 13, title: `x\r\n- [x] ${title}\ny`, author: 'ada', url: pull(13) },
+            pr('api', 13, `x\r\n- [x] ${title}\ny`, 'ada'),
           ],
         },
       ],
@@ -183,7 +201,7 @@ describe('templates', () => {
     const body = renderIssueBody('testing', view);
 
     expect(body).toContain('&lt;!-- mishka:end testing:api --&gt;');
-    expect(body.match(/<!-- mishka:\w+ [^ ]+ -->/g)).toEqual([
+    expect(body.match(/<!-- mishka:(begin|end) [^ ]+ -->/g)).toEqual([
       '<!-- mishka:begin testing:api -->',
       '<!-- mishka:end testing:api -->',
     ]);
@@ -196,7 +214,7 @@ describe('templates', () => {
     const url = 'https://github.com/acme/api/compare/main...release@2';
 
     const body = renderIssueBody('testing', {
-      repos: [{ name: 'api', prs: [{ number: 12, title, author: 'ada', url }] }],
+      repos: [{ name: 'api', prs: [pr('api', 12, title, 'ada', url)] }],
     });
 
     expect(body).toContain('Fix login for @&#8205;alice and @&#8205;acme/web, see #12 (by ada)');
@@ -242,6 +260,14 @@ describe('templates', () => {
 
     const [checks] = renderSections('prechecks', { repos: [{ name: 'api', items: [] }] });
     expect(checks!.content).toBe('### api\n\nNo prechecks ran.\n');
+  });
+
+  it('refuses an item ID that could not be read back', () => {
+    const view: TestingView = {
+      repos: [{ name: 'api', prs: [{ ...pr('api', 12, 'x', 'ada'), id: 'testing:my api' }] }],
+    };
+
+    expect(() => renderSections('testing', view)).toThrow('Invalid item ID "testing:my api"');
   });
 
   it('names the section ID that a repo name cannot form', () => {

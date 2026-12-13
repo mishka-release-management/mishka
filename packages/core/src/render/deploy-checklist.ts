@@ -7,8 +7,17 @@ type DeployRepo = DeployView['environments'][number]['steps'][number]['repos'][n
 
 function deployRepo(repo: ResolvedRepo, manifest: Manifest, environment: string): DeployRepo {
   // A repo the manifest does not list counts as changed, so that it gets a checkbox.
-  const skipped = manifest.repos[repo.name]?.status === 'unchanged';
-  if (!repo.deploy) return { name: repo.name, skipped };
+  const released = manifest.repos[repo.name];
+  const item =
+    released?.status === 'unchanged'
+      ? { skipped: true as const }
+      : {
+          skipped: false as const,
+          id: `deploy:${environment}:${repo.name}`,
+          // A new SHA unticks the box.
+          fact: released?.sha ?? '',
+        };
+  if (!repo.deploy) return { name: repo.name, ...item };
 
   const { workflow, inputs = {} } = repo.deploy;
   return {
@@ -19,7 +28,7 @@ function deployRepo(repo: ResolvedRepo, manifest: Manifest, environment: string)
       name,
       value: value.replaceAll('{environment}', () => environment),
     })),
-    skipped,
+    ...item,
   };
 }
 

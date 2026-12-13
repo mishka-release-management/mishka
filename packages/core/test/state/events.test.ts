@@ -110,6 +110,17 @@ const EXAMPLES: [AuditEvent, string][] = [
     { v: 1, type: 'backmerge.required', repo: 'api', commits: [SHA, OLD_SHA, SHA], at },
     '**api** needs a backmerge: 3 commits are missing from the source branch.',
   ],
+  [
+    {
+      v: 1,
+      type: 'checklist.changed',
+      section: 'precheck:api',
+      reset: [{ item: 'precheck:api:migrations', text: 'Migrations reviewed (1 file)' }],
+      removed: [{ item: 'precheck:api:pr-14', text: '#14 Add payment retries' }],
+      at,
+    },
+    'In **precheck:api**, 1 ticked item was reset because what it checks changed: Migrations reviewed (1 file). 1 ticked item was removed: #14 Add payment retries.',
+  ],
 ];
 
 const example = <Type extends AuditEvent['type']>(type: Type) =>
@@ -159,6 +170,42 @@ describe('Audit events', () => {
       expect(visible.match(/[.!?](\s|$)/g)?.length).toBeOneOf([1, 2]);
     },
   );
+
+  it('Render a checklist.changed event', () => {
+    const [event, visible] = example('checklist.changed');
+
+    const [header, prose] = renderEventComment(event).split('\n');
+
+    expect(header).toBe(`<!-- mishka:event ${JSON.stringify(event)} -->`);
+    expect(prose).toBe(visible);
+  });
+
+  it('words a checklist change with several items, or only removals', () => {
+    const [event] = example('checklist.changed');
+    const items = [
+      { item: 'a', text: 'One' },
+      { item: 'b', text: 'Two' },
+    ];
+
+    expect(renderEventComment({ ...event, reset: items, removed: [] })).toContain(
+      '\nIn **precheck:api**, 2 ticked items were reset because what they check changed: One; Two.',
+    );
+    expect(renderEventComment({ ...event, reset: [], removed: items })).toContain(
+      '\nIn **precheck:api**, 2 ticked items were removed: One; Two.',
+    );
+  });
+
+  it('refuses a checklist change that names no item, as the published schema does', () => {
+    const [event] = example('checklist.changed');
+    const empty = { ...event, reset: [], removed: [] };
+    const file = new URL('../../../../schemas/audit-event.schema.json', import.meta.url);
+    const validate = new Ajv2020({ validateFormats: false }).compile(
+      JSON.parse(readFileSync(file, 'utf8')),
+    );
+
+    expect(() => renderEventComment(empty)).toThrow('Must name an item');
+    expect(validate(empty)).toBe(false);
+  });
 
   it('Parse events back', async () => {
     const events = EXAMPLES.slice(0, 5).map(([event]) => event);

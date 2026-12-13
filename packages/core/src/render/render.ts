@@ -2,9 +2,10 @@
  * Renders the release issue and its sub-issues. Each issue is a frame, written once, plus
  * Mishka-owned sections. Builders pass data in; the wording lives in `templates/`.
  */
+import { createHash } from 'node:crypto';
 import Mustache from 'mustache';
 
-import { writeSection } from './sections.js';
+import { ID, writeSection } from './sections.js';
 import { deploy } from './templates/deploy.js';
 import { prechecks } from './templates/prechecks.js';
 import { release } from './templates/release.js';
@@ -25,10 +26,21 @@ export interface ReleaseView {
   }[];
 }
 
+/** What a checkbox stands for, so that a person's tick can survive a re-render. */
+export interface CheckboxItem {
+  /** Stable across renders, such as `precheck:api:migrations`. Follows the section ID grammar. */
+  id: string;
+  /** A tick is kept for as long as this string stays the same. Only its fingerprint is shown. */
+  fact: string;
+}
+
 export interface PrechecksView {
   repos: {
     name: string;
-    items: { label: string; status: 'pass' | 'fail' | 'warn' | 'manual'; summary: string }[];
+    /** Only a manual item has a checkbox. */
+    items: ({ label: string; summary: string } & (
+      ({ status: 'manual' } & CheckboxItem) | { status: 'pass' | 'fail' | 'warn' }
+    ))[];
   }[];
 }
 
@@ -37,15 +49,14 @@ export interface DeployView {
     name: string;
     steps: {
       number: number;
-      repos: {
+      repos: ({
         name: string;
         workflowUrl?: string;
         /** The workflow's file name, absent when the repo has no deploy workflow. */
         workflow?: string;
         /** What to run the workflow with, in config order. */
         inputs?: { name: string; value: string }[];
-        skipped: boolean;
-      }[];
+      } & (({ skipped: false } & CheckboxItem) | { skipped: true }))[];
     }[];
   }[];
 }
@@ -54,7 +65,7 @@ export interface TestingView {
   repos: {
     name: string;
     note?: string;
-    prs: { number: number; title: string; author: string; url: string }[];
+    prs: ({ number: number; title: string; author: string; url: string } & CheckboxItem)[];
   }[];
 }
 
@@ -73,6 +84,15 @@ export interface RenderedSection {
 }
 
 const RESULTS = { pass: 'Pass', fail: 'Fail', warn: 'Warning', manual: 'Manual' };
+
+const ITEM_ID = new RegExp(`^${ID}$`);
+
+/** The item with what its marker shows. An ID the reader cannot match would lose ticks. */
+function marked<Item extends CheckboxItem>(item: Item): Item & { fingerprint: string } {
+  if (!ITEM_ID.test(item.id)) throw new Error(`Invalid item ID "${item.id}"`);
+  const fingerprint = createHash('sha256').update(item.fact).digest('hex').slice(0, 12);
+  return { ...item, fingerprint };
+}
 
 interface Layout<View> {
   frame: string;
@@ -105,7 +125,7 @@ const layouts: { [Kind in IssueKind]: Layout<IssueViews[Kind]> } = {
         data: {
           name,
           items: items.map((item) => ({
-            ...item,
+            ...(item.status === 'manual' ? marked(item) : item),
             manual: item.status === 'manual',
             result: RESULTS[item.status],
           })),
@@ -123,7 +143,7 @@ const layouts: { [Kind in IssueKind]: Layout<IssueViews[Kind]> } = {
           steps: steps.map(({ number, repos }) => ({
             label: `Step ${number}${repos.length > 1 ? ' (parallel)' : ''}`,
             repos: repos.map((repo) => ({
-              ...repo,
+              ...(repo.skipped ? repo : marked(repo)),
               workflow: repo.workflow && new CodeSpan(repo.workflow),
               // `lead` is what joins an input to the text before it.
               inputs: repo.inputs?.map(({ name, value }, index) => ({
@@ -138,7 +158,11 @@ const layouts: { [Kind in IssueKind]: Layout<IssueViews[Kind]> } = {
   testing: {
     frame: testing.frame,
     sections: ({ repos }) =>
-      repos.map((repo) => ({ id: `testing:${repo.name}`, template: testing.repo, data: repo })),
+      repos.map((repo) => ({
+        id: `testing:${repo.name}`,
+        template: testing.repo,
+        data: { ...repo, prs: repo.prs.map(marked) },
+      })),
   },
 };
 

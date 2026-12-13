@@ -7,7 +7,7 @@ The checks for each repository. Tick a manual item once you have verified it.
   repo: `### {{name}}
 
 {{#items}}
-{{#manual}}- [ ] {{/manual}}{{^manual}}- **{{result}}:** {{/manual}}{{label}}{{#summary}}: {{.}}{{/summary}}
+{{#manual}}- [ ] <!-- mishka:item {{id}} {{fingerprint}} --> {{/manual}}{{^manual}}- **{{result}}:** {{/manual}}{{label}}{{#summary}}: {{.}}{{/summary}}
 {{/items}}
 {{^items}}
 No prechecks ran.
