@@ -49,3 +49,11 @@ export {
   renderEventComment,
 } from './state/events.js';
 export type { AuditEvent } from './state/events.js';
+export {
+  ManifestCorruptError,
+  ManifestV1,
+  parseManifest,
+  serializeManifest,
+  writeManifest,
+  type Manifest,
+} from './state/manifest.js';

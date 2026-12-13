@@ -9,6 +9,7 @@ import { z } from 'zod';
 import { publishedJsonSchemas } from '../config/json-schema.js';
 import { listComments, type IssueComment, type IssueRef } from '../github/adapters/issues.js';
 import type { GitHubClient } from '../github/client.js';
+import { FullSha } from './sha.js';
 
 const text = z.string().min(1);
 /** Text that people read, so blank is as good as missing. */
@@ -41,8 +42,8 @@ export const AuditEventV1 = z.discriminatedUnion('type', [
         z.strictObject({
           repo: text,
           /** `null` in rev 1, where there is no earlier SHA. */
-          old_sha: text.nullable(),
-          new_sha: text,
+          old_sha: FullSha.nullable(),
+          new_sha: FullSha,
           compare_url: url.optional(),
         }),
       )
@@ -59,22 +60,22 @@ export const AuditEventV1 = z.discriminatedUnion('type', [
     environment: text,
     run_id: z.number().int().positive(),
     run_url: url,
-    sha: text,
+    sha: FullSha,
     conclusion: text,
   }),
   event('deploy.mismatch', {
     repo: text,
     environment: text,
-    deployed_sha: text,
-    manifest_sha: text,
+    deployed_sha: FullSha,
+    manifest_sha: FullSha,
   }),
   event('gate.passed', { gate: text, environment: text, reason: prose.optional() }),
   event('gate.waived', { gate: text, environment: text, reason: prose }),
-  event('tag.created', { repo: text, tag: text, sha: text }),
+  event('tag.created', { repo: text, tag: text, sha: FullSha }),
   event('backmerge.required', {
     repo: text,
     /** SHAs missing from the source branch. */
-    commits: z.array(text).min(1),
+    commits: z.array(FullSha).min(1),
   }),
 ]);
 

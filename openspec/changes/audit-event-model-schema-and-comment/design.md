@@ -56,7 +56,7 @@ SHAs show as their first 7 characters in code spans; the header keeps them whole
 
 ### Header format and escaping
 
-The header is the comment's first line: `<!-- mishka:event {json} -->`. As in the manifest (#25), `<` and `>` in the JSON are written `<` and `>`, so free text such as a waiver reason can never end the comment early.
+The header is the comment's first line: `<!-- mishka:event {json} -->`. As in the manifest (#25), `<` and `>` in the JSON are written as `\u003c` and `\u003e`, so free text such as a waiver reason can never end the comment early.
 
 ### Reading back
 

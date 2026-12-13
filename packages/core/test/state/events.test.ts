@@ -212,10 +212,10 @@ describe('Audit events', () => {
   it('reads a version 1 header as it was written', () => {
     const body =
       '<!-- mishka:event {"v":1,"type":"deploy.run","repo":"api","environment":"uat",' +
-      `"run_id":123456,"run_url":"${RUN_URL}","sha":"def456","conclusion":"success",` +
+      `"run_id":123456,"run_url":"${RUN_URL}","sha":"${SHA}","conclusion":"success",` +
       '"at":"2026-12-10T14:02:00Z"} -->\n**api** deployed `def456` to uat.';
 
-    expect(read(body)).toMatchObject({ type: 'deploy.run', sha: 'def456', run_id: 123456 });
+    expect(read(body)).toMatchObject({ type: 'deploy.run', sha: SHA, run_id: 123456 });
   });
 
   it.each([
@@ -255,6 +255,30 @@ describe('Audit events', () => {
     ['a link that is not http', { ...example('deploy.run')[0], run_url: 'javascript:alert(1)' }],
   ])('refuses to render %s', (_, event) => {
     expect(() => renderEventComment(event as AuditEvent)).toThrow();
+  });
+
+  it.each([
+    [
+      'manifest.revised',
+      'old_sha',
+      (sha: string) => ({ repos: [{ repo: 'api', old_sha: sha, new_sha: SHA }] }),
+    ],
+    [
+      'manifest.revised',
+      'new_sha',
+      (sha: string) => ({ repos: [{ repo: 'api', old_sha: null, new_sha: sha }] }),
+    ],
+    ['deploy.run', 'sha', (sha: string) => ({ sha })],
+    ['deploy.mismatch', 'deployed_sha', (sha: string) => ({ deployed_sha: sha })],
+    ['deploy.mismatch', 'manifest_sha', (sha: string) => ({ manifest_sha: sha })],
+    ['tag.created', 'sha', (sha: string) => ({ sha })],
+    ['backmerge.required', 'commits', (sha: string) => ({ commits: [SHA, sha] })],
+  ] as const)('requires a full 40-character hex SHA in %s %s', (type, _, withSha) => {
+    for (const sha of [SHA.slice(0, 7), SHA.slice(1), `${SHA}0`, 'z'.repeat(40)]) {
+      const event = { ...example(type)[0], ...withSha(sha) } as AuditEvent;
+
+      expect(() => renderEventComment(event)).toThrow('full 40-character SHA');
+    }
   });
 
   it('publishes a schema that accepts every event type and rejects unknown keys', () => {
