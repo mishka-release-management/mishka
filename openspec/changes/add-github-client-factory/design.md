@@ -23,7 +23,7 @@ The scaffold (#9) gives `packages/core` with tsup, vitest and strict TypeScript,
 
 The client is shared infrastructure for release logic, so it belongs in core. Planned files:
 
-- `client.ts`: `createGitHubClient(options)` returning `{ rest, graphql, calls, reportCallBudget() }`.
+- `client.ts`: `createGitHubClient(options)` resolving to `{ rest, paginate, graphql, calls, reportCallBudget() }`.
 - `auth.ts`: the `AuthStrategy` type and `selfManagedTokenAuth({ env, runGh })`, which resolves the token in the spec's order.
 - `errors.ts`: `GitHubAuthError` and `GitHubApiError`, each carrying `exitCode: 2`, with the token stripped from messages.
 - `../logger.ts`: a minimal `Logger` interface (`debug`, `info`, `warn`, `error`) and a no-op default. The CLI and App supply real loggers later.
@@ -36,7 +36,7 @@ We compose `@octokit/core` with `plugin-rest-endpoint-methods`, `plugin-paginate
 
 `GH_TOKEN`, then `GITHUB_TOKEN`, then `gh auth token`. The issue names `GH_TOKEN` and `gh`. `GITHUB_TOKEN` is added because it is the variable GitHub Actions sets, and it's the same order the `gh` CLI itself uses, so users get no surprises. `gh auth token` runs through `execFile` with a 5-second timeout and no shell. The runner is injected, so tests never start a real process.
 
-Auth resolves lazily, on the first request, and is cached for the client's life. That keeps `--dry-run` paths that make no calls from failing on a missing token.
+`selfManagedTokenAuth` resolves lazily and caches the result, so building the strategy does nothing. `createGitHubClient` is async and asks the strategy for a token once before returning, because the "No token available" scenario requires creation itself to fail. A path that makes no GitHub calls should therefore not create a client. The client asks the strategy again before every request, so App mode (#52) can rotate installation tokens.
 
 ### Rate limits with `plugin-throttling`
 
