@@ -1,5 +1,6 @@
 /** All release logic lives in this package; the CLI and the App only call it. */
 export const CORE_PACKAGE = '@mishka/core';
+export * from './config/index.js';
 export { selfManagedTokenAuth } from './github/auth.js';
 export type { AuthStrategy, GhRunner, SelfManagedAuthOptions } from './github/auth.js';
 export { createGitHubClient } from './github/client.js';
