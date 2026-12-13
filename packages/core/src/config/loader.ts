@@ -32,36 +32,40 @@ interface MergedRepo {
   warnings: ConfigWarning[];
 }
 
-/**
- * The keys of a repo's `deploy` block that the central block overrides. The central block is
- * used whole, so an input that only the repo file sets is ignored too.
- */
-function overriddenKeys(central: Deploy, own: Deploy): string[] {
-  const inputs = Object.entries(own.inputs ?? {})
-    .filter(([name, value]) => central.inputs?.[name] !== value)
+/** Merges two `deploy` blocks leaf by leaf, and names the leaves where `own` loses. */
+function mergeDeploy(central: Deploy, own: Deploy): { deploy: Deploy; overridden: string[] } {
+  const deploy: Deploy = { workflow: central.workflow };
+  if (central.inputs || own.inputs) deploy.inputs = { ...own.inputs, ...central.inputs };
+
+  const overridden = Object.entries(own.inputs ?? {})
+    .filter(([name, value]) => deploy.inputs?.[name] !== value)
     .map(([name]) => `deploy.inputs.${name}`);
-  return own.workflow === central.workflow ? inputs : ['deploy.workflow', ...inputs];
+  if (own.workflow !== central.workflow) overridden.unshift('deploy.workflow');
+  return { deploy, overridden };
 }
 
 /**
  * Precedence, key by key. A key that both files can set must be handled here.
  * `hooks`, `prechecks`: only the repo file has them.
- * `deploy`: the central file when it sets it, otherwise the repo file.
+ * `deploy`: leaf by leaf. The central file wins where both set a leaf.
  */
 function mergeRepo(central: CentralRepo, own: RepoConfig, file: string): MergedRepo {
   const repo: ResolvedRepo = { ...central };
   if (own.hooks) repo.hooks = own.hooks;
   if (own.prechecks) repo.prechecks = own.prechecks;
 
-  const deploy = central.deploy ?? own.deploy;
-  if (deploy) repo.deploy = deploy;
+  let overridden: string[] = [];
+  if (central.deploy && own.deploy) {
+    ({ deploy: repo.deploy, overridden } = mergeDeploy(central.deploy, own.deploy));
+  } else if (own.deploy) {
+    repo.deploy = own.deploy;
+  }
 
-  const keys = central.deploy && own.deploy ? overriddenKeys(central.deploy, own.deploy) : [];
-  const warnings = keys.map((key) => ({
+  const warnings = overridden.map((key) => ({
     repo: central.name,
     key,
     file,
-    message: `"${key}" for repo "${central.name}" in ${file} is ignored: the central file's "deploy" wins`,
+    message: `"${key}" for repo "${central.name}" in ${file} is ignored: the central file's value wins`,
   }));
   return { repo, warnings };
 }

@@ -41,6 +41,18 @@ export function createGitHubConfigReader(
     return { text: Buffer.from(data.content, 'base64').toString('utf8'), file };
   }
 
+  /** A 404 on a file also covers a missing branch or repo, which must not pass as "no file". */
+  async function requireBranch(repo: string, ref: string, file: string): Promise<void> {
+    const [owner = '', name = ''] = repo.split('/');
+    try {
+      await client.rest.repos.getBranch({ owner, repo: name, branch: ref });
+    } catch (error) {
+      if (!(error instanceof GitHubApiError && error.status === 404)) throw error;
+      const message = `branch "${ref}" not found in ${repo}, or the repository is not accessible`;
+      throw new ConfigError(file, [{ path: '', message }]);
+    }
+  }
+
   return {
     async readCentral() {
       const source = await read(meta.repo, 'mishka.yml', meta.ref);
@@ -50,6 +62,10 @@ export function createGitHubConfigReader(
       }
       return source;
     },
-    readRepoFile: (repo, ref) => read(repo, '.mishka.yml', ref),
+    async readRepoFile(repo, ref) {
+      const source = await read(repo, '.mishka.yml', ref);
+      if (!source) await requireBranch(repo, ref, label(repo, '.mishka.yml', ref));
+      return source;
+    },
   };
 }

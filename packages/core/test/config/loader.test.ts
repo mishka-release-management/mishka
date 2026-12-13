@@ -54,6 +54,7 @@ async function githubReader(routes: Record<string, string>, ref?: string) {
 const CENTRAL = '/repos/acme/meta/contents/mishka.yml';
 const API_DEVELOP = '/repos/acme/api/contents/.mishka.yml?ref=develop';
 const API_MAIN = '/repos/acme/api/contents/.mishka.yml?ref=main';
+const API_BRANCH = '/repos/acme/api/branches/develop';
 
 describe('Config loading', () => {
   it('Repo file supplies repo facts', async () => {
@@ -85,7 +86,7 @@ describe('Config loading', () => {
         repo: 'api',
         key: 'deploy.workflow',
         file,
-        message: `"deploy.workflow" for repo "api" in ${file} is ignored: the central file's "deploy" wins`,
+        message: `"deploy.workflow" for repo "api" in ${file} is ignored: the central file's value wins`,
       },
     ]);
   });
@@ -161,7 +162,7 @@ deploy_order: [api]
       readRepoFile: async () => ({ text: `version: 1\ndeploy: ${own}\n`, file: '.mishka.yml' }),
     });
 
-  it('names each overridden or ignored input', async () => {
+  it('names each overridden input', async () => {
     const { config, warnings } = await load(
       "{ workflow: deploy.yml, inputs: { env: '{environment}', region: eu } }",
       "{ workflow: deploy.yml, inputs: { env: staging, region: eu, debug: 'true' } }",
@@ -169,9 +170,19 @@ deploy_order: [api]
 
     expect(config.repos[0]?.deploy).toEqual({
       workflow: 'deploy.yml',
-      inputs: { env: '{environment}', region: 'eu' },
+      inputs: { env: '{environment}', region: 'eu', debug: 'true' },
     });
-    expect(warnings.map(({ key }) => key)).toEqual(['deploy.inputs.env', 'deploy.inputs.debug']);
+    expect(warnings.map(({ key }) => key)).toEqual(['deploy.inputs.env']);
+  });
+
+  it('Repo-only deploy input is kept when the central file sets deploy', async () => {
+    const { config, warnings } = await load(
+      '{ workflow: deploy.yml }',
+      "{ workflow: deploy.yml, inputs: { debug: 'true' } }",
+    );
+
+    expect(config.repos[0]?.deploy).toEqual({ workflow: 'deploy.yml', inputs: { debug: 'true' } });
+    expect(warnings).toEqual([]);
   });
 
   it('returns no warning when both files agree', async () => {
@@ -213,11 +224,30 @@ describe('Where config is read from', () => {
 
 describe('GitHub config reader', () => {
   it('Missing repo file on GitHub', async () => {
-    const { reader } = await githubReader({ [CENTRAL]: 'contents-central' });
+    const { reader, sent } = await githubReader({
+      [CENTRAL]: 'contents-central',
+      [API_BRANCH]: 'branch-develop',
+    });
 
     const { config } = await loadConfig(reader);
 
     expect(config.repos[0]).not.toHaveProperty('hooks');
+    expect(sent).toEqual([CENTRAL, API_DEVELOP, API_BRANCH]);
+  });
+
+  it('Missing source branch is an error, not a missing file', async () => {
+    const { reader } = await githubReader({
+      [CENTRAL]: 'contents-central',
+      [API_BRANCH]: 'branch-not-found',
+    });
+
+    const error = await failure(reader);
+
+    expect(error).toBeInstanceOf(ConfigLoadError);
+    expect((error as Error).message).toBe(
+      'branch "develop" not found in acme/api, or the repository is not accessible ' +
+        '(in acme/api@develop:.mishka.yml)',
+    );
   });
 
   it('reads mishka.yml from the given ref and names the exact file', async () => {
