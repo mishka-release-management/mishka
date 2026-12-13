@@ -5,12 +5,12 @@
 import { z } from 'zod';
 import { toConfigIssues } from '../config/errors.js';
 import type { IssueRef } from '../github/adapters/issues.js';
+import { FullSha } from './sha.js';
 
 const text = z.string().min(1);
 
 const manifestRepo = z.strictObject({
-  /** The full SHA, so tags and deploy checks compare exactly. */
-  sha: z.string().regex(/^[0-9a-f]{40}$/, 'Must be a full 40-character SHA'),
+  sha: FullSha,
   status: z.enum(['changed', 'unchanged']),
 });
 
