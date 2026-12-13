@@ -74,3 +74,7 @@ export type {
   RenderedSection,
   TestingView,
 } from './render/render.js';
+export { hookJsonSchemas, HookInputV1, HookResultV1 } from './prechecks/contract.js';
+export type { HookInput, HookResult } from './prechecks/contract.js';
+export { hookChecklistLine, hookEvent, runHook } from './prechecks/hooks.js';
+export type { HookCommand, HookOutcome, RunHookOptions } from './prechecks/hooks.js';
