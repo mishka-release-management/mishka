@@ -7,3 +7,9 @@ export class UsageError extends Error {
 export class ValidationError extends Error {
   override readonly name = 'ValidationError';
 }
+
+/** The user stopped the command. Exits with code 130, as a shell does after SIGINT. */
+export class InterruptedError extends Error {
+  override readonly name = 'InterruptedError';
+  readonly exitCode = 130;
+}

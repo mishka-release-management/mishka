@@ -44,6 +44,13 @@ export const HookResultV1 = z.strictObject({
 export type HookInput = z.infer<typeof HookInputV1>;
 export type HookResult = z.infer<typeof HookResultV1>;
 
+/** `value` as a hook input. The error names each field that breaks the contract. */
+export function parseHookInput(value: unknown): HookInput {
+  const parsed = HookInputV1.safeParse(value);
+  if (!parsed.success) throw new Error(z.prettifyError(parsed.error));
+  return parsed.data;
+}
+
 /** The published hook contract JSON Schemas, keyed by file name under `schemas/`. */
 export function hookJsonSchemas(): Record<string, string> {
   return publishedJsonSchemas({

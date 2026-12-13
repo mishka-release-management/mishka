@@ -3,7 +3,7 @@ import { execFile } from 'node:child_process';
 /** Resolves with the standard output of `git <args>` run in `cwd`. */
 export type GitRunner = (args: string[], cwd: string) => Promise<string>;
 
-const runGit: GitRunner = (args, cwd) =>
+export const runGit: GitRunner = (args, cwd) =>
   new Promise((resolve, reject) => {
     execFile('git', args, { cwd }, (error, stdout) => {
       if (error) reject(error);

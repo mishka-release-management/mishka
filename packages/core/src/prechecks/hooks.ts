@@ -34,6 +34,13 @@ export interface RunHookOptions {
   cwd?: string;
   /** Added to `process.env`. */
   env?: NodeJS.ProcessEnv;
+  /**
+   * Sent to the hook instead of `input` serialised, byte for byte as UTF-8. The caller has
+   * checked that it holds `input`.
+   */
+  inputText?: string | undefined;
+  /** Aborting stops the hook's process group, and the outcome is `fail` with "stopped". */
+  signal?: AbortSignal | undefined;
 }
 
 export interface HookOutcome extends HookResult {
@@ -43,6 +50,8 @@ export interface HookOutcome extends HookResult {
   stderr?: string;
   /** Set when stdout or stderr went past the cap and the rest was dropped. */
   truncated?: true;
+  /** Set when the hook gave no valid result, so `status` and `summary` are the runner's. */
+  noResult?: true;
 }
 
 interface Output {
@@ -84,15 +93,27 @@ interface Execution {
   /** Why the shell could not be started. */
   error?: Error;
   timedOut: boolean;
+  /** The caller aborted the run. */
+  stopped: boolean;
   stdout: Output;
   stderr: Output;
 }
 
 async function execute(
   command: string,
-  options: { cwd: string; env: NodeJS.ProcessEnv; stdin: string; timeoutMs: number },
+  options: {
+    cwd: string;
+    env: NodeJS.ProcessEnv;
+    stdin: string;
+    timeoutMs: number;
+    abort: AbortSignal | undefined;
+  },
 ): Promise<Execution> {
-  const { cwd, env, stdin, timeoutMs } = options;
+  const { cwd, env, stdin, timeoutMs, abort } = options;
+  if (abort?.aborted) {
+    const none = { text: '', truncated: false };
+    return { code: null, signal: null, timedOut: false, stopped: true, stdout: none, stderr: none };
+  }
   // `detached` makes the shell lead its own process group.
   const child = spawn(command, { shell: true, detached: true, cwd, env });
   const stdout = capture(child.stdout);
@@ -103,11 +124,19 @@ async function execute(
 
   let killAt: number | undefined;
   let forceKill: NodeJS.Timeout | undefined;
-  const timer = setTimeout(() => {
+  let timedOut = false;
+  /** Asks the group to stop, and insists after the grace. Only the first call counts. */
+  const stop = () => {
+    if (killAt !== undefined) return;
     killAt = Date.now() + KILL_GRACE_MS;
     signalGroup(child, 'SIGTERM');
     forceKill = setTimeout(() => signalGroup(child, 'SIGKILL'), KILL_GRACE_MS);
+  };
+  const timer = setTimeout(() => {
+    timedOut = killAt === undefined;
+    stop();
   }, timeoutMs);
+  abort?.addEventListener('abort', stop);
 
   let drain: NodeJS.Timeout | undefined;
   child.on('exit', () => {
@@ -127,6 +156,7 @@ async function execute(
   });
   clearTimeout(timer);
   clearTimeout(drain);
+  abort?.removeEventListener('abort', stop);
 
   if (killAt !== undefined) {
     // The shell can be gone while something it started is still cleaning up, or ignoring us.
@@ -135,13 +165,15 @@ async function execute(
     clearTimeout(forceKill);
   }
 
-  return { ...end, timedOut: killAt !== undefined, stdout: stdout(), stderr: stderr() };
+  const stopped = abort?.aborted ?? false;
+  return { ...end, timedOut, stopped, stdout: stdout(), stderr: stderr() };
 }
 
 type Verdict = { result: HookResult } | { failure: string; details?: string };
 
 function judge(execution: Execution, timeoutSeconds: number): Verdict {
-  const { code, signal, error, timedOut, stdout } = execution;
+  const { code, signal, error, timedOut, stopped, stdout } = execution;
+  if (stopped) return { failure: 'stopped' };
   if (error) return { failure: 'could not start', details: error.message };
   if (timedOut) return { failure: `timed out after ${timeoutSeconds}s` };
   if (signal) return { failure: `killed by ${signal}` };
@@ -171,7 +203,8 @@ export async function runHook(
   input: HookInput,
   options: RunHookOptions = {},
 ): Promise<HookOutcome> {
-  const stdin = JSON.stringify(HookInputV1.parse(input));
+  const parsed = HookInputV1.parse(input);
+  const stdin = options.inputText ?? JSON.stringify(parsed);
   const timeoutSeconds = hook.timeout ?? DEFAULT_TIMEOUT_S;
   const directory = await mkdtemp(join(tmpdir(), 'mishka-hook-'));
   try {
@@ -184,6 +217,7 @@ export async function runHook(
       env: { ...process.env, ...options.env, MISHKA_HOOK_INPUT: file },
       stdin,
       timeoutMs: Math.min(timeoutSeconds * 1000, MAX_TIMER_MS),
+      abort: options.signal,
     });
     const durationMs = Math.round(performance.now() - started);
 
@@ -204,6 +238,7 @@ export async function runHook(
       durationMs,
       ...((!('result' in verdict) || errorText !== '') && { stderr: errorText }),
       ...((stdout.truncated || stderr.truncated) && { truncated: true as const }),
+      ...(!('result' in verdict) && { noResult: true as const }),
     };
   } finally {
     // A temp directory that will not go away must not replace the hook's outcome.

@@ -1,5 +1,6 @@
 import { Command, CommanderError } from 'commander';
 import { registerDoctor } from './commands/doctor.js';
+import { registerHookTest } from './commands/hook-test.js';
 import { registerInit } from './commands/init.js';
 import { registerValidate } from './commands/validate.js';
 import type { CliContext } from './context.js';
@@ -28,6 +29,7 @@ export async function run(argv: string[], context: CliContext): Promise<number> 
   registerInit(program, execute);
   registerValidate(program, execute);
   registerDoctor(program, execute);
+  registerHookTest(program, execute);
 
   try {
     await program.parseAsync(argv, { from: 'user' });

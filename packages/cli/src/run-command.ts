@@ -1,12 +1,13 @@
 import { GitHubApiError } from '@mishka/core';
 import type { CliContext } from './context.js';
 
-/** 0 success, 1 validation or gate failure, 2 GitHub API or auth error. */
-export type ExitCode = 0 | 1 | 2;
+/** 0 success, 1 validation or gate failure, 2 GitHub API or auth error, 130 interrupted. */
+export type ExitCode = 0 | 1 | 2 | 130;
 
-/** GitHub errors carry their own code; everything else is a failure. */
+/** GitHub and interrupt errors carry their own code; everything else is a failure. */
 export function exitCodeFor(error: unknown): ExitCode {
-  return (error as { exitCode?: unknown } | null)?.exitCode === 2 ? 2 : 1;
+  const code = (error as { exitCode?: unknown } | null)?.exitCode;
+  return code === 2 || code === 130 ? code : 1;
 }
 
 /** The one error handler: every command runs inside it. */
