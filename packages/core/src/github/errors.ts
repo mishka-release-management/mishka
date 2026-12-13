@@ -27,6 +27,21 @@ export class GitHubApiError extends Error {
   }
 }
 
+/** The issue was edited after the caller read it, so nothing was written. */
+export class GitHubConflictError extends GitHubApiError {
+  override name = 'GitHubConflictError';
+  /** The `updated_at` the caller read. */
+  readonly expectedUpdatedAt: string;
+  /** The `updated_at` the issue has now. */
+  readonly actualUpdatedAt: string;
+
+  constructor(message: string, details: { expectedUpdatedAt: string; actualUpdatedAt: string }) {
+    super(message);
+    this.expectedUpdatedAt = details.expectedUpdatedAt;
+    this.actualUpdatedAt = details.actualUpdatedAt;
+  }
+}
+
 /** The parts of Octokit's request and GraphQL errors that are read here. */
 interface OctokitFailure {
   message?: string;

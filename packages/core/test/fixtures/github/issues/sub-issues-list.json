@@ -1,0 +1,48 @@
+{
+  "status": 200,
+  "headers": {
+    "content-type": "application/json; charset=utf-8",
+    "x-ratelimit-remaining": "4999"
+  },
+  "body": [
+    {
+      "id": 9002,
+      "number": 2,
+      "title": "Release 1.4.0: api",
+      "body": "",
+      "state": "open",
+      "updated_at": "2026-12-01T10:00:00Z",
+      "html_url": "https://github.com/mishka-demo/demo-meta/issues/2",
+      "user": {
+        "login": "octocat",
+        "id": 1
+      }
+    },
+    {
+      "id": 9003,
+      "number": 3,
+      "title": "Release 1.4.0: web",
+      "body": "",
+      "state": "open",
+      "updated_at": "2026-12-01T10:00:00Z",
+      "html_url": "https://github.com/mishka-demo/demo-meta/issues/3",
+      "user": {
+        "login": "octocat",
+        "id": 1
+      }
+    },
+    {
+      "id": 9004,
+      "number": 4,
+      "title": "Release 1.4.0: worker",
+      "body": "",
+      "state": "open",
+      "updated_at": "2026-12-01T10:00:00Z",
+      "html_url": "https://github.com/mishka-demo/demo-meta/issues/4",
+      "user": {
+        "login": "octocat",
+        "id": 1
+      }
+    }
+  ]
+}
