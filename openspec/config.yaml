@@ -1,0 +1,38 @@
+schema: spec-driven
+skillsScope: project
+
+# Constraints for OpenSpec artifacts in Mishka. General workflow lives in
+# docs/contributing/workflow.md; design context lives in docs/design/mvp-spec.md.
+context: |
+  Mishka is GitHub-native release orchestration for multi-repo teams, written in
+  TypeScript on Node (pnpm workspaces: packages/core, packages/cli, packages/app).
+  One GitHub issue is one OpenSpec change. All release logic lives in packages/core;
+  the CLI and the GitHub App are thin layers over it.
+  All state lives in GitHub: no local state files.
+  Mishka only edits issue content inside its own mishka:begin/mishka:end markers,
+  audit event comments are append-only, and every command and handler is idempotent.
+  Mishka is GitHub-only; do not plan other platforms or providers unless the issue asks.
+
+rules:
+  proposal:
+    - "Start with \"Issue: #<number>\" linking the GitHub issue this change implements"
+    - Name the change after the issue title in kebab-case
+    - Use the capability named in the issue for the spec delta
+    - State what is out of scope
+  specs:
+    - Copy the issue's requirements and scenarios into the spec delta, then refine them
+    - Changes to config, hook or audit event formats must include backwards-compatibility scenarios
+  design:
+    - Say which package (core, cli, app) each piece of logic lives in; release logic only in core
+  tasks:
+    - Include a test task for every scenario; the test name must contain the scenario title
+    - Include a changeset task when a published package changes
+
+operations:
+  apply:
+    guidance:
+      - Do not start until the maintainer has commented "plan approved"
+      - Unit tests use recorded fixtures under test/fixtures and never hit the network
+  archive:
+    guidance:
+      - Archive only after the pull request is merged
