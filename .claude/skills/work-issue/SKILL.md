@@ -34,8 +34,8 @@ Assign yourself and move the issue to **In Planning**.
 3. At the top of `proposal.md`, add `Issue: #<number>`.
 4. Copy the issue's requirements and scenarios into `openspec/changes/<change>/specs/<capability>/spec.md`, using the capability named in the issue.
 5. Run `openspec validate <change>` and fix any errors.
-6. Create the branch `<type>/<number>-<change-name>` from `dev`, where type is `feature`, `fix` or `chore`. Commit only `openspec/changes/<change>/`.
-7. Push and open a **draft** pull request into `dev` with `.github/pull_request_template.md` filled in for the plan.
+6. Create the branch `<type>/<number>-<change-name>` from `develop`, where type is `feature`, `fix` or `chore`. Commit only `openspec/changes/<change>/`.
+7. Push and open a **draft** pull request into `develop` with `.github/pull_request_template.md` filled in for the plan.
 8. Move the issue to **Review Requested** and stop. Do not write source code.
 
 ## 3. Wait for plan approval

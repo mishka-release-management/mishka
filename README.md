@@ -17,7 +17,7 @@ Mishka never deploys anything itself. It keeps track of what is shipping, in wha
 | Channel | Branch | What it contains |
 |---|---|---|
 | Stable | `main` | Changes that have been reviewed and validated by the community. |
-| Experimental | `dev` | Changes that have passed code review but have not yet had full testing. Expect rough edges. |
+| Experimental | `develop` | Changes that have passed code review but have not yet had full testing. Expect rough edges. |
 
 ## How Mishka is built
 
