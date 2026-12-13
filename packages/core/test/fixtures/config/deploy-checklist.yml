@@ -1,0 +1,26 @@
+version: 1
+environments:
+  - name: uat
+  - name: prod
+repos:
+  - name: api
+    repo: acme/api
+    source: develop
+    target: main
+    deploy:
+      workflow: deploy.yml
+      inputs: { environment: '{environment}' }
+  - name: web
+    repo: acme/web
+    source: develop
+    target: main
+    deploy:
+      workflow: release.yml
+      inputs: { environment: '{environment}', target: 'web-{environment}' }
+  - name: worker
+    repo: acme/worker
+    source: develop
+    target: main
+    deploy:
+      workflow: deploy.yml
+deploy_order: [api, [web, worker]]

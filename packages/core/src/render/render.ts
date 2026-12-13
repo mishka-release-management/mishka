@@ -37,7 +37,15 @@ export interface DeployView {
     name: string;
     steps: {
       number: number;
-      repos: { name: string; workflowUrl?: string; skipped: boolean }[];
+      repos: {
+        name: string;
+        workflowUrl?: string;
+        /** The workflow's file name, absent when the repo has no deploy workflow. */
+        workflow?: string;
+        /** What to run the workflow with, in config order. */
+        inputs?: { name: string; value: string }[];
+        skipped: boolean;
+      }[];
     }[];
   }[];
 }
@@ -114,7 +122,15 @@ const layouts: { [Kind in IssueKind]: Layout<IssueViews[Kind]> } = {
           name,
           steps: steps.map(({ number, repos }) => ({
             label: `Step ${number}${repos.length > 1 ? ' (parallel)' : ''}`,
-            repos,
+            repos: repos.map((repo) => ({
+              ...repo,
+              workflow: repo.workflow && new CodeSpan(repo.workflow),
+              // `lead` is what joins an input to the text before it.
+              inputs: repo.inputs?.map(({ name, value }, index) => ({
+                lead: index === 0 ? ' with' : ',',
+                input: new CodeSpan(`${name}: ${value}`),
+              })),
+            })),
           })),
         },
       })),
@@ -126,10 +142,33 @@ const layouts: { [Kind in IssueKind]: Layout<IssueViews[Kind]> } = {
   },
 };
 
+const joinLines = (value: string) => value.replace(/\s*[\r\n]+\s*/g, ' ');
+
 /** A value on one line, so that it cannot start a line of its own in the issue. */
 function oneLine(value: unknown): unknown {
   if (typeof value === 'function') return undefined;
-  return typeof value === 'string' ? value.replace(/\s*[\r\n]+\s*/g, ' ') : value;
+  return typeof value === 'string' ? joinLines(value) : value;
+}
+
+/**
+ * A value to show exactly as it is, such as something to copy. GitHub decodes no entity in a
+ * code span and mentions nobody from one, so `escapeMarkdown` leaves it alone.
+ */
+class CodeSpan {
+  readonly #text: string;
+
+  constructor(text: string) {
+    this.#text = joinLines(text);
+  }
+
+  /** The text between backtick fences that nothing inside it can close (CommonMark). */
+  toString(): string {
+    const runs = this.#text.match(/`+/g) ?? [];
+    const fence = '`'.repeat(Math.max(0, ...runs.map((run) => run.length)) + 1);
+    // Keeps a backtick at either end apart from the fence. GitHub drops these spaces.
+    const pad = this.#text.startsWith('`') || this.#text.endsWith('`') ? ' ' : '';
+    return `${fence}${pad}${this.#text}${pad}${fence}`;
+  }
 }
 
 function hasOwn(value: unknown, key: string): value is Record<string, unknown> {
@@ -168,8 +207,10 @@ const ENTITIES: Record<string, string> = {
 /**
  * Escapes a value for markdown: it cannot form a marker or an HTML tag, end a table cell or
  * mention anyone. A value that is only a URL keeps its `@`, which the joiner would break.
+ * A `CodeSpan` is already inert.
  */
 function escapeMarkdown(value: unknown): string {
+  if (value instanceof CodeSpan) return value.toString();
   const text = String(value);
   const special = /^https?:\/\/\S+$/.test(text) ? /[&<>|]/g : /[&<>|@]/g;
   return text.replace(special, (character) => ENTITIES[character]!);
