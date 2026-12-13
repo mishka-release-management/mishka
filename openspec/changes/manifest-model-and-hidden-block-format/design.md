@@ -44,7 +44,7 @@ Full SHAs, not short ones, so tags and deploy checks compare exactly. Fifty repo
 
 ### Escaping
 
-A repo name or environment is free text and could contain `-->`, which would end the HTML comment early. The serializer writes `<` and `>` in the JSON as `<` and `>`. `JSON.parse` turns them back, so the round trip still holds, and the block can never close early.
+A repo name or environment is free text and could contain `-->`, which would end the HTML comment early. The serializer writes `<` and `>` in the JSON as `\u003c` and `\u003e`. `JSON.parse` turns them back, so the round trip still holds, and the block can never close early.
 
 ### Finding the block
 

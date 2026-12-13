@@ -39,3 +39,11 @@ export type {
   RepoPermissions,
   TokenIdentity,
 } from './github/permissions.js';
+export {
+  ManifestCorruptError,
+  ManifestV1,
+  parseManifest,
+  serializeManifest,
+  writeManifest,
+  type Manifest,
+} from './state/manifest.js';
