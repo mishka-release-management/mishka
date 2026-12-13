@@ -1,0 +1,14 @@
+{
+  "status": 200,
+  "headers": {
+    "content-type": "application/json; charset=utf-8",
+    "x-ratelimit-remaining": "4999"
+  },
+  "body": {
+    "type": "file",
+    "encoding": "base64",
+    "name": "mishka.yml",
+    "path": "mishka.yml",
+    "content": "dmVyc2lvbjogMQplbnZpcm9ubWVudHM6CiAgLSBuYW1lOiBwcm9kCnJlcG9zOgogIC0gbmFtZTog\nYXBpCiAgICByZXBvOiBhY21lL2FwaQogICAgc291cmNlOiBkZXZlbG9wCiAgICB0YXJnZXQ6IG1h\naW4KZGVwbG95X29yZGVyOiBbYXBpXQo=\n"
+  }
+}

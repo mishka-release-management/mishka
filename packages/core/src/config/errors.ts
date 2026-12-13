@@ -22,6 +22,17 @@ export class ConfigError extends Error {
   }
 }
 
+/** Every repo file that failed to parse, so all of them can be fixed in one pass. */
+export class ConfigLoadError extends Error {
+  override readonly name = 'ConfigLoadError';
+  readonly errors: readonly ConfigError[];
+
+  constructor(errors: readonly ConfigError[]) {
+    super(errors.map((error) => error.message).join('\n'));
+    this.errors = errors;
+  }
+}
+
 const formatPath = (path: readonly PropertyKey[]) =>
   path.reduce<string>((out, part) => {
     if (typeof part === 'number') return `${out}[${part}]`;
