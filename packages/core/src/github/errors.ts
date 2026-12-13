@@ -1,0 +1,72 @@
+/** Exit code for GitHub API and auth errors, from the MVP spec's CLI section. */
+const GITHUB_EXIT_CODE = 2;
+
+export class GitHubAuthError extends Error {
+  override name = 'GitHubAuthError';
+  readonly exitCode = GITHUB_EXIT_CODE;
+}
+
+export interface RateLimit {
+  kind: 'primary' | 'secondary';
+  /** When the primary limit resets, if GitHub said. */
+  resetAt?: Date;
+}
+
+export class GitHubApiError extends Error {
+  override name = 'GitHubApiError';
+  readonly exitCode = GITHUB_EXIT_CODE;
+  /** HTTP status, when GitHub (or the network layer) gave one. */
+  readonly status: number | undefined;
+  /** Set when the request failed because of a rate limit. */
+  readonly rateLimit: RateLimit | undefined;
+
+  constructor(message: string, details: { status?: number; rateLimit?: RateLimit } = {}) {
+    super(message);
+    this.status = details.status;
+    this.rateLimit = details.rateLimit;
+  }
+}
+
+/** The parts of Octokit's request and GraphQL errors that are read here. */
+interface OctokitFailure {
+  message?: string;
+  status?: number;
+  response?: {
+    headers?: Record<string, string | number | undefined>;
+    data?: { errors?: { type?: string }[] };
+  };
+}
+
+function rateLimitOf(failure: OctokitFailure): RateLimit | undefined {
+  const { status, message = '', response } = failure;
+  const limited = status === 403 || status === 429;
+  if (limited && /\bsecondary rate\b/i.test(message)) return { kind: 'secondary' };
+
+  const exhausted = limited && String(response?.headers?.['x-ratelimit-remaining']) === '0';
+  const graphqlLimited = response?.data?.errors?.some((error) => error.type === 'RATE_LIMITED');
+  if (!exhausted && !graphqlLimited) return undefined;
+
+  const reset = Number(response?.headers?.['x-ratelimit-reset']);
+  return reset > 0 ? { kind: 'primary', resetAt: new Date(reset * 1000) } : { kind: 'primary' };
+}
+
+/**
+ * Turns anything Octokit throws into a Mishka error. The original error is deliberately not
+ * kept as `cause`: it carries the request, and nothing from it should reach output unredacted.
+ */
+export function toGitHubError(error: unknown, redact: (text: string) => string): Error {
+  if (error instanceof GitHubAuthError || error instanceof GitHubApiError) return error;
+
+  const failure = (error ?? {}) as OctokitFailure;
+  const rateLimit = rateLimitOf(failure);
+  let message = failure.message ?? String(error);
+  if (rateLimit) {
+    const reset = rateLimit.resetAt ? `; resets at ${rateLimit.resetAt.toISOString()}` : '';
+    message = `GitHub rate limit exceeded${reset}: ${message}`;
+  }
+
+  return new GitHubApiError(redact(message), {
+    ...(failure.status === undefined ? {} : { status: failure.status }),
+    ...(rateLimit ? { rateLimit } : {}),
+  });
+}
