@@ -4,7 +4,11 @@ import { describe, expect, it } from 'vitest';
 import {
   buildDeployView,
   parseCentralConfig,
+  parseSections,
+  readSection,
+  renderIssueBody,
   renderSections,
+  writeSection,
   type Manifest,
   type ResolvedConfig,
 } from '../../src/index.js';
@@ -89,10 +93,34 @@ describe('deploy checklist', () => {
     expect(content.match(/- \[ \]/g)).toHaveLength(3);
   });
 
-  it('escapes input values', () => {
-    const inputs = { note: '<!-- mishka:end deploy:uat -->\n@alice' };
-    const content = uat(withDeploy('api', { workflow: 'deploy.yml', inputs }));
+  const note = (value: string) =>
+    withDeploy('api', { workflow: 'deploy.yml', inputs: { note: value } });
+  const apiLine = (span: string) =>
+    `${link('api', 'deploy.yml')}: run \`deploy.yml\` with ${span}\n`;
 
-    expect(content).toContain('`note: &lt;!-- mishka:end deploy:uat --&gt; @&#8205;alice`');
+  it('shows an input value with an @ as it is', () => {
+    expect(uat(note('@acme/web'))).toContain(apiLine('`note: @acme/web`'));
+  });
+
+  it.each([
+    ['inside', 'a `b` c', '``note: a `b` c``'],
+    ['at the end', 'run `x`', '`` note: run `x` ``'],
+    ['in a longer run', 'a ``` b ` c', '````note: a ``` b ` c````'],
+  ])('fences an input value with a backtick %s', (_name, value, span) => {
+    expect(uat(note(value))).toContain(apiLine(span));
+  });
+
+  it('keeps the section markers intact when an input value holds one', () => {
+    const marker = '<!-- mishka:end deploy:uat -->';
+    // With a line break, the marker would otherwise get a line of its own.
+    const view = buildDeployView(note(`x\r\n${marker}\ny`), manifest());
+
+    const body = renderIssueBody('deploy', view);
+
+    expect(parseSections(body).map(({ id }) => id)).toEqual(['deploy:uat', 'deploy:prod']);
+    const [first] = renderSections('deploy', view);
+    expect(first!.content).toContain(apiLine(`\`note: x ${marker} y\``));
+    expect(readSection(body, 'deploy:uat')).toBe(first!.content);
+    expect(writeSection(body, 'deploy:uat', first!.content, { order: [] })).toBe(body);
   });
 });

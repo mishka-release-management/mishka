@@ -32,11 +32,16 @@
 
 ```markdown
 - [ ] [api](https://github.com/acme/api/actions/workflows/deploy.yml): run `deploy.yml` with `environment: uat`
+- [ ] [billing](https://github.com/acme/billing/actions/workflows/deploy.yml): run `deploy.yml` with `environment: uat`, `service: billing`
 - [ ] web: no deploy workflow configured
 - worker: No changes, skipped
 ```
 
-A repo with a workflow but no inputs renders `run \`deploy.yml\``. Values go through #28's markdown escape like every other value. The deploy snapshot from #28 is regenerated, and its fixture gains a workflow and inputs.
+A repo with a workflow but no inputs renders `run \`deploy.yml\``. Several inputs are separated by commas, each in its own code span. The deploy snapshot from #28 is regenerated, and its fixture gains a workflow and inputs.
+
+### Code spans
+
+The workflow name and each `name: value` pair are a `CodeSpan` in `render.ts`, which #28's markdown escape passes through unchanged. GitHub decodes no entity inside a code span, so an escaped `@acme/web` would show, and be copied, as entities. A code span cannot mention anyone or open an HTML tag. So that a value cannot leave its span, the fence is one backtick longer than the longest backtick run in the text, with a space on each side when the text starts or ends with a backtick. Line breaks are replaced with spaces, so a value can never form a marker line. Every other value goes through the escape as before.
 
 ## Risks / Trade-offs
 

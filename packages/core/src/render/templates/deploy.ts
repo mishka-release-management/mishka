@@ -15,7 +15,7 @@ Deploy to each environment in step order. Repositories in a parallel step can de
 - {{name}}: No changes, skipped
 {{/skipped}}
 {{^skipped}}
-- [ ] {{#workflowUrl}}[{{name}}]({{.}}){{/workflowUrl}}{{#workflow}}: run \`{{.}}\`{{#inputs}}{{lead}} \`{{name}}: {{value}}\`{{/inputs}}{{/workflow}}{{^workflowUrl}}{{name}}: no deploy workflow configured{{/workflowUrl}}
+- [ ] {{#workflowUrl}}[{{name}}]({{.}}){{/workflowUrl}}{{#workflow}}: run {{.}}{{#inputs}}{{lead}} {{input}}{{/inputs}}{{/workflow}}{{^workflowUrl}}{{name}}: no deploy workflow configured{{/workflowUrl}}
 {{/skipped}}
 {{/repos}}
 {{/steps}}
