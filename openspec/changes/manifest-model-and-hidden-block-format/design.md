@@ -39,8 +39,8 @@ Full SHAs, not short ones, so tags and deploy checks compare exactly. Fifty repo
 ### Functions
 
 - `serializeManifest(manifest): string` returns the one-line block.
-- `parseManifest(body, issue: IssueRef): Manifest | null` returns `null` when the body has no block, and throws `ManifestCorruptError` when the block is not valid JSON, fails the schema, or appears more than once. The message reads `manifest corrupt in acme/meta#12: <reason>`, and the error carries the `IssueRef`.
-- `writeManifest(body, manifest): string` replaces the existing block in place, or puts the block on the first line of a body that has none, followed by a blank line. Everything else is kept byte for byte.
+- `parseManifest(body, issue: IssueRef): Manifest | null` returns `null` when the body has no block, and throws `ManifestCorruptError` when the block is not valid JSON, fails the schema, is not closed, or appears more than once. The message reads `manifest corrupt in acme/meta#12: <reason>`, and the error carries the `IssueRef`.
+- `writeManifest(body, manifest, issue: IssueRef): string` runs `parseManifest` on the body first, so it throws the same `ManifestCorruptError` and writes nothing into a damaged body. Otherwise it replaces the existing block in place, or puts the block on the first line of a body that has none, followed by a blank line. Everything else is kept byte for byte.
 
 ### Escaping
 
@@ -49,6 +49,8 @@ A repo name or environment is free text and could contain `-->`, which would end
 ### Finding the block
 
 One regular expression matches `<!-- mishka:manifest ` up to the next ` -->` on the same line. Because of the escaping above, a well-formed block never contains `-->`. Two matches is a corrupt body, not a choice of which to trust.
+
+The number of `<!-- mishka:manifest` openings must equal the number of matches. An opening left over is a block that was cut off or split across lines, and reading it as missing would let a write add a second manifest, so it fails with "the block is not closed". The escaping keeps the opening out of the JSON.
 
 ### Key order
 

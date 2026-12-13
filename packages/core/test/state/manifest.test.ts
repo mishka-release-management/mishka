@@ -40,7 +40,7 @@ describe('manifest', () => {
     expect(parsed).toEqual(manifest);
     expect(Object.keys(parsed!.repos)).toEqual(['web', 'api', 'worker']);
     // A rewrite with no changes produces the same text.
-    expect(writeManifest(body, parsed!)).toBe(body);
+    expect(writeManifest(body, parsed!, issue)).toBe(body);
   });
 
   it('writes the block the MVP spec shows, whatever order the keys arrive in', () => {
@@ -85,12 +85,39 @@ describe('manifest', () => {
     );
   });
 
-  it('rejects a block that appears twice', () => {
+  it('Duplicate block', () => {
     const block = serializeManifest(manifest);
+    const body = `${block}\ntext\n${block}\n`;
+    const message = 'manifest corrupt in acme/meta#12: found 2 manifest blocks';
 
-    expect(failure(`${block}\ntext\n${block}\n`).message).toBe(
-      'manifest corrupt in acme/meta#12: found 2 manifest blocks',
-    );
+    expect(failure(body).message).toBe(message);
+    expect(() => writeManifest(body, manifest, issue)).toThrow(message);
+  });
+
+  it('Unclosed block', () => {
+    const block = serializeManifest(manifest);
+    const unclosed = block.replace(' -->', '');
+    const message = 'manifest corrupt in acme/meta#12: the block is not closed';
+    const bodies = [
+      `## Release\n\n${unclosed}\n`,
+      // Split over two lines by a hand edit.
+      block.replace('"repos"', '\n"repos"'),
+      // Left behind next to a complete block, on its own line or on the same one.
+      `${block}\n${unclosed}\n`,
+      `${unclosed} ${block}`,
+    ];
+
+    for (const body of bodies) {
+      expect(failure(body).message).toBe(message);
+      expect(() => writeManifest(body, manifest, issue)).toThrow(message);
+    }
+  });
+
+  it('refuses to overwrite a block it cannot read', () => {
+    // Such as one written by a later format version.
+    const body = '<!-- mishka:manifest {"v":2} -->';
+
+    expect(() => writeManifest(body, manifest, issue)).toThrow(ManifestCorruptError);
   });
 
   it('keeps free text that would close the comment inside the block', () => {
@@ -105,7 +132,7 @@ describe('manifest', () => {
     expect(block.indexOf('-->')).toBe(block.length - 3);
     expect(block.lastIndexOf('<!--')).toBe(0);
     expect(parseManifest(block, issue)).toEqual(hostile);
-    expect(writeManifest(serializeManifest(manifest), hostile)).toBe(block);
+    expect(writeManifest(serializeManifest(manifest), hostile, issue)).toBe(block);
   });
 
   it('refuses to write an invalid manifest', () => {
@@ -118,7 +145,7 @@ describe('manifest', () => {
       '\r\n\r\n<!-- mishka:begin checklist -->\n- [ ] api\n<!-- mishka:end checklist -->';
     const next: Manifest = { ...manifest, rev: 3 };
 
-    const body = writeManifest(`${above}${serializeManifest(manifest)}${below}`, next);
+    const body = writeManifest(`${above}${serializeManifest(manifest)}${below}`, next, issue);
 
     expect(body).toBe(`${above}${serializeManifest(next)}${below}`);
     expect(parseManifest(body, issue)).toEqual(next);
@@ -128,6 +155,6 @@ describe('manifest', () => {
     const body = '## Release 1.2.0\n\n<!-- mishka:begin checklist -->\n';
 
     expect(parseManifest(body, issue)).toBeNull();
-    expect(writeManifest(body, manifest)).toBe(`${serializeManifest(manifest)}\n\n${body}`);
+    expect(writeManifest(body, manifest, issue)).toBe(`${serializeManifest(manifest)}\n\n${body}`);
   });
 });

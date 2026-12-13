@@ -35,6 +35,9 @@ export class ManifestCorruptError extends Error {
   }
 }
 
+/** Where a block starts. The serializer escapes `<`, so the JSON never holds this. */
+const OPENING = '<!-- mishka:manifest';
+
 /** One block, on one line. The serializer escapes `>`, so the JSON never holds ` -->`. */
 const BLOCK = /<!-- mishka:manifest ([^\n]*?) -->/g;
 
@@ -50,12 +53,20 @@ export function serializeManifest(manifest: Manifest): string {
   return `<!-- mishka:manifest ${json} -->`;
 }
 
-/** The manifest in an issue body, or `null` when the body has no block. */
+/**
+ * The manifest in an issue body, or `null` when the body has no block. A block that is damaged
+ * in any way throws: it is never read as missing.
+ */
 export function parseManifest(body: string, issue: IssueRef): Manifest | null {
-  const [block, ...others] = body.matchAll(BLOCK);
+  const blocks = [...body.matchAll(BLOCK)];
+  // An opening that is no complete block was cut off, split across lines or left behind.
+  if (body.split(OPENING).length - 1 !== blocks.length) {
+    throw new ManifestCorruptError(issue, 'the block is not closed');
+  }
+  const [block, ...others] = blocks;
   if (!block) return null;
   if (others.length > 0) {
-    throw new ManifestCorruptError(issue, `found ${others.length + 1} manifest blocks`);
+    throw new ManifestCorruptError(issue, `found ${blocks.length} manifest blocks`);
   }
 
   let data: unknown;
@@ -77,11 +88,12 @@ export function parseManifest(body: string, issue: IssueRef): Manifest | null {
 
 /**
  * Replaces the body's block in place, or puts one on the first line of a body that has none.
- * All other text is kept as it was. Parse the body first: that is what rejects a damaged one.
+ * All other text is kept as it was. A body `parseManifest` rejects is refused, so a damaged
+ * block is never overwritten or joined by a second one.
  */
-export function writeManifest(body: string, manifest: Manifest): string {
+export function writeManifest(body: string, manifest: Manifest, issue: IssueRef): string {
   const block = serializeManifest(manifest);
+  if (parseManifest(body, issue) === null) return `${block}\n\n${body}`;
   // A replacer function, so a `$` in the manifest is not read as a replacement pattern.
-  const pattern = new RegExp(BLOCK.source);
-  return pattern.test(body) ? body.replace(pattern, () => block) : `${block}\n\n${body}`;
+  return body.replace(BLOCK, () => block);
 }

@@ -11,7 +11,7 @@ A release freezes one SHA per repo when it opens, and every later command needs 
 - Add a versioned manifest model: format version, revision number, current environment, and one entry per repo with its frozen SHA and whether it changed in this release.
 - Serialize the manifest into one hidden `<!-- mishka:manifest {...} -->` block and parse it back, so a parsed manifest equals the one written.
 - Replace the block in place when the body already has one, and leave the rest of the body untouched.
-- Fail with a "manifest corrupt" error that names the issue when the block is not valid JSON, does not match the model, or appears more than once.
+- Fail with a "manifest corrupt" error that names the issue when the block is not valid JSON, does not match the model, is not closed, or appears more than once. Writing refuses the same bodies.
 
 ## Capabilities
 
