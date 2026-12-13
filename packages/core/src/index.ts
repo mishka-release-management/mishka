@@ -47,6 +47,16 @@ export {
 } from './render/sections.js';
 export type { Section } from './render/sections.js';
 export {
+  AuditEventCorruptError,
+  auditEventJsonSchemas,
+  AuditEventV1,
+  parseEventComment,
+  readEvents,
+  readIssueEvents,
+  renderEventComment,
+} from './state/events.js';
+export type { AuditEvent } from './state/events.js';
+export {
   ManifestCorruptError,
   ManifestV1,
   parseManifest,
