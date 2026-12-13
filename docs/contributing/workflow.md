@@ -32,7 +32,7 @@ Ready -> In Planning -> Review Requested -> In Progress -> In Review -> Done
 
 1. **Pick up.** Take only issues in **Ready**. Assign yourself and move the issue to **In Planning**.
 2. **Plan.** Run `/openspec-propose` with the issue. Name the change after the issue in kebab-case, for example `add-config-schema-v1`, and put `Issue: #<number>` at the top of `proposal.md`. Copy the issue's requirements and scenarios into the spec delta under the capability the issue names (`openspec/changes/<change>/specs/<capability>/spec.md`). Run `openspec validate <change>`.
-3. **Open the plan for review.** Create a branch named `<type>/<issue-number>-<change-name>`, for example `feature/6-add-config-schema-v1`. Commit only the files under `openspec/changes/<change>/`, push, and open a **draft** pull request into `dev` using the pull request template. Move the issue to **Review Requested** and stop.
+3. **Open the plan for review.** Create a branch named `<type>/<issue-number>-<change-name>`, for example `feature/6-add-config-schema-v1`. Commit only the files under `openspec/changes/<change>/`, push, and open a **draft** pull request into `develop` using the pull request template. Move the issue to **Review Requested** and stop.
 4. **Wait for approval.** Do not write source code until the maintainer comments `plan approved`. If the maintainer asks for plan changes instead, update the artifacts on the same branch and leave the issue in Review Requested.
 5. **Build.** Move the issue to **In Progress** and run `/openspec-apply-change`. Every scenario becomes at least one test whose name contains the scenario's title. Tick the tasks in `tasks.md` as you go. Run the lint, type-check and test commands before you push.
 6. **Orchestrator review.** Move the issue to **In Review**. The orchestrator reviews the diff against the spec. Findings go back to the worker; once it passes, the orchestrator marks the pull request ready for review.
@@ -46,5 +46,5 @@ Issues labeled `type/chore`, `type/test` or `area/docs` change no product behavi
 ## Branches
 
 - Branch prefixes: `feature/`, `fix/` and `chore/`.
-- Branch from `dev` and open pull requests into `dev`. `main` only receives promotions from `dev`.
-- A pull request closes its issue with `Closes #<number>`, and includes a changeset when it changes a published package. GitHub only closes issues automatically for pull requests merged into the default branch, so `dev` should be the repository's default branch.
+- Branch from `develop` and open pull requests into `develop`. `main` only receives promotions from `develop`.
+- A pull request closes its issue with `Closes #<number>`, and includes a changeset when it changes a published package. GitHub only closes issues automatically for pull requests merged into the default branch, so `develop` should be the repository's default branch.
