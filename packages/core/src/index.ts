@@ -40,6 +40,13 @@ export type {
   TokenIdentity,
 } from './github/permissions.js';
 export {
+  DamagedSectionError,
+  parseSections,
+  readSection,
+  writeSection,
+} from './render/sections.js';
+export type { Section } from './render/sections.js';
+export {
   AuditEventCorruptError,
   auditEventJsonSchemas,
   AuditEventV1,
