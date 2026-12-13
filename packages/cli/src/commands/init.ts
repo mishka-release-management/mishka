@@ -4,12 +4,15 @@ import { join } from 'node:path';
 import {
   addTopic,
   createRepo,
+  GitHubAuthError,
+  hasTopic,
   isRepoFullName,
   META_REPO_TOPIC,
   PLACEHOLDER_APPROVER,
   renderCentralConfig,
   suggestMetaRepoName,
   viewerLogin,
+  type GitHubClient,
   type ScaffoldAnswers,
 } from '@mishka/core';
 import type { Command } from 'commander';
@@ -188,7 +191,25 @@ async function writeConfig(path: string, text: string, force: boolean): Promise<
   }
 }
 
-/** Gives the meta repo its topic, or says how to when there is no repository yet. */
+/**
+ * An existing repository with the topic is this command's own, from an earlier run. Any other
+ * is somebody's, and becomes the meta repo only if the user says so.
+ */
+async function confirmAdoption(
+  context: CliContext,
+  client: GitHubClient,
+  repo: string,
+): Promise<void> {
+  if (await hasTopic(client, { repo, topic: META_REPO_TOPIC })) return;
+  if (!context.prompter) {
+    throw new UsageError(`${repo} already exists and is not a meta repo; choose another --name.`);
+  }
+  if (!(await context.prompter.confirm(`${repo} already exists. Use it as the meta repo?`))) {
+    throw new UsageError(`Nothing was written: ${repo} was left as it is.`);
+  }
+}
+
+/** Gives the meta repo its topic, or says how to when that cannot be done yet. */
 async function tagMetaRepo(context: CliContext, repo: string | undefined): Promise<void> {
   const { output } = context;
   const later = (target: string) => `gh repo edit ${target} --add-topic ${META_REPO_TOPIC}`;
@@ -207,6 +228,13 @@ async function tagMetaRepo(context: CliContext, repo: string | undefined): Promi
         : `${repo} already has the topic "${META_REPO_TOPIC}"`,
     );
   } catch (error) {
+    // No token is not a failure: the file is written, and the topic can be added by hand.
+    if (error instanceof GitHubAuthError) {
+      output.note(
+        `No topic added: no GitHub token was found. To add it later, run: ${later(repo)}`,
+      );
+      return;
+    }
     output.fail(`${FILE} was written, but adding the topic to ${repo} failed.`);
     output.fail(`To add it later, run: ${later(repo)}`);
     throw error;
@@ -233,6 +261,7 @@ export async function init(options: InitOptions, context: CliContext): Promise<v
   let metaRepo: string | undefined;
   if (client && newRepo) {
     const { fullName, created } = await createRepo(client, { ...newRepo, private: true });
+    if (!created) await confirmAdoption(context, client, fullName);
     output.ok(created ? `Created ${fullName} (private)` : `${fullName} already exists; using it`);
     metaRepo = fullName;
   }
