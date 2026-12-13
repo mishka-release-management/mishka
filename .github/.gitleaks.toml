@@ -1,0 +1,12 @@
+title = "Mishka secret scanning"
+
+[extend]
+useDefault = true
+
+[[allowlists]]
+description = "Lockfile and example files"
+paths = ['''(^|/)pnpm-lock\.yaml$''', '''(^|/)[^/]+\.example(\.[^/]+)?$''']
+
+[[allowlists]]
+description = "Placeholders such as ghs_REDACTED in recorded fixtures"
+regexes = ['''(?i)redacted|placeholder|changeme|x{8,}''']
