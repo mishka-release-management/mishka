@@ -178,6 +178,10 @@ repos:
     target: main
     deploy:
       workflow: deploy.yml
+  - name: worker
+    repo: acme/worker
+    source: develop
+    target: main
 
 deploy_order:                  # list = sequential, nested list = parallel group
   - api

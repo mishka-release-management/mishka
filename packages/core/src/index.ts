@@ -1,2 +1,33 @@
 /** All release logic lives in this package; the CLI and the App only call it. */
 export const CORE_PACKAGE = '@mishka/core';
+export * from './config/index.js';
+export {
+  addSubIssue,
+  createIssue,
+  getIssue,
+  listComments,
+  listSubIssues,
+  postComment,
+  updateIssueBody,
+} from './github/adapters/issues.js';
+export type { Issue, IssueComment, IssueRef } from './github/adapters/issues.js';
+export { selfManagedTokenAuth } from './github/auth.js';
+export type { AuthStrategy, GhRunner, SelfManagedAuthOptions } from './github/auth.js';
+export { createGitHubClient } from './github/client.js';
+export type { CallCounts, GitHubClient, GitHubClientOptions } from './github/client.js';
+export { GitHubApiError, GitHubAuthError } from './github/errors.js';
+export type { RateLimit } from './github/errors.js';
+export { GitHubConflictError } from './github/errors.js';
+export { noopLogger } from './logger.js';
+export type { Logger } from './logger.js';
+export { suggestMetaRepoName, type MetaRepoNaming } from './config/naming.js';
+export {
+  isRepoFullName,
+  PLACEHOLDER_APPROVER,
+  renderCentralConfig,
+  type ScaffoldAnswers,
+} from './config/scaffold.js';
+export { addTopic, createRepo, hasTopic, META_REPO_TOPIC } from './github/adapters/repos.js';
+export type { EnsuredRepo, NewRepo } from './github/adapters/repos.js';
+export { viewerLogin } from './github/adapters/users.js';
+export { originRepo, parseGitHubRemote, type GitRunner } from './github/remote.js';
