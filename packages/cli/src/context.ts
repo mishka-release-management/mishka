@@ -1,3 +1,4 @@
+import type { EventEmitter } from 'node:events';
 import { createGitHubClient, originRepo, type GitHubClient, type Logger } from '@mishka/core';
 import { createOutput, type Output } from './output.js';
 import { terminalPrompter, type Prompter } from './prompts.js';
@@ -11,6 +12,8 @@ export interface CliContext {
   /** The one client of this run, built on first use. Rejects when there is no token. */
   github(): Promise<GitHubClient>;
   originRepo(directory: string): Promise<string | undefined>;
+  /** Where `SIGINT` and `SIGTERM` arrive. */
+  signals: Pick<EventEmitter, 'on' | 'off'>;
 }
 
 export interface ContextOptions extends Partial<Omit<CliContext, 'github'>> {
@@ -44,5 +47,6 @@ export function createContext(options: ContextOptions = {}): CliContext {
       'prompter' in options ? options.prompter : process.stdin.isTTY ? terminalPrompter : undefined,
     github: () => (client ??= createClient(logger)),
     originRepo: options.originRepo ?? originRepo,
+    signals: options.signals ?? process,
   };
 }

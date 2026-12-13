@@ -195,6 +195,57 @@ describe('command hooks', () => {
     expect(outcome).toMatchObject({ status: 'fail', summary: 'could not start' });
   });
 
+  it('Run with recorded input: the given text is sent byte for byte', async () => {
+    const inputText = `${JSON.stringify(input, null, 4)}\n\n`;
+
+    const outcome = await runHook({ run: 'node input-file.ts', label: 'flags' }, input, {
+      cwd,
+      inputText,
+    });
+
+    const { file, stdin } = JSON.parse(outcome.details ?? '');
+    expect(stdin).toBe(inputText);
+    expect(file).toBe(inputText);
+  });
+
+  it('records an aborted hook as stopped', { timeout: 15_000 }, async () => {
+    const controller = new AbortController();
+    setTimeout(() => controller.abort(), 1_000);
+
+    const outcome = await runHook({ run: 'node sleep.ts && node pass.ts', label: 'flags' }, input, {
+      cwd,
+      signal: controller.signal,
+    });
+
+    expect(outcome).toMatchObject({ status: 'fail', summary: 'stopped', noResult: true });
+    expect(outcome.durationMs).toBeLessThan(5_000);
+    await expectGone(sleeper(outcome.stderr).pid);
+  });
+
+  it('kills an aborted hook that ignores SIGTERM', { timeout: 15_000 }, async () => {
+    const controller = new AbortController();
+    setTimeout(() => controller.abort(), 1_000);
+
+    const outcome = await runHook(
+      { run: 'node sleep.ts ignore-sigterm && node pass.ts', label: 'flags' },
+      input,
+      { cwd, signal: controller.signal },
+    );
+
+    expect(outcome.summary).toBe('stopped');
+    expect(outcome.durationMs).toBeGreaterThanOrEqual(2_900);
+    await expectGone(sleeper(outcome.stderr).pid);
+  });
+
+  it('does not start a hook that is already aborted', async () => {
+    const outcome = await runHook({ run: 'node pass.ts', label: 'flags' }, input, {
+      cwd,
+      signal: AbortSignal.abort(),
+    });
+
+    expect(outcome).toMatchObject({ summary: 'stopped', stderr: '' });
+  });
+
   it('refuses input that breaks the contract', async () => {
     await expect(
       runHook({ run: 'node pass.ts', label: 'flags' }, { ...input, head: 'def456' }, { cwd }),

@@ -1,0 +1,23 @@
+version: 1
+environments:
+  - name: uat
+    gates:
+      - type: command
+        id: smoke
+        run: node pass.ts
+        label: Smoke tests
+      - type: signoff
+        id: cr-approved
+        approvers: ['@acme/leads']
+  - name: prod
+    gates:
+      - type: command
+        id: smoke
+        run: node pass.ts
+        label: Smoke tests
+repos:
+  - name: api
+    repo: acme/api
+    source: develop
+    target: main
+deploy_order: [api]
