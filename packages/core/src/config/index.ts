@@ -7,3 +7,4 @@ export { createGitHubConfigReader, type MetaRepo } from './readers/github.js';
 export { createLocalConfigReader, type LocalReaderOptions } from './readers/local.js';
 export type { ConfigReader, ConfigSource } from './readers/reader.js';
 export type { CentralConfig, RepoConfig } from './schema/v1.js';
+export { validateSetup, type RepoValidation, type ValidationResult } from './validate.js';
