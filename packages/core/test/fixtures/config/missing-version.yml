@@ -1,0 +1,2 @@
+hooks:
+  env_schema: .env.example

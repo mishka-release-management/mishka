@@ -1,0 +1,3 @@
+version: 1
+deploy:
+  workflow: release.yml

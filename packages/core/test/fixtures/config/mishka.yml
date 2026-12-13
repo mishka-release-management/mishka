@@ -1,0 +1,45 @@
+version: 1
+release:
+  id: 'rel/{version}' # shared tag namespace across repos
+  rc_tags: false
+  issue_labels: [release]
+
+environments:
+  - name: uat
+    gates:
+      - type: signoff
+        approvers: ['@blaise']
+  - name: prod
+    gates:
+      - type: command # e.g. change request approved
+        run: ./scripts/check_cr.sh
+        label: Change request approved
+      - type: signoff
+        approvers: ['@blaise', '@po-handle']
+
+repos:
+  - name: api
+    repo: acme/api
+    source: develop
+    target: main
+    deploy:
+      workflow: deploy.yml
+      inputs: { env: '{environment}' }
+  - name: web
+    repo: acme/web
+    source: develop
+    target: main
+    deploy:
+      workflow: deploy.yml
+  - name: worker
+    repo: acme/worker
+    source: develop
+    target: main
+
+deploy_order: # list = sequential, nested list = parallel group
+  - api
+  - [web, worker]
+
+testing:
+  include_labels: [feature, bug]
+  exclude_labels: [chore, deps]
