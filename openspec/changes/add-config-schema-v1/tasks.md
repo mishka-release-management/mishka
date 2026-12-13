@@ -11,7 +11,7 @@
 - [ ] 2.2 Write `ConfigError` and the zod issue formatter in `errors.ts`, so each error names the file, the key path and the key; verify with the strict-key tests in 2.5
 - [ ] 2.3 Write `parseCentralConfig` and `parseRepoConfig` in `parse.ts`, checking `version` before the schema; verify with the version tests in 2.5
 - [ ] 2.4 Add the cross-field refinement for unique repo and environment names and known `deploy_order` entries; verify with the deploy-order tests in 2.5
-- [ ] 2.5 Add one vitest test per scenario in `packages/core/src/config/*.test.ts`, each name containing the scenario title: "Valid central config", "Valid repo config", "Unsupported version", "Missing version", "Unknown top-level key", "Unknown nested key", "Parallel deploy group", "Unknown repo in deploy order", "Unknown gate type", "Duplicate repo name"; verify `pnpm test` passes
+- [ ] 2.5 Add one vitest test per scenario in `packages/core/test/config/*.test.ts` (vitest only collects `packages/*/test/**`), each name containing the scenario title: "Valid central config", "Valid repo config", "Unsupported version", "Missing version", "Unknown top-level key", "Unknown nested key", "Parallel deploy group", "Unknown repo in deploy order", "Unknown gate type", "Duplicate repo name"; verify `pnpm test` passes
 - [ ] 2.6 Export the parse functions, error type and config types from `@mishka/core` and verify the cli package can import them with `pnpm build`
 
 ## 3. JSON Schemas
