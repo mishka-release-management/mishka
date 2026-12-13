@@ -27,7 +27,7 @@ export {
   renderCentralConfig,
   type ScaffoldAnswers,
 } from './config/scaffold.js';
-export { addTopic, createRepo, META_REPO_TOPIC } from './github/adapters/repos.js';
+export { addTopic, createRepo, hasTopic, META_REPO_TOPIC } from './github/adapters/repos.js';
 export type { EnsuredRepo, NewRepo } from './github/adapters/repos.js';
 export { viewerLogin } from './github/adapters/users.js';
 export { originRepo, parseGitHubRemote, type GitRunner } from './github/remote.js';

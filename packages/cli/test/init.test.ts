@@ -249,16 +249,30 @@ describe('mishka init', () => {
     expect(result.stdout).toContain('No topic added');
   });
 
-  it('keeps the file and exits 2 when the topic cannot be added', async () => {
+  it('Tags the meta repo: no token skips tagging with a note', async () => {
     git('init');
     git('remote', 'add', 'origin', 'git@github.com:acme/api.git');
 
     const result = await mishkaInit(TWO_REPOS);
 
+    expect(result.code).toBe(0);
+    expect(result.stderr).toBe('');
+    expect(result.stdout).toContain(
+      'To add it later, run: gh repo edit acme/api --add-topic mishka-releases',
+    );
+    expect(await exists()).toBe(true);
+  });
+
+  it('keeps the file and exits 2 when the topic cannot be added', async () => {
+    git('init');
+    git('remote', 'add', 'origin', 'git@github.com:acme/api.git');
+
+    const result = await mishkaInit(TWO_REPOS, { github: ['rest-user', 'repo-forbidden'] });
+
     expect(result.code).toBe(2);
     expect(await exists()).toBe(true);
+    expect(result.stderr).toContain('mishka.yml was written, but adding the topic to acme/api');
     expect(result.stderr).toContain('gh repo edit acme/api --add-topic mishka-releases');
-    expect(result.stderr).toContain('gh auth login');
   });
 });
 
@@ -287,13 +301,65 @@ describe('mishka init --create-repo', () => {
     expect(await exists()).toBe(true);
   });
 
-  it('writes nothing on GitHub the second time', async () => {
-    const result = await mishkaInit([...CREATE, '--force'], {
-      github: ['rest-user', 'repo-existing', 'repo-topics-tagged'],
+  it('Rerun with --create-repo reuses the meta repo', async () => {
+    // Accepts the suggested name only, so a confirmation would fail the run.
+    const { prompter, asked } = answering('');
+
+    for (const setup of [{}, { prompter }]) {
+      const result = await mishkaInit(
+        [...CREATE, '--source', 'develop', '--target', 'main', '--force'],
+        {
+          ...setup,
+          github: ['rest-user', 'repo-existing', 'repo-topics-tagged', 'repo-topics-tagged'],
+        },
+      );
+
+      expect(result.code).toBe(0);
+      expect(result.stdout).toContain('acme/payments-releases already exists; using it');
+      expect(result.sent.every((request) => request.startsWith('GET '))).toBe(true);
+    }
+    expect(asked.map(({ message }) => message)).toEqual(['Repository name']);
+    expect(await exists()).toBe(true);
+  });
+
+  it('Existing repository is not adopted without confirmation', async () => {
+    const github = ['rest-user', 'repo-existing', 'repo-topics-platform'];
+    // Source branch, target branch, repository name, then "no".
+    const { prompter, asked } = answering('', '', '', false);
+
+    const silent = await mishkaInit(CREATE, { github });
+    const declined = await mishkaInit(CREATE, { prompter, github });
+
+    expect(silent.stderr).toContain(
+      'acme/payments-releases already exists and is not a meta repo; choose another --name',
+    );
+    expect(asked.at(-1)).toEqual({
+      message: 'acme/payments-releases already exists. Use it as the meta repo?',
+    });
+    for (const result of [silent, declined]) {
+      expect(result.code).toBe(1);
+      expect(result.sent.every((request) => request.startsWith('GET '))).toBe(true);
+    }
+    expect(await exists()).toBe(false);
+  });
+
+  it('adopts an existing repository once confirmed, keeping its topics', async () => {
+    const { prompter } = answering('', '', '', true);
+
+    const result = await mishkaInit(CREATE, {
+      prompter,
+      github: [
+        'rest-user',
+        'repo-existing',
+        'repo-topics-platform',
+        'repo-topics-platform',
+        'repo-topics-tagged',
+      ],
     });
 
     expect(result.code).toBe(0);
-    expect(result.sent.every((request) => request.startsWith('GET '))).toBe(true);
+    expect(result.bodies.at(-1)).toEqual({ names: ['platform', 'mishka-releases'] });
+    expect(await exists()).toBe(true);
   });
 
   it('writes no file when the repository cannot be created', async () => {

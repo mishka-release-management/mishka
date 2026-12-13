@@ -50,6 +50,22 @@ Defines the `mishka` command-line interface: the commands people run, the flags 
 - **WHEN** "mishka init" finishes
 - **THEN** mishka.yml is written, no topic is added, and the output says how to add the topic later
 
+#### Scenario: Tags the meta repo: no token skips tagging with a note
+- **GIVEN** a GitHub repository and no GitHub token
+- **AND** "--create-repo" is not given
+- **WHEN** "mishka init" has written mishka.yml
+- **THEN** no topic is added, the output says how to add it later, and the command exits with code 0
+
+#### Scenario: Rerun with --create-repo reuses the meta repo
+- **GIVEN** the repository to create already exists with the topic "mishka-releases"
+- **WHEN** I run "mishka init --create-repo" again
+- **THEN** the repository is used without asking and nothing is created
+
+#### Scenario: Existing repository is not adopted without confirmation
+- **GIVEN** the repository to create already exists without the topic "mishka-releases"
+- **WHEN** I run "mishka init --create-repo" and do not confirm, or there is no terminal
+- **THEN** the command exits with code 1 and nothing is written
+
 ### Requirement: Exit codes
 
 Every `mishka` command SHALL exit with 0 on success, 1 on a validation or gate failure, and 2 on a GitHub API or authentication error.

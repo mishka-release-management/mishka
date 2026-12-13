@@ -52,6 +52,20 @@ export async function createRepo(client: GitHubClient, repo: NewRepo): Promise<E
   }
 }
 
+async function topicsOf(client: GitHubClient, repo: string) {
+  const [owner = '', name = ''] = repo.split('/');
+  const { data } = await client.rest.repos.getAllTopics({ owner, repo: name });
+  return { owner, name, topics: data.names };
+}
+
+/** Whether `owner/name` has the topic. */
+export async function hasTopic(
+  client: GitHubClient,
+  { repo, topic }: { repo: string; topic: string },
+): Promise<boolean> {
+  return (await topicsOf(client, repo)).topics.includes(topic);
+}
+
 /**
  * Adds a topic to `owner/name`, keeping the ones already there. Resolves to false, without
  * writing, when the repository has it already.
@@ -60,9 +74,8 @@ export async function addTopic(
   client: GitHubClient,
   { repo, topic }: { repo: string; topic: string },
 ): Promise<boolean> {
-  const [owner = '', name = ''] = repo.split('/');
-  const { data } = await client.rest.repos.getAllTopics({ owner, repo: name });
-  if (data.names.includes(topic)) return false;
-  await client.rest.repos.replaceAllTopics({ owner, repo: name, names: [...data.names, topic] });
+  const { owner, name, topics } = await topicsOf(client, repo);
+  if (topics.includes(topic)) return false;
+  await client.rest.repos.replaceAllTopics({ owner, repo: name, names: [...topics, topic] });
   return true;
 }

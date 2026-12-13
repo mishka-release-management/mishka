@@ -38,7 +38,11 @@ The CLI can't know this from GitHub. When `--create-repo` runs interactively, it
 
 ### Finding the repo to tag
 
-Without `--create-repo`, `init` runs `git remote get-url origin` and parses a github.com owner and repo from it. If there's no remote, or it isn't GitHub, it skips the topic and prints the `gh repo edit --add-topic mishka-releases` command to run later. Without a remote, `init` needs no token at all.
+Without `--create-repo`, `init` runs `git remote get-url origin` and parses a github.com owner and repo from it. If there's no remote, or it isn't GitHub, it skips the topic and prints the `gh repo edit --add-topic mishka-releases` command to run later. Without a remote, `init` needs no token at all. With a remote and no token, it prints the same command and exits 0: the file is written, and nothing failed. Any other GitHub error at this step exits 2.
+
+### A repository that already exists
+
+`--create-repo` reuses an existing repository without asking only when it has the `mishka-releases` topic, which marks a rerun. Otherwise it asks before using it (default no), and with no terminal it exits 1. Either refusal writes nothing.
 
 ### Writing the file
 
