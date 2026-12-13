@@ -9,6 +9,7 @@ import { z } from 'zod';
 import { publishedJsonSchemas } from '../config/json-schema.js';
 import { listComments, type IssueComment, type IssueRef } from '../github/adapters/issues.js';
 import type { GitHubClient } from '../github/client.js';
+import { inline } from '../render/inline.js';
 import { FullSha } from './sha.js';
 
 const text = z.string().min(1);
@@ -164,9 +165,6 @@ const PROSE: Prose = {
     return `**${repo}** needs a backmerge: ${missing} missing from the source branch.`;
   },
 };
-
-/** Keeps a value on one line, and stops it from opening an HTML comment that hides the rest. */
-const inline = (value: string) => value.replace(/\s+/g, ' ').trim().replaceAll('<', '&lt;');
 
 function describe(value: AuditEvent): string {
   const safe = JSON.parse(JSON.stringify(value), (_, field: unknown) =>
