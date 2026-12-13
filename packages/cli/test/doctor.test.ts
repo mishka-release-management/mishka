@@ -36,7 +36,7 @@ interface Setup {
 }
 
 /** Runs `mishka doctor` in the temporary directory. */
-async function mishkaDoctor(setup: Setup = { routes: healthy() }) {
+async function mishkaDoctor(setup: Setup = { routes: healthy() }, ...flags: string[]) {
   let stdout = '';
   let stderr = '';
   const fake = doctorFetch(setup.routes ?? {});
@@ -55,7 +55,7 @@ async function mishkaDoctor(setup: Setup = { routes: healthy() }) {
     },
     createClient: (logger: Logger) => createGitHubClient({ auth, logger, fetch: fake.fetch }),
   });
-  const code = await run(['doctor'], context);
+  const code = await run(['doctor', ...flags], context);
   return { code, stdout, stderr, exchanges: fake.exchanges };
 }
 
@@ -68,6 +68,29 @@ describe('mishka doctor', () => {
     expect(result.stdout).toContain('acme/demo-meta\n✓ Issues: write: OK\n✓ Contents: read: OK\n');
     expect(result.stdout).toContain('belongs to @octocat');
   });
+
+  it('JSON output keeps the report and the exit code', async () => {
+    const healthyRun = await mishkaDoctor(undefined, '--json');
+
+    expect(healthyRun).toMatchObject({ code: 0, stderr: '' });
+    expect(JSON.parse(healthyRun.stdout)).toMatchObject({ ok: true, token: { login: 'octocat' } });
+
+    const failed = await mishkaDoctor(
+      { routes: { ...healthy(), 'POST /repos/acme/demo-meta/issues': 'doctor/forbidden' } },
+      '--json',
+    );
+
+    expect(failed.code).toBe(1);
+    const report = JSON.parse(failed.stdout) as {
+      ok: boolean;
+      repos: { repo: string; checks: { permission: string; status: string }[] }[];
+    };
+    expect(report.ok).toBe(false);
+    expect(report.repos[0]?.repo).toBe('acme/demo-meta');
+    expect(report.repos[0]?.checks).toContainEqual(
+      expect.objectContaining({ permission: 'Issues: write', status: 'missing' }),
+    );
+  }, 20_000);
 
   it('Missing issue write access', async () => {
     const result = await mishkaDoctor({

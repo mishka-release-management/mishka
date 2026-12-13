@@ -27,6 +27,11 @@
 - **WHEN** I run "mishka doctor" with a token that has write access everywhere
 - **THEN** no issue, ref, tag or deployment is created or changed in any repo
 
+#### Scenario: JSON output keeps the report and the exit code
+- **WHEN** I run "mishka doctor --json"
+- **THEN** it prints the permission report, with the token, repos and checks, as JSON
+- **AND** exits with the same code as without "--json"
+
 ### Requirement: Required permissions in token mode
 
 In token mode, Mishka SHALL require Issues write and Contents read on the meta repo, and Contents write, Pull requests read and Actions read on each service repo.

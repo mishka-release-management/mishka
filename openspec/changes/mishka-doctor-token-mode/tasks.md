@@ -9,6 +9,7 @@
 ## 2. mishka doctor
 
 - [x] 2.1 Write `packages/cli/src/commands/doctor.ts` with grouped output and exit codes; verify with the tests "Missing issue write access", "Healthy setup", "Unreachable repo" and "Service repo without tag access"
+- [x] 2.2 Add `--json`, printing the permission report with the same exit codes; verify with the test "JSON output keeps the report and the exit code"
 
 ## 3. Wrap-up
 

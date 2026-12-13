@@ -38,7 +38,11 @@ function print(output: Output, { repos, token }: PermissionReport): void {
   output.note(describeToken(token));
 }
 
-export async function doctor(context: CliContext): Promise<void> {
+export interface DoctorOptions {
+  json?: boolean;
+}
+
+export async function doctor(options: DoctorOptions, context: CliContext): Promise<void> {
   // Read before connecting, so that a bad file is reported without a token.
   const { text, file } = await createLocalConfigReader({ dir: context.cwd }).readCentral();
   const config = parseCentralConfig(text, file);
@@ -46,7 +50,8 @@ export async function doctor(context: CliContext): Promise<void> {
   if (!metaRepo) throw new UsageError(NO_META_REPO);
 
   const report = await checkPermissions(await context.github(), config, { metaRepo });
-  print(context.output, report);
+  if (options.json) context.output.note(JSON.stringify(report, null, 2));
+  else print(context.output, report);
   if (!report.ok) throw new ValidationError('mishka doctor found problems.');
 }
 
@@ -54,5 +59,6 @@ export function registerDoctor(program: Command, execute: Execute): void {
   program
     .command('doctor')
     .description('Check the token has every permission Mishka needs on every listed repository.')
-    .action(() => execute(doctor));
+    .option('--json', 'print the result as JSON')
+    .action((options: DoctorOptions) => execute((context) => doctor(options, context)));
 }
