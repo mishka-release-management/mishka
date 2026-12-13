@@ -37,7 +37,15 @@ export interface DeployView {
     name: string;
     steps: {
       number: number;
-      repos: { name: string; workflowUrl?: string; skipped: boolean }[];
+      repos: {
+        name: string;
+        workflowUrl?: string;
+        /** The workflow's file name, absent when the repo has no deploy workflow. */
+        workflow?: string;
+        /** What to run the workflow with, in config order. */
+        inputs?: { name: string; value: string }[];
+        skipped: boolean;
+      }[];
     }[];
   }[];
 }
@@ -114,7 +122,14 @@ const layouts: { [Kind in IssueKind]: Layout<IssueViews[Kind]> } = {
           name,
           steps: steps.map(({ number, repos }) => ({
             label: `Step ${number}${repos.length > 1 ? ' (parallel)' : ''}`,
-            repos,
+            repos: repos.map((repo) => ({
+              ...repo,
+              // `lead` is what joins an input to the text before it.
+              inputs: repo.inputs?.map((input, index) => ({
+                ...input,
+                lead: index === 0 ? ' with' : ',',
+              })),
+            })),
           })),
         },
       })),

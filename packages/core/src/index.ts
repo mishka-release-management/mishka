@@ -78,3 +78,4 @@ export { hookJsonSchemas, HookInputV1, HookResultV1 } from './prechecks/contract
 export type { HookInput, HookResult } from './prechecks/contract.js';
 export { hookChecklistLine, hookEvent, runHook } from './prechecks/hooks.js';
 export type { HookCommand, HookOutcome, RunHookOptions } from './prechecks/hooks.js';
+export { buildDeployView } from './render/deploy-checklist.js';

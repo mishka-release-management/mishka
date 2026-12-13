@@ -72,11 +72,25 @@ const deploy: DeployView = {
   environments: ['uat', 'prod'].map((name) => ({
     name,
     steps: [
-      { number: 1, repos: [{ name: 'api', workflowUrl: workflow('api'), skipped: false }] },
+      {
+        number: 1,
+        repos: [
+          {
+            name: 'api',
+            workflowUrl: workflow('api'),
+            workflow: 'deploy.yml',
+            inputs: [
+              { name: 'environment', value: name },
+              { name: 'service', value: 'api' },
+            ],
+            skipped: false,
+          },
+        ],
+      },
       {
         number: 2,
         repos: [
-          { name: 'web', workflowUrl: workflow('web'), skipped: false },
+          { name: 'web', workflowUrl: workflow('web'), workflow: 'deploy.yml', skipped: false },
           { name: 'worker', workflowUrl: workflow('worker'), skipped: true },
         ],
       },
