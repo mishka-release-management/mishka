@@ -64,6 +64,16 @@ export {
   writeManifest,
   type Manifest,
 } from './state/manifest.js';
+export { renderIssueBody, renderSections, sectionOrder } from './render/render.js';
+export type {
+  DeployView,
+  IssueKind,
+  IssueViews,
+  PrechecksView,
+  ReleaseView,
+  RenderedSection,
+  TestingView,
+} from './render/render.js';
 export { hookJsonSchemas, HookInputV1, HookResultV1 } from './prechecks/contract.js';
 export type { HookInput, HookResult } from './prechecks/contract.js';
 export { hookChecklistLine, hookEvent, runHook } from './prechecks/hooks.js';
