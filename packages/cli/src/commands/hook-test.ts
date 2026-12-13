@@ -122,11 +122,13 @@ export async function hookTest(
   const input =
     recorded?.input ?? (await sampleHookInput({ cwd, stage, environment: options.environment }));
 
-  // The hook leads its own process group, so Ctrl-C reaches only Mishka, which passes it on.
+  // The hook leads its own process group, so Ctrl-C or a closed terminal reaches only Mishka,
+  // which passes it on.
   const controller = new AbortController();
   const stop = () => controller.abort();
   signals.on('SIGINT', stop);
   signals.on('SIGTERM', stop);
+  signals.on('SIGHUP', stop);
   let outcome: HookOutcome;
   try {
     outcome = await runHook(hook, input, {
@@ -137,6 +139,7 @@ export async function hookTest(
   } finally {
     signals.off('SIGINT', stop);
     signals.off('SIGTERM', stop);
+    signals.off('SIGHUP', stop);
   }
 
   const valid = !outcome.noResult;
