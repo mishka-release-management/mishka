@@ -64,3 +64,13 @@ export {
   writeManifest,
   type Manifest,
 } from './state/manifest.js';
+export { renderIssueBody, renderSections, sectionOrder } from './render/render.js';
+export type {
+  DeployView,
+  IssueKind,
+  IssueViews,
+  PrechecksView,
+  ReleaseView,
+  RenderedSection,
+  TestingView,
+} from './render/render.js';
