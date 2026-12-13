@@ -5,13 +5,13 @@ The pull requests to validate in this release. Tick each one once it has been te
 <!-- mishka:begin testing:api -->
 ### api
 
-- [ ] [#12](https://github.com/acme/api/pull/12) Add payment retries (by ada)
-- [ ] [#15](https://github.com/acme/api/pull/15) Speed up order search (by grace)
+- [ ] <!-- mishka:item testing:api:pr-12 6b51d431df5d --> [#12](https://github.com/acme/api/pull/12) Add payment retries (by ada)
+- [ ] <!-- mishka:item testing:api:pr-15 e629fa6598d7 --> [#15](https://github.com/acme/api/pull/15) Speed up order search (by grace)
 <!-- mishka:end testing:api -->
 <!-- mishka:begin testing:web -->
 ### web
 
-- [ ] [#31](https://github.com/acme/web/pull/31) Show retry status (by linus)
+- [ ] <!-- mishka:item testing:web:pr-31 eb1e33e8a81b --> [#31](https://github.com/acme/web/pull/31) Show retry status (by linus)
 <!-- mishka:end testing:web -->
 <!-- mishka:begin testing:worker -->
 ### worker

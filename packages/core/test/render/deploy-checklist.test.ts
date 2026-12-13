@@ -34,6 +34,10 @@ const manifest = (...unchanged: string[]): Manifest => ({
 const link = (repo: string, file: string) =>
   `[${repo}](https://github.com/acme/${repo}/actions/workflows/${file})`;
 
+/** The box in front of a repo to deploy; its fingerprint is that of `sha`. */
+const box = (repo: string, env = 'uat') =>
+  `- [ ] <!-- mishka:item deploy:${env}:${repo} 236eaedb2ac7 -->`;
+
 function uat(from: ResolvedConfig, release: Manifest = manifest()): string {
   const sections = renderSections('deploy', buildDeployView(from, release));
   return sections.find(({ id }) => id === 'deploy:uat')!.content;
@@ -53,12 +57,12 @@ describe('deploy checklist', () => {
         '',
         '**Step 1**',
         '',
-        `- [ ] ${link('api', 'deploy.yml')}: run \`deploy.yml\` with \`environment: uat\``,
+        `${box('api')} ${link('api', 'deploy.yml')}: run \`deploy.yml\` with \`environment: uat\``,
         '',
         '**Step 2 (parallel)**',
         '',
-        `- [ ] ${link('web', 'release.yml')}: run \`release.yml\` with \`environment: uat\`, \`target: web-uat\``,
-        `- [ ] ${link('worker', 'deploy.yml')}: run \`deploy.yml\``,
+        `${box('web')} ${link('web', 'release.yml')}: run \`release.yml\` with \`environment: uat\`, \`target: web-uat\``,
+        `${box('worker')} ${link('worker', 'deploy.yml')}: run \`deploy.yml\``,
         '',
       ].join('\n'),
     );
@@ -74,7 +78,7 @@ describe('deploy checklist', () => {
   it('Repo without a deploy workflow', () => {
     const content = uat(withDeploy('web', undefined));
 
-    expect(content).toContain('\n- [ ] web: no deploy workflow configured\n');
+    expect(content).toContain(`\n${box('web')} web: no deploy workflow configured\n`);
   });
 
   it('builds a section per environment, each with its own inputs', () => {
@@ -85,6 +89,12 @@ describe('deploy checklist', () => {
       { name: 'environment', value: 'prod' },
       { name: 'target', value: 'web-prod' },
     ]);
+  });
+
+  it('gives each box the manifest SHA as its fact, so that a new one unticks it', () => {
+    const [first] = buildDeployView(config, manifest()).environments[0]!.steps[0]!.repos;
+
+    expect(first).toMatchObject({ id: 'deploy:uat:api', fact: sha });
   });
 
   it('treats a repo missing from the manifest as changed', () => {

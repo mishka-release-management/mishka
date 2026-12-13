@@ -3,7 +3,8 @@
  * `<!-- mishka:end <id> -->`, each on a line of its own; everything else is left byte for byte.
  */
 
-const ID = '[A-Za-z0-9._-]+(?::[A-Za-z0-9._-]+)*';
+/** The grammar of section IDs, and of checkbox item IDs. */
+export const ID = '[A-Za-z0-9._-]+(?::[A-Za-z0-9._-]+)*';
 const SECTION_ID = new RegExp(`^${ID}$`);
 const MARKER = new RegExp(`^ *<!-- mishka:(begin|end) (${ID}) --> *$`);
 /**

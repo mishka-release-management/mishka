@@ -29,6 +29,10 @@ function event<Type extends string, Fields extends z.ZodRawShape>(type: Type, fi
   });
 }
 
+const changedItems = z.array(z.strictObject({ item: text, text }));
+/** JSON Schema for a list with something in it. */
+const notEmpty = { type: 'array', minItems: 1 };
+
 export const AuditEventV1 = z.discriminatedUnion('type', [
   event('release.opened', {
     version: text,
@@ -78,6 +82,16 @@ export const AuditEventV1 = z.discriminatedUnion('type', [
     /** SHAs missing from the source branch. */
     commits: z.array(FullSha).min(1),
   }),
+  event('checklist.changed', {
+    section: text,
+    /** Ticked items left unticked because what they check changed. */
+    reset: changedItems,
+    /** Ticked items that are no longer listed. */
+    removed: changedItems,
+  })
+    .refine(({ reset, removed }) => reset.length + removed.length > 0, 'Must name an item')
+    // A refinement does not reach the published schema by itself.
+    .meta({ anyOf: [{ properties: { reset: notEmpty } }, { properties: { removed: notEmpty } }] }),
 ]);
 
 export type AuditEvent = z.infer<typeof AuditEventV1>;
@@ -160,6 +174,21 @@ const PROSE: Prose = {
     return `${waived}: ${sentence(reason)}`;
   },
   'tag.created': ({ repo, tag, sha }) => `Tagged **${repo}** ${shortSha(sha)} as \`${tag}\`.`,
+  'checklist.changed': ({ section, reset, removed }) => {
+    const ticked = (count: number) =>
+      count === 1 ? '1 ticked item was' : `${count} ticked items were`;
+    const named = (items: { text: string }[]) =>
+      sentence(items.map((item) => item.text).join('; '));
+    const sentences: string[] = [];
+    if (reset.length) {
+      const checks = reset.length === 1 ? 'it checks' : 'they check';
+      sentences.push(
+        `${ticked(reset.length)} reset because what ${checks} changed: ${named(reset)}`,
+      );
+    }
+    if (removed.length) sentences.push(`${ticked(removed.length)} removed: ${named(removed)}`);
+    return `In **${section}**, ${sentences.join(' ')}`;
+  },
   'backmerge.required': ({ repo, commits }) => {
     const missing = commits.length === 1 ? '1 commit is' : `${commits.length} commits are`;
     return `**${repo}** needs a backmerge: ${missing} missing from the source branch.`;

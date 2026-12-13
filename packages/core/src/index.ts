@@ -46,6 +46,8 @@ export {
   writeSection,
 } from './render/sections.js';
 export type { Section } from './render/sections.js';
+export { mergeCheckboxState, readItems, rerenderSection } from './render/checkboxes.js';
+export type { ChecklistItem } from './render/checkboxes.js';
 export {
   AuditEventCorruptError,
   auditEventJsonSchemas,
@@ -66,6 +68,7 @@ export {
 } from './state/manifest.js';
 export { renderIssueBody, renderSections, sectionOrder } from './render/render.js';
 export type {
+  CheckboxItem,
   DeployView,
   IssueKind,
   IssueViews,

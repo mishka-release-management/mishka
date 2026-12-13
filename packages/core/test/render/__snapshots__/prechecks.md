@@ -6,7 +6,7 @@ The checks for each repository. Tick a manual item once you have verified it.
 ### api
 
 - **Pass:** Commits ahead: 4 commits ahead
-- [ ] Migrations reviewed: 2 new migration files
+- [ ] <!-- mishka:item precheck:api:migrations 55306efc2ef2 --> Migrations reviewed: 2 new migration files
 <!-- mishka:end precheck:api -->
 <!-- mishka:begin precheck:web -->
 ### web
