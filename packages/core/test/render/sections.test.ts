@@ -122,6 +122,22 @@ describe('section markers', () => {
     );
   });
 
+  it.each([
+    ['no spaces', '<!--mishka:begin precheck:api-->', 'precheck:api'],
+    ['extra spaces inside', '<!--  mishka:begin  precheck:api  -->', 'precheck:api'],
+    ['a space after the colon', '<!-- mishka: end precheck:api -->', 'precheck:api'],
+    ['capitals', '<!-- Mishka:Begin precheck:api -->', 'precheck:api'],
+    ['a tab before it', '\t<!-- mishka:begin precheck:api -->', 'precheck:api'],
+    ['text after it', `${begin('precheck:api')} done`, 'precheck:api'],
+    ['a bad ID', '<!-- mishka:begin two words -->', 'two words'],
+    ['no ID', '<!-- mishka:end -->', ''],
+  ])('Malformed marker line: %s', (_name, line, id) => {
+    const damaged = `Note\n${line}\n`;
+
+    expect(damage(() => parseSections(damaged)).id).toBe(id);
+    expect(damage(() => writeSection(damaged, 'precheck:api', 'x', { order })).id).toBe(id);
+  });
+
   it('parses sections with their content and offsets', () => {
     const sections = parseSections(body);
 
@@ -176,7 +192,7 @@ describe('section markers', () => {
     expect(result).toBe(prefix + api.replaceAll('\n', eol));
   });
 
-  it('appends a section that is not in the order', () => {
+  it('Section not in the order', () => {
     const result = writeSection(api, 'deploy:uat', '', { order });
 
     expect(result).toBe(`${api}\n\n${section('deploy:uat')}`);
@@ -186,8 +202,8 @@ describe('section markers', () => {
     expect(() => writeSection(begin('a'), id, 'x', { order })).toThrow(`Invalid section ID`);
   });
 
-  it('refuses content that holds a marker line', () => {
-    for (const content of [end('precheck:api'), `x\r${begin('b')}`]) {
+  it('Content holds a marker line', () => {
+    for (const content of [end('precheck:api'), `x\r${begin('b')}`, '<!--mishka:end b-->']) {
       expect(() => writeSection(body, 'precheck:api', content, { order })).toThrow(
         'must not contain a section marker line',
       );

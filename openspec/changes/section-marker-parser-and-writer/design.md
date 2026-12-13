@@ -30,15 +30,18 @@ Mishka owns only what lies between its markers. The spec puts rendering under `c
 
 - Begin: `<!-- mishka:begin <id> -->`, end: `<!-- mishka:end <id> -->`. Each marker must be on a line of its own; surrounding spaces on the line are allowed.
 - A section ID matches `^[A-Za-z0-9._-]+(:[A-Za-z0-9._-]+)*$`, such as `precheck:api` or `deploy:uat`. The writer throws on any other ID before reading the body. Repo names in `mishka.yml` that don't fit this are a problem for the callers that build IDs; this change only enforces the rule.
+- A line that starts like a begin or end marker but fails this grammar is damage, not human text: different spacing or capitals, a tab, text after the marker or a bad ID. Reading it as human text would make the next write add a second copy of the section. The loose match is roughly `^\s*<!--\s*mishka\s*:\s*(begin|end)\b.*-->`, ignoring case. A marker mentioned later in a line, after other text, stays human text.
 - A section's content is everything after the begin line's line ending up to the start of the end line.
 
 ### API, in `packages/core/src/render/sections.ts`
 
-- `parseSections(body): Section[]` returns each section's `id`, `content` and character offsets, in body order. It throws `DamagedSectionError` for a begin with no end, an end with no begin, an ID that appears twice, or sections that overlap or nest. The error names the first damaged section's ID.
+- `parseSections(body): Section[]` returns each section's `id`, `content` and character offsets, in body order. It throws `DamagedSectionError` for a malformed marker line, a begin with no end, an end with no begin, an ID that appears twice, or sections that overlap or nest. The error names the first damaged section's ID.
 - `readSection(body, id): string | null`.
 - `writeSection(body, id, content, { order }): string`:
   - When the section exists, only its content is replaced.
   - When it doesn't, the new section is inserted right after the closest existing section that comes before it in `order`. If there is none, it goes right before the closest one that comes after it. If none of `order` exists in the body, it is appended at the end, after one blank line.
+  - A section whose ID is not in `order` has no template position, so it is appended at the end.
+  - Content that holds a marker line, well formed or malformed, is refused with an error. Writing it would damage the body for every later write.
   - `order` is the list of section IDs in template order. #28's templates will supply it.
   - The whole body is parsed first, so any damage anywhere refuses the write. A half-marked body is a sign that someone edited by hand, and guessing could swallow their text.
 

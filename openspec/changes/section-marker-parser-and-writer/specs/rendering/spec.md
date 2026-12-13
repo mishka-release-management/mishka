@@ -34,3 +34,18 @@ Mishka SHALL change only content between its own section markers.
 - **GIVEN** an issue body saved from the GitHub web editor with CRLF line endings
 - **WHEN** one of its sections is replaced
 - **THEN** every line outside the section keeps its CRLF ending
+
+#### Scenario: Malformed marker line
+- **GIVEN** a body with a line that looks like a section marker but is not one, such as "<!--mishka:begin precheck:api-->"
+- **WHEN** a section is written
+- **THEN** the write is refused with a "damaged section" error
+
+#### Scenario: Content holds a marker line
+- **GIVEN** new content for a section that includes a marker line
+- **WHEN** the section is written
+- **THEN** the write is refused
+
+#### Scenario: Section not in the order
+- **GIVEN** a section ID that is not in the template order and not in the body
+- **WHEN** the section is written
+- **THEN** it is appended at the end and nothing else changes

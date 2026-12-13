@@ -6,6 +6,8 @@
 const ID = '[A-Za-z0-9._-]+(?::[A-Za-z0-9._-]+)*';
 const SECTION_ID = new RegExp(`^${ID}$`);
 const MARKER = new RegExp(`^ *<!-- mishka:(begin|end) (${ID}) --> *$`);
+/** A line that starts like a marker. One that fails `MARKER` was damaged by an edit. */
+const LOOSE_MARKER = /^\s*<!--\s*mishka\s*:\s*(?:begin|end)\b\s*(.*?)\s*-->/i;
 
 export interface Section {
   id: string;
@@ -32,7 +34,7 @@ export class DamagedSectionError extends Error {
 }
 
 interface Marker {
-  kind: string;
+  kind: 'begin' | 'end' | 'malformed';
   id: string;
   lineStart: number;
   lineEnd: number;
@@ -45,8 +47,14 @@ function* markers(body: string): Generator<Marker> {
     const newline = body.indexOf('\n', lineStart);
     const nextLine = newline === -1 ? body.length : newline + 1;
     const line = body.slice(lineStart, newline === -1 ? body.length : newline).replace(/\r$/, '');
+    const position = { lineStart, lineEnd: lineStart + line.length, nextLine };
     const [, kind, id] = MARKER.exec(line) ?? [];
-    if (kind && id) yield { kind, id, lineStart, lineEnd: lineStart + line.length, nextLine };
+    if (kind && id) {
+      yield { kind: kind as 'begin' | 'end', id, ...position };
+    } else {
+      const loose = LOOSE_MARKER.exec(line);
+      if (loose) yield { kind: 'malformed', id: loose[1] ?? '', ...position };
+    }
     lineStart = nextLine;
   }
 }
@@ -58,6 +66,9 @@ export function parseSections(body: string): Section[] {
   let open: Marker | undefined;
 
   for (const marker of markers(body)) {
+    if (marker.kind === 'malformed') {
+      throw new DamagedSectionError(marker.id, 'its marker line is malformed');
+    }
     if (marker.kind === 'begin') {
       if (open) {
         throw new DamagedSectionError(
