@@ -1,0 +1,15 @@
+version: 1
+prechecks:
+  - type: command
+    run: node pass.ts
+    label: Check flags
+  - type: command
+    run: node invalid.ts
+    label: Broken output
+  - type: command
+    run: node input-file.ts
+    label: Echo input
+  # Two commands, so the shell stays and only a group kill stops the sleeper.
+  - type: command
+    run: node sleep.ts && node pass.ts
+    label: Slow check
