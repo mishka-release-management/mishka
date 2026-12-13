@@ -156,9 +156,28 @@ class DataContext extends Mustache.Context {
   }
 }
 
-/** One template with its data. Mustache HTML-escapes every `{{value}}`. */
+const ENTITIES: Record<string, string> = {
+  '&': '&amp;',
+  '<': '&lt;',
+  '>': '&gt;',
+  '|': '&#124;',
+  // A zero-width joiner after the `@` stops GitHub from notifying anyone.
+  '@': '@&#8205;',
+};
+
+/**
+ * Escapes a value for markdown: it cannot form a marker or an HTML tag, end a table cell or
+ * mention anyone. A value that is only a URL keeps its `@`, which the joiner would break.
+ */
+function escapeMarkdown(value: unknown): string {
+  const text = String(value);
+  const special = /^https?:\/\/\S+$/.test(text) ? /[&<>|]/g : /[&<>|@]/g;
+  return text.replace(special, (character) => ENTITIES[character]!);
+}
+
+/** One template with its data. Every `{{value}}` goes through `escapeMarkdown`. */
 export function renderTemplate(template: string, data: object): string {
-  return Mustache.render(template, new DataContext(data));
+  return Mustache.render(template, new DataContext(data), undefined, { escape: escapeMarkdown });
 }
 
 /** Each section's content, in order. */

@@ -57,11 +57,23 @@ The renderer fills in derived values itself (short SHAs, "step 2 (parallel)" lab
 
 ### Escaping
 
-Mustache's default `{{value}}` escaping stays on. It turns `<` into `&lt;`, so a PR title or summary can never form a section marker or an HTML comment. GitHub renders `&lt;` and `&amp;` as the characters. Templates never use triple braces.
+Values are escaped for markdown, not HTML. `render.ts` passes Mustache its own `escape` in the render config, leaving the global `Mustache.escape` alone:
+
+- `&`, `<` and `>` become `&amp;`, `&lt;` and `&gt;`, so a PR title or summary can never form a section marker or an HTML comment.
+- `|` becomes `&#124;`, so a name cannot break the repository table.
+- `@` becomes `@&#8205;` (a zero-width joiner), so a value such as a PR title cannot mention a person or team. A value that is only a URL keeps its `@`, because the joiner would change where the link points.
+
+Everything else, including `/`, `=`, quotes and backticks, is left as it is, so URLs and the rest of the text read normally. `#12` references still link. Inside a code span GitHub shows an entity literally, so a value with `<` or `@` between backticks reads with the entity. Templates never use triple braces.
 
 ### "Templates cannot run code"
 
-Mustache only looks up names. The scenario test renders a template containing `${1+1}`, `<%= 1+1 %>` and `{{constructor.constructor}}`, and checks that the first two appear literally, that nothing evaluates to `2`, and that the lookup renders empty.
+Stock Mustache calls a function that a name resolves to, inherited ones such as `constructor` and `toString` included. `render.ts` therefore renders with `DataContext`, a `Mustache.Context` subclass that:
+
+- reads only a value's own properties, walking up the context stack when the first name is not one;
+- never calls a function, which renders as nothing;
+- keeps each string value on one line, so a value cannot start a new line in the issue.
+
+The scenario test renders a template containing `${1+1}`, `<%= 1+1 %>` and `{{constructor.constructor}}`, and checks that the first two appear literally, that nothing evaluates to `2`, and that the lookup renders empty. It also checks that no function in the data or inherited by it is called.
 
 ### Snapshots
 

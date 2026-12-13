@@ -1,3 +1,4 @@
+import Mustache from 'mustache';
 import { describe, expect, it } from 'vitest';
 
 import {
@@ -174,6 +175,27 @@ describe('templates', () => {
     ]);
     expect(parseSections(body).map((s) => s.id)).toEqual(['testing:api']);
     expect(body).not.toMatch(/^- \[x\]/m);
+  });
+
+  it('Values cannot mention people', () => {
+    const title = 'Fix login for @alice and @acme/web, see #12';
+    const url = 'https://github.com/acme/api/compare/main...release@2';
+
+    const body = renderIssueBody('testing', {
+      repos: [{ name: 'api', prs: [{ number: 12, title, author: 'ada', url }] }],
+    });
+
+    expect(body).toContain('Fix login for @&#8205;alice and @&#8205;acme/web, see #12 (by ada)');
+    // The link still points where it did.
+    expect(body).toContain(`[#12](${url})`);
+  });
+
+  it('escapes only what markdown needs', () => {
+    expect(renderTemplate('{{#a}}{{b}}{{/a}}', { a: { b: `a|b & <i> /='\`"` } })).toBe(
+      `a&#124;b &amp; &lt;i&gt; /='\`"`,
+    );
+    // The escape is per render, so other users of Mustache keep theirs.
+    expect(Mustache.render('{{a}}', { a: '/' })).toBe('&#x2F;');
   });
 
   it('Re-render one section', () => {

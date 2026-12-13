@@ -6,7 +6,7 @@ The record of this release. Mishka rewrites only its own sections, so notes adde
 ### Summary
 
 - **Version:** 1.4.0
-- **Release ID:** rel&#x2F;1.4.0
+- **Release ID:** rel/1.4.0
 - **Environments:** uat → prod
 - **Prechecks:** #101
 - **Deploy:** #102
@@ -17,7 +17,7 @@ The record of this release. Mishka rewrites only its own sections, so notes adde
 
 | Repository | SHA | Status | Changes |
 | --- | --- | --- | --- |
-| api (acme&#x2F;api) | `4f9c2d1` | changed | [compare](https:&#x2F;&#x2F;github.com&#x2F;acme&#x2F;api&#x2F;compare&#x2F;main...develop) |
-| web (acme&#x2F;web) | `9ab1c2d` | changed | [compare](https:&#x2F;&#x2F;github.com&#x2F;acme&#x2F;web&#x2F;compare&#x2F;main...develop) |
-| worker (acme&#x2F;worker) | `0d1e2f3` | unchanged | — |
+| api (acme/api) | `4f9c2d1` | changed | [compare](https://github.com/acme/api/compare/main...develop) |
+| web (acme/web) | `9ab1c2d` | changed | [compare](https://github.com/acme/web/compare/main...develop) |
+| worker (acme/worker) | `0d1e2f3` | unchanged | — |
 <!-- mishka:end release:repos -->
