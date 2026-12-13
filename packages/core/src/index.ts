@@ -39,3 +39,13 @@ export type {
   RepoPermissions,
   TokenIdentity,
 } from './github/permissions.js';
+export {
+  AuditEventCorruptError,
+  auditEventJsonSchemas,
+  AuditEventV1,
+  parseEventComment,
+  readEvents,
+  readIssueEvents,
+  renderEventComment,
+} from './state/events.js';
+export type { AuditEvent } from './state/events.js';
