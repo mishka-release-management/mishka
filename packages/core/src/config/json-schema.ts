@@ -1,7 +1,8 @@
 import { z } from 'zod';
 import { CentralConfigV1, RepoConfigV1 } from './schema/v1.js';
 
-const BASE = 'https://raw.githubusercontent.com/mishka-release-management/mishka/main/schemas/';
+export const SCHEMA_BASE_URL =
+  'https://raw.githubusercontent.com/mishka-release-management/mishka/main/schemas/';
 
 /** The published JSON Schemas, keyed by file name under `schemas/`. */
 export function configJsonSchemas(): Record<string, string> {
@@ -16,7 +17,10 @@ export function configJsonSchemas(): Record<string, string> {
         target: 'draft-2020-12',
         io: 'input',
       });
-      return [file, `${JSON.stringify({ $schema, $id: BASE + file, ...rest }, null, 2)}\n`];
+      return [
+        file,
+        `${JSON.stringify({ $schema, $id: SCHEMA_BASE_URL + file, ...rest }, null, 2)}\n`,
+      ];
     }),
   );
 }
