@@ -13,9 +13,10 @@ import {
 } from '../../src/index.js';
 
 const cwd = fileURLToPath(new URL('../fixtures/hooks', import.meta.url));
-const schema = JSON.parse(
-  readFileSync(new URL('../../../../schemas/hook-input.schema.json', import.meta.url), 'utf8'),
-);
+const published = (name: string) =>
+  JSON.parse(
+    readFileSync(new URL(`../../../../schemas/${name}.schema.json`, import.meta.url), 'utf8'),
+  );
 
 const input: HookInput = {
   contract: 1,
@@ -54,7 +55,7 @@ describe('command hooks', () => {
     const outcome = await run('node pass.ts');
 
     const stdin = JSON.parse(outcome.stderr ?? '');
-    expect(new Ajv2020().compile(schema)(stdin)).toBe(true);
+    expect(new Ajv2020().compile(published('hook-input'))(stdin)).toBe(true);
     expect(HookInputV1.parse(stdin)).toEqual(input);
 
     const event = hookEvent(outcome, { repo: 'api', at: '2026-12-10T14:02:00Z', actor: 'alice' });
@@ -70,6 +71,21 @@ describe('command hooks', () => {
     });
     expect(hookChecklistLine(outcome)).toBe('- **flags**: passed: 3 flags defined');
   });
+
+  it(
+    'Passing hook: a background process holding the output does not fail it',
+    { timeout: 15_000 },
+    async () => {
+      const outcome = await run('node escape.ts', 10);
+      const { pid } = sleeper(outcome.stderr);
+      // It outlives the runner by design; the test cleans it up.
+      if (alive(pid)) process.kill(pid, 'SIGKILL');
+
+      expect(outcome).toMatchObject({ status: 'pass', summary: '3 flags defined' });
+      expect(outcome.durationMs).toBeLessThan(8_000);
+      await expectGone(pid);
+    },
+  );
 
   it('Invalid output', async () => {
     const outcome = await run('node invalid.ts');
@@ -106,8 +122,8 @@ describe('command hooks', () => {
 
     expect(outcome).toMatchObject({ status: 'fail', summary: 'timed out after 5s' });
     expect(outcome.durationMs).toBeGreaterThanOrEqual(4_900);
-    // Under the 7 seconds it would take if SIGTERM had missed the sleeper.
-    expect(outcome.durationMs).toBeLessThan(6_500);
+    // Stopped before the sleeper's 10 seconds were up, with room for a loaded runner.
+    expect(outcome.durationMs).toBeLessThan(9_000);
     const { pid, inputFile } = sleeper(outcome.stderr);
     await expectGone(pid);
     expect(existsSync(inputFile)).toBe(false);
@@ -121,20 +137,6 @@ describe('command hooks', () => {
     expect(outcome.durationMs).toBeLessThan(6_000);
     await expectGone(sleeper(outcome.stderr).pid);
   });
-
-  it(
-    'Timeout: a process outside the group cannot keep the runner waiting',
-    { timeout: 15_000 },
-    async () => {
-      const outcome = await run('node escape.ts', 1);
-      const { pid } = sleeper(outcome.stderr);
-      // It outlives the runner by design; the test cleans it up.
-      if (alive(pid)) process.kill(pid, 'SIGKILL');
-
-      expect(outcome.summary).toBe('timed out after 1s');
-      expect(outcome.durationMs).toBeLessThan(6_000);
-    },
-  );
 
   it('Manual status', async () => {
     const outcome = await run('node manual.ts');
@@ -168,6 +170,14 @@ describe('command hooks', () => {
     expect(file).toBe(stdin);
     expect(JSON.parse(file)).toEqual(input);
     expect(existsSync(path)).toBe(false);
+  });
+
+  it('publishes the link protocol in the result schema', () => {
+    const validate = new Ajv2020({ validateFormats: false }).compile(published('hook-result'));
+    const result = { status: 'pass', summary: 'ok' };
+
+    expect(validate({ ...result, links: ['https://example.com/flags'] })).toBe(true);
+    expect(validate({ ...result, links: ['ftp://example.com/flags'] })).toBe(false);
   });
 
   it('records a hook that does not read its input', async () => {

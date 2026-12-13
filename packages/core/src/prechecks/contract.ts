@@ -30,7 +30,15 @@ export const HookResultV1 = z.strictObject({
   summary: z.string().regex(/\S/, 'Must not be blank'),
   /** Markdown. */
   details: z.string().optional(),
-  links: z.array(z.url({ protocol: /^https?$/ })).optional(),
+  // The regex repeats the protocol because JSON Schema does not get it from `protocol`.
+  links: z
+    .array(
+      z
+        .url({ protocol: /^https?$/ })
+        .regex(/^https?:\/\//)
+        .meta({ format: 'uri' }),
+    )
+    .optional(),
 });
 
 export type HookInput = z.infer<typeof HookInputV1>;

@@ -33,6 +33,7 @@ The MVP spec's "Hook contract" section fixes the input and output shapes and the
 - Writes the input JSON to stdin and closes it. A hook that never reads stdin, so the pipe errors with `EPIPE`, is not a failure.
 - Collects stdout and stderr, each capped at 1 MiB. Text past the cap is dropped and `truncated` is noted.
 - On timeout (`timeout` seconds, default 120) it sends `SIGTERM` to the whole process group (the child is spawned `detached`, so `sleep` under a shell is stopped too), then `SIGKILL` after 2 seconds if it is still running. Outcome: `fail`, summary "timed out after 5s".
+- The timeout covers the hook until its shell exits. After that the runner waits at most 1 second for the output to close, then closes its end of the pipes and judges what it read as usual, so a hook that exits 0 and leaves a background process holding stdout still passes. That process is not stopped.
 - Exit code other than 0: `fail`, summary "exited with code 3" (or "killed by SIGNAL").
 - Exit code 0: stdout is trimmed and must be exactly one JSON value that passes `HookResultV1`. Otherwise `fail`, summary "invalid hook output", with the parse or validation message in `details`.
 - `HookOutcome` is the result fields plus `label`, `durationMs`, and `stderr` (attached whenever the outcome is a failure the runner decided, and whenever stderr is not empty).
@@ -46,10 +47,10 @@ Windows process-group kill is not handled; the MVP's CI and the demo run on Linu
 
 ### Tests
 
-Hooks in tests are small Node scripts under `packages/core/test/fixtures/hooks/`, run as `node <script>`, so they work on every CI runner without bash. The "Timeout" scenario really waits 5 seconds and has its own 15-second test timeout. Every other test runs in well under a second.
+Hooks in tests are small Node scripts under `packages/core/test/fixtures/hooks/`, run as `node <script>`, so they work on every CI runner without bash. The "Timeout" scenario really waits 5 seconds and has its own 15-second test timeout. The tests of the kill and of a left-behind process take a few seconds; every other test runs in well under a second.
 
 ## Risks / Trade-offs
 
 - [`shell: true` runs whatever the config says] → That is the point of a hook, and hooks only ever run in the caller's own environment, from config in repos the caller trusts.
-- [A hook that forks a daemon outside its process group survives the kill] → Rare and documented. The outcome is still `fail`, and Mishka moves on.
+- [A hook that forks a daemon outside its process group survives the kill] → Rare and documented. Mishka stops reading 1 second after the shell exits and moves on.
 - [A real 5-second test] → One test. It proves the kill works, which a fake timer can't.

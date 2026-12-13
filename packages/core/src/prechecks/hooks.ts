@@ -15,6 +15,8 @@ import { HookInputV1, HookResultV1, type HookInput, type HookResult } from './co
 
 const DEFAULT_TIMEOUT_S = 120;
 const KILL_GRACE_MS = 2_000;
+/** How long output may take to close once the shell has exited. */
+const DRAIN_MS = 1_000;
 const OUTPUT_CAP_BYTES = 1024 * 1024;
 /** The longest delay `setTimeout` takes; a longer one would fire at once. */
 const MAX_TIMER_MS = 2 ** 31 - 1;
@@ -104,13 +106,19 @@ async function execute(
   const timer = setTimeout(() => {
     killAt = Date.now() + KILL_GRACE_MS;
     signalGroup(child, 'SIGTERM');
-    forceKill = setTimeout(() => {
-      signalGroup(child, 'SIGKILL');
-      // A process that left the group can still hold the pipes open; stop waiting for it.
+    forceKill = setTimeout(() => signalGroup(child, 'SIGKILL'), KILL_GRACE_MS);
+  }, timeoutMs);
+
+  let drain: NodeJS.Timeout | undefined;
+  child.on('exit', () => {
+    // The timeout is for the hook, not for what it leaves running behind it.
+    clearTimeout(timer);
+    // A background process can hold the pipes open for good; stop waiting and keep what was read.
+    drain = setTimeout(() => {
       child.stdout.destroy();
       child.stderr.destroy();
-    }, KILL_GRACE_MS);
-  }, timeoutMs);
+    }, DRAIN_MS);
+  });
 
   // "close", not "exit": the result is complete only once the output has been read to its end.
   const end = await new Promise<Pick<Execution, 'code' | 'signal' | 'error'>>((resolve) => {
@@ -118,6 +126,7 @@ async function execute(
     child.on('close', (code, signal) => resolve({ code, signal }));
   });
   clearTimeout(timer);
+  clearTimeout(drain);
 
   if (killAt !== undefined) {
     // The shell can be gone while something it started is still cleaning up, or ignoring us.
