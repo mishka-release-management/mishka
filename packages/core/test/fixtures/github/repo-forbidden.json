@@ -1,0 +1,7 @@
+{
+  "status": 403,
+  "headers": { "x-ratelimit-remaining": "4990", "content-type": "application/json; charset=utf-8" },
+  "body": {
+    "message": "You need admin access to the organization before adding a repository to it."
+  }
+}

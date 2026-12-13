@@ -9,3 +9,14 @@ export { GitHubApiError, GitHubAuthError } from './github/errors.js';
 export type { RateLimit } from './github/errors.js';
 export { noopLogger } from './logger.js';
 export type { Logger } from './logger.js';
+export { suggestMetaRepoName, type MetaRepoNaming } from './config/naming.js';
+export {
+  isRepoFullName,
+  PLACEHOLDER_APPROVER,
+  renderCentralConfig,
+  type ScaffoldAnswers,
+} from './config/scaffold.js';
+export { addTopic, createRepo, META_REPO_TOPIC } from './github/adapters/repos.js';
+export type { EnsuredRepo, NewRepo } from './github/adapters/repos.js';
+export { viewerLogin } from './github/adapters/users.js';
+export { originRepo, parseGitHubRemote, type GitRunner } from './github/remote.js';
