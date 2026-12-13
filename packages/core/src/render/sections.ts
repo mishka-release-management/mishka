@@ -6,8 +6,11 @@
 const ID = '[A-Za-z0-9._-]+(?::[A-Za-z0-9._-]+)*';
 const SECTION_ID = new RegExp(`^${ID}$`);
 const MARKER = new RegExp(`^ *<!-- mishka:(begin|end) (${ID}) --> *$`);
-/** A line that starts like a marker. One that fails `MARKER` was damaged by an edit. */
-const LOOSE_MARKER = /^\s*<!--\s*mishka\s*:\s*(?:begin|end)\b\s*(.*?)\s*-->/i;
+/**
+ * A line that starts like a marker, closed or not. One that fails `MARKER` was damaged by an
+ * edit; an unclosed pair read as human text would let a write add a second copy.
+ */
+const LOOSE_MARKER = /^\s*<!--\s*mishka\s*:\s*(?:begin|end)\b\s*(.*?)\s*(?:-->|$)/i;
 
 export interface Section {
   id: string;

@@ -131,6 +131,7 @@ describe('section markers', () => {
     ['text after it', `${begin('precheck:api')} done`, 'precheck:api'],
     ['a bad ID', '<!-- mishka:begin two words -->', 'two words'],
     ['no ID', '<!-- mishka:end -->', ''],
+    ['no closing', '<!-- mishka:begin precheck:api', 'precheck:api'],
   ])('Malformed marker line: %s', (_name, line, id) => {
     const damaged = `Note\n${line}\n`;
 
