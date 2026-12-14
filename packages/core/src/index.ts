@@ -146,3 +146,4 @@ export {
   type RepoPrechecks,
   type RunPrechecksOptions,
 } from './prechecks/builtin/run.js';
+export { getFileText } from './github/adapters/contents.js';
