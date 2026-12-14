@@ -9,7 +9,7 @@ import { tickersFromEditHistory } from '../gates/attribution.js';
 import { evaluateGates } from '../gates/evaluate.js';
 import { gatesFor, type Gate } from '../gates/model.js';
 import type { GitHubClient } from '../github/client.js';
-import { readIssueEvents } from '../state/events.js';
+import { readIssueEvents, trustFrom, type IgnoredComment } from '../state/events.js';
 import type { OpenRelease } from './find.js';
 
 const text = z.string().min(1);
@@ -52,11 +52,14 @@ const notChecked = async () => ({ status: 'manual' as const, summary: 'not check
 
 export async function releaseStatus(
   client: GitHubClient,
-  config: Pick<CentralConfig, 'environments'>,
+  config: Pick<CentralConfig, 'environments' | 'release'>,
   { repo, issue, manifest, version }: OpenRelease,
-): Promise<ReleaseStatus> {
+  /** `bot` is the App's bot login, in App mode. */
+  options: { bot?: string } = {},
+): Promise<{ status: ReleaseStatus; ignored: IgnoredComment[] }> {
   const ref = { repo, number: issue.number };
-  const events = await readIssueEvents(client, ref);
+  const trust = trustFrom(config, options);
+  const { events, ignored } = await readIssueEvents(client, ref, trust);
   const tickerOf = await tickersFromEditHistory(client, ref);
   const at = new Date().toISOString();
 
@@ -69,6 +72,7 @@ export async function releaseStatus(
         manifest,
         body: issue.body,
         events,
+        trust,
         tickerOf,
         runCommandGate: notChecked,
         at,
@@ -82,7 +86,7 @@ export async function releaseStatus(
     }),
   );
 
-  return ReleaseStatusV1.parse({
+  const status = ReleaseStatusV1.parse({
     v: 1,
     version,
     issue: { number: issue.number, url: issue.url },
@@ -91,6 +95,7 @@ export async function releaseStatus(
     repos: Object.entries(manifest.repos).map(([name, { sha, status }]) => ({ name, sha, status })),
     environments,
   });
+  return { status, ignored };
 }
 
 /** The published status JSON Schema, keyed by file name under `schemas/`. */

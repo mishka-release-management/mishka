@@ -5,10 +5,13 @@ import {
   AuditEventCorruptError,
   createGitHubClient,
   eventText,
+  normalizeLogin,
+  parseCentralConfig,
   parseEventComment,
   readEvents,
   readIssueEvents,
   renderEventComment,
+  trustFrom,
   type AuditEvent,
   type IssueComment,
 } from '../../src/index.js';
@@ -158,7 +161,9 @@ async function readFromIssue(bodies: string[]) {
     auth: { token: async () => 'ghs_REDACTED' },
     fetch: fake.fetch,
   });
-  return readIssueEvents(client, { repo: REPO, number: 42 });
+  const trust = { owners: ['octocat'] };
+  const { events } = await readIssueEvents(client, { repo: REPO, number: 42 }, trust);
+  return events.map(({ event }) => event);
 }
 
 describe('Audit events', () => {
@@ -249,7 +254,10 @@ describe('Audit events', () => {
 
     expect(read(`Why does this say ${header}?`)).toBeNull();
     expect(read(`> ${header}`)).toBeNull();
-    expect(readEvents([comment(`Copied:\n\n${header}`)])).toEqual([]);
+    expect(readEvents([comment(`Copied:\n\n${header}`)], { owners: ['octocat'] })).toEqual({
+      events: [],
+      ignored: [],
+    });
   });
 
   it('round-trips a reason containing -->', () => {
@@ -403,5 +411,78 @@ describe('Damaged event headers', () => {
   ])('Corrupt event header: one that %s', (_, body) => {
     expect(() => read(body)).toThrow(AuditEventCorruptError);
     expect(() => read(body)).toThrow(comment('').url);
+  });
+});
+
+describe('Trusted event authors', () => {
+  const [waived] = example('gate.waived');
+  const header = renderEventComment(waived);
+  const by = (author: string, body = header): IssueComment => ({ ...comment(body), author });
+  const owners = (...names: string[]) =>
+    trustFrom(
+      parseCentralConfig(
+        JSON.stringify({
+          version: 1,
+          release: { owners: names },
+          environments: [{ name: 'prod' }],
+          repos: [{ name: 'api', repo: 'acme/api', source: 'develop', target: 'main' }],
+          deploy_order: ['api'],
+        }),
+      ),
+    );
+  const app = trustFrom({ release: { id: 'rel', rc_tags: false } }, { bot: 'mishka[bot]' });
+
+  it('Forged event ignored', () => {
+    expect(readEvents([by('mallory')], owners('@blaise'))).toEqual({
+      events: [],
+      ignored: [{ url: comment('').url, author: 'mallory' }],
+    });
+  });
+
+  it('Bot events trusted', () => {
+    expect(readEvents([by('mishka[bot]')], app)).toEqual({
+      events: [{ event: waived, author: 'mishka[bot]' }],
+      ignored: [],
+    });
+  });
+
+  it('Owner events trusted', () => {
+    expect(readEvents([by('blaise')], owners('@blaise'))).toEqual({
+      events: [{ event: waived, author: 'blaise' }],
+      ignored: [],
+    });
+    expect(readEvents([by('Blaise')], owners('BLAISE')).events).toHaveLength(1);
+    expect(normalizeLogin('@Blaise')).toBe('blaise');
+  });
+
+  it.each([
+    ['not closed', '<!-- mishka:event {"v":1}'],
+    ['not JSON', '<!-- mishka:event {"v":1, -->'],
+  ])('does not parse a forged header that is %s', (_, body) => {
+    const read = readEvents([by('mallory', body)], owners('@blaise'));
+
+    expect(read.events).toEqual([]);
+    expect(read.ignored).toHaveLength(1);
+  });
+
+  it.each([
+    'mishka',
+    'mishka-bot',
+    'mishka[bot]-',
+    'app/mishka',
+    'blaise ',
+    'blaise[bot]',
+    '',
+    'ghost',
+  ])('does not trust the author %o', (author) => {
+    const trust = { ...owners('@blaise', 'ghost'), bot: 'mishka[bot]' };
+
+    expect(readEvents([by(author)], trust).events).toEqual([]);
+  });
+
+  it('does not trust the bot outside App mode, or anyone without owners', () => {
+    expect(readEvents([by('mishka[bot]')], owners('@blaise')).events).toEqual([]);
+    expect(readEvents([by('blaise')], owners()).events).toEqual([]);
+    expect(readEvents([by('')], { bot: '', owners: [''] }).events).toEqual([]);
   });
 });

@@ -52,12 +52,22 @@ export {
   AuditEventCorruptError,
   auditEventJsonSchemas,
   AuditEventV1,
+  isOwner,
+  isTrusted,
+  normalizeLogin,
   parseEventComment,
   readEvents,
   readIssueEvents,
   renderEventComment,
+  trustFrom,
 } from './state/events.js';
-export type { AuditEvent } from './state/events.js';
+export type {
+  AuditEvent,
+  EventTrust,
+  IgnoredComment,
+  PostedEvent,
+  ReadEvents,
+} from './state/events.js';
 export {
   ManifestCorruptError,
   ManifestV1,

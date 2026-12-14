@@ -108,6 +108,19 @@ describe('mishka validate', () => {
     expect(result.stdout).toBe('');
   });
 
+  it('Owners missing', async () => {
+    // This fixture has no release.owners.
+    await useConfig('owners-missing.yml');
+
+    const result = await mishkaValidate([], healthy());
+
+    expect(result).toMatchObject({ code: 0, stdout: '✓ api: OK\n✓ web: OK\n' });
+    expect(result.stderr).toBe(
+      'Warning: "release.owners" is not set in ' +
+        `${join(cwd, 'mishka.yml')}: only the Mishka bot's events will be trusted\n`,
+    );
+  });
+
   it('JSON output', async () => {
     await useConfig();
 

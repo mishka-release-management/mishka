@@ -26,8 +26,13 @@ describe('releaseStatus', () => {
       fetch: fake.fetch,
     });
 
-    const status = await releaseStatus(client, config, await findOpenRelease(client, REPO));
+    const { status, ignored } = await releaseStatus(
+      client,
+      config,
+      await findOpenRelease(client, REPO),
+    );
 
+    expect(ignored).toEqual([]);
     expect(status.environments).toEqual([
       {
         name: 'uat',

@@ -6,6 +6,7 @@
  * There is deliberately nothing here that edits a comment: a correction is a new event.
  */
 import { z } from 'zod';
+import type { CentralConfig } from '../config/schema/v1.js';
 import { publishedJsonSchemas } from '../config/json-schema.js';
 import { listComments, type IssueComment, type IssueRef } from '../github/adapters/issues.js';
 import type { GitHubClient } from '../github/client.js';
@@ -234,9 +235,64 @@ export function renderEventComment(event: AuditEvent): string {
   return `${header(valid)}\n${describe(valid)}`;
 }
 
+/** Whose comments audit events are read from. Anyone can comment, so nobody else is believed. */
+export interface EventTrust {
+  /** The App's bot login, e.g. "mishka[bot]"; App mode only. */
+  bot?: string;
+  /** Normalised release owners. */
+  owners: readonly string[];
+}
+
+/** An audit event with the login of who posted the comment that records it. */
+export interface PostedEvent {
+  event: AuditEvent;
+  author: string;
+}
+
+/** A comment that starts like an audit event, by someone who is not trusted to post one. */
+export interface IgnoredComment {
+  url: string;
+  author: string;
+}
+
+export interface ReadEvents {
+  events: PostedEvent[];
+  ignored: IgnoredComment[];
+}
+
+/** A login as it is compared: GitHub ignores case, and `mishka.yml` may write an `@`. */
+export const normalizeLogin = (login: string) => login.replace(/^@/, '').toLowerCase();
+
+/** No login, and GitHub's stand-in for a deleted account: neither is anyone to believe. */
+const NOBODY = new Set(['', 'ghost']);
+
+export function isOwner(author: string, { owners }: EventTrust): boolean {
+  const login = normalizeLogin(author);
+  return !NOBODY.has(login) && owners.some((owner) => normalizeLogin(owner) === login);
+}
+
+/** Whether events posted by `author` are believed. */
+export function isTrusted(author: string, trust: EventTrust): boolean {
+  const login = normalizeLogin(author);
+  if (NOBODY.has(login)) return false;
+  return (trust.bot !== undefined && normalizeLogin(trust.bot) === login) || isOwner(author, trust);
+}
+
+/** The release owners of `config`, and in App mode the App's bot. */
+export function trustFrom(
+  config: Pick<CentralConfig, 'release'>,
+  { bot }: { bot?: string } = {},
+): EventTrust {
+  return {
+    owners: (config.release.owners ?? []).map(normalizeLogin),
+    ...(bot !== undefined && { bot }),
+  };
+}
+
 /**
  * The event a comment records, or `null` for a comment that does not start with a header, so a
  * human comment quoting one partway through is not an event.
+ * It does not look at the author: `readEvents` does.
  *
  * @throws AuditEventCorruptError when the header it starts with cannot be read.
  */
@@ -259,17 +315,35 @@ export function parseEventComment({ body, url }: IssueComment): AuditEvent | nul
   return result.data;
 }
 
-/** The events among `comments`, in the order given. */
-export function readEvents(comments: IssueComment[]): AuditEvent[] {
-  return comments.flatMap((comment) => parseEventComment(comment) ?? []);
+/**
+ * The events among `comments` that trusted authors posted, in the order given. A comment by
+ * anyone else is never parsed, so a forged or damaged header there cannot fail the read; it is
+ * listed in `ignored` for the caller to warn about.
+ *
+ * @throws AuditEventCorruptError when a trusted author's header cannot be read.
+ */
+export function readEvents(comments: IssueComment[], trust: EventTrust): ReadEvents {
+  const events: PostedEvent[] = [];
+  const ignored: IgnoredComment[] = [];
+  for (const comment of comments) {
+    const { author, url, body } = comment;
+    if (isTrusted(author, trust)) {
+      const event = parseEventComment(comment);
+      if (event) events.push({ event, author });
+    } else if (body.startsWith(HEADER_START)) {
+      ignored.push({ url, author });
+    }
+  }
+  return { events, ignored };
 }
 
-/** Every event on the issue, in posting order. */
+/** Every trusted event on the issue, in posting order, and the comments that were ignored. */
 export async function readIssueEvents(
   client: GitHubClient,
   issue: IssueRef,
-): Promise<AuditEvent[]> {
-  return readEvents(await listComments(client, issue));
+  trust: EventTrust,
+): Promise<ReadEvents> {
+  return readEvents(await listComments(client, issue), trust);
 }
 
 /** The published audit event JSON Schema, keyed by file name under `schemas/`. */

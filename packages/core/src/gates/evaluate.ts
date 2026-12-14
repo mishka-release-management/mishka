@@ -7,7 +7,15 @@ import type { CentralConfig } from '../config/schema/v1.js';
 import type { HookResult } from '../prechecks/contract.js';
 import { fingerprintOf } from '../render/render.js';
 import { readSection } from '../render/sections.js';
-import { AuditEventV1, type AuditEvent } from '../state/events.js';
+import {
+  AuditEventV1,
+  isOwner,
+  isTrusted,
+  normalizeLogin,
+  type AuditEvent,
+  type EventTrust,
+  type PostedEvent,
+} from '../state/events.js';
 import type { Manifest } from '../state/manifest.js';
 import { isTicked, type TickerOf } from './attribution.js';
 import {
@@ -34,11 +42,10 @@ export interface EvaluateGatesOptions {
   manifest: Manifest;
   /** The release issue body. */
   body: string;
-  /**
-   * The release issue's events, in posting order. They are believed as given: the caller
-   * decides whose comments to read them from.
-   */
-  events: readonly AuditEvent[];
+  /** The release issue's events with their comment authors, in posting order. */
+  events: readonly PostedEvent[];
+  /** Who is believed. An event by anyone else counts for nothing. */
+  trust: EventTrust;
   tickerOf: TickerOf;
   /** Runs a command gate's hook, such as `runHook` with `stage: "gate"`. */
   runCommandGate: (gate: CommandGate) => Promise<HookResult>;
@@ -55,14 +62,30 @@ type Verdict = Pick<GateState, 'status' | 'summary'> & {
  * event and the manifest disagree on the revision, one was written without the other, and no
  * event can be trusted to be about these SHAs.
  */
-function currentEvents(events: readonly AuditEvent[], manifest: Manifest): AuditEvent[] {
-  const index = events.findLastIndex((event) => event.type === 'manifest.revised');
-  const revised = events[index];
+function currentEvents(
+  events: readonly PostedEvent[],
+  manifest: Manifest,
+  trust: EventTrust,
+): PostedEvent[] {
+  const index = events.findLastIndex(
+    ({ event, author }) => event.type === 'manifest.revised' && isTrusted(author, trust),
+  );
+  const revised = events[index]?.event;
   const rev = revised?.type === 'manifest.revised' ? revised.rev : 1;
   return rev === manifest.rev ? events.slice(index + 1) : [];
 }
 
-const login = (name: string) => name.replace(/^@/, '').toLowerCase();
+/** Only owners waive: by posting the waiver, or as the actor the bot posted it for. */
+function ownerWaived({ event, author }: PostedEvent, trust: EventTrust): boolean {
+  if (isOwner(author, trust)) return true;
+  return isTrusted(author, trust) && event.actor !== undefined && isOwner(event.actor, trust);
+}
+
+function refusedWaiver({ event, author }: PostedEvent, trust: EventTrust): string {
+  // The bot posts on someone's behalf, so name the person rather than the bot.
+  const who = isTrusted(author, trust) ? event.actor : author;
+  return `waiver${who ? ` by @${who}` : ''} ignored: not a release owner`;
+}
 
 export async function evaluateGates({
   config,
@@ -70,11 +93,13 @@ export async function evaluateGates({
   manifest,
   body,
   events,
+  trust,
   tickerOf,
   runCommandGate,
   at,
 }: EvaluateGatesOptions): Promise<{ gates: GateState[]; events: AuditEvent[] }> {
-  const current = currentEvents(events, manifest);
+  const posted = currentEvents(events, manifest, trust);
+  const current = posted.filter(({ author }) => isTrusted(author, trust)).map(({ event }) => event);
   const content = readSection(body, gatesSectionId(environment)) ?? '';
   const fingerprint = fingerprintOf(signoffFact(environment, manifest));
   const produced: AuditEvent[] = [];
@@ -87,7 +112,7 @@ export async function evaluateGates({
     if (by === undefined) {
       return { status: 'open', summary: 'ticked, but who ticked it is not recorded' };
     }
-    if (approvers.some((approver) => login(approver) === login(by))) {
+    if (approvers.some((approver) => normalizeLogin(approver) === normalizeLogin(by))) {
       const reason = `signed off by @${by}`;
       return { status: 'passed', summary: reason, passed: { reason, actor: by } };
     }
@@ -97,7 +122,7 @@ export async function evaluateGates({
         event.type === 'signoff.ignored' &&
         event.environment === environment &&
         event.gate === id &&
-        login(event.by) === login(by),
+        normalizeLogin(event.by) === normalizeLogin(by),
     );
     if (!recorded) record({ type: 'signoff.ignored', gate: id, environment, by });
 
@@ -116,21 +141,28 @@ export async function evaluateGates({
 
   const gates: GateState[] = [];
   for (const gate of gatesFor(config, environment)) {
-    const own = current.filter(
-      (event) =>
-        (event.type === 'gate.passed' || event.type === 'gate.waived') &&
-        event.environment === environment &&
-        event.gate === gate.id,
+    // Untrusted claims are looked at here too, to say why they do not count.
+    const waivers = posted.filter(
+      ({ event }) =>
+        event.type === 'gate.waived' && event.environment === environment && event.gate === gate.id,
     );
-    const waiver = own.find((event) => event.type === 'gate.waived');
-    const passed = own.find((event) => event.type === 'gate.passed');
+    const waiver = waivers.find((claim) => ownerWaived(claim, trust))?.event;
+    const passed = current.find(
+      (event): event is Extract<AuditEvent, { type: 'gate.passed' }> =>
+        event.type === 'gate.passed' && event.environment === environment && event.gate === gate.id,
+    );
 
     let verdict: Verdict;
-    if (waiver) verdict = { status: 'waived', summary: waiver.reason };
+    if (waiver?.type === 'gate.waived') verdict = { status: 'waived', summary: waiver.reason };
     else if (gate.type === 'signoff') verdict = signoff(gate);
     else verdict = await command(gate, passed && (passed.reason ?? 'passed earlier'));
 
-    const { status, summary } = verdict;
+    const { status } = verdict;
+    let { summary } = verdict;
+    if (!waiver && waivers[0]) {
+      const note = refusedWaiver(waivers[0], trust);
+      summary = summary === undefined ? note : `${summary}; ${note}`;
+    }
     gates.push({ id: gate.id, type: gate.type, status, ...(summary !== undefined && { summary }) });
     if (verdict.passed && !passed) {
       record({ type: 'gate.passed', gate: gate.id, environment, ...verdict.passed });

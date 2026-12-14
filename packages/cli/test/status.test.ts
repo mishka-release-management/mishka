@@ -3,7 +3,7 @@ import { rm } from 'node:fs/promises';
 import { Ajv2020 } from 'ajv/dist/2020.js';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { loadFixture } from '../../core/test/helpers/fake-fetch.js';
-import { metaDirectory, mishka, releaseRoutes } from './release-helpers.js';
+import { forgedRoutes, metaDirectory, mishka, releaseRoutes } from './release-helpers.js';
 
 let cwd: string;
 
@@ -52,6 +52,15 @@ describe('mishka status', () => {
       environment: 'prod',
       rev: 2,
     });
+  });
+
+  it('is unchanged by a forged event, and warns about it', async () => {
+    const real = await mishka(cwd, ['status']);
+
+    const forged = await mishka(cwd, ['status'], forgedRoutes());
+
+    expect(forged.stdout).toBe(real.stdout);
+    expect(forged.stderr).toContain('Ignored an audit event posted by @mallory');
   });
 
   it('No open release', async () => {
