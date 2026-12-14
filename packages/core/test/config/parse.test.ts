@@ -84,6 +84,15 @@ describe('config', () => {
     ]);
   });
 
+  it('Duplicate gate IDs', () => {
+    expect(central('duplicate-gate-ids.yml').issues).toEqual([
+      {
+        path: 'environments[1].gates[1]',
+        message: 'duplicate gate id "signoff"; give one of them an explicit id',
+      },
+    ]);
+  });
+
   const NOT_ALLOWED = 'use only letters, digits, ".", "_" and "-"';
 
   /** The MVP example with one piece of text replaced everywhere. */

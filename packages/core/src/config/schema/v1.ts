@@ -1,12 +1,13 @@
 /** Version 1 of `mishka.yml` and `.mishka.yml`. A published contract: change it with care. */
 import { z } from 'zod';
-import { idPart } from '../../render/sections.js';
+import { gateId as effectiveGateId } from '../../gates/model.js';
+import { idPart, idPartMessage } from '../../render/sections.js';
 
 const text = z.string().min(1);
 
 /** A name or ID that becomes part of section and item IDs, such as `deploy:<env>:<repo>`. */
 const name = z.string().regex(idPart, {
-  error: 'use only letters, digits, ".", "_" and "-"',
+  error: idPartMessage,
   // A kebab-case rule added on top would only repeat the complaint.
   abort: true,
 });
@@ -79,10 +80,36 @@ const release = z.strictObject({
   owners: z.array(login).optional(),
 });
 
-const environment = z.strictObject({
-  name,
-  gates: z.array(gate).optional(),
-});
+const environment = z
+  .strictObject({
+    name,
+    gates: z.array(gate).optional(),
+  })
+  // Two gates with one effective ID would make every later read of the environment throw.
+  .superRefine((env, ctx) => {
+    const seen = new Set<string>();
+    (env.gates ?? []).forEach((gate, index) => {
+      let id: string;
+      try {
+        id = effectiveGateId(gate);
+      } catch (error) {
+        ctx.addIssue({
+          code: 'custom',
+          path: ['gates', index],
+          message: error instanceof Error ? error.message : String(error),
+        });
+        return;
+      }
+      if (seen.has(id)) {
+        ctx.addIssue({
+          code: 'custom',
+          path: ['gates', index],
+          message: `duplicate gate id "${id}"; give one of them an explicit id`,
+        });
+      }
+      seen.add(id);
+    });
+  });
 
 const repo = z.strictObject({
   name,

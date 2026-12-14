@@ -51,6 +51,8 @@ export type {
 } from './github/permissions.js';
 export {
   DamagedSectionError,
+  idPart,
+  idPartMessage,
   parseSections,
   readSection,
   writeSection,

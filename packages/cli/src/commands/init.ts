@@ -6,6 +6,8 @@ import {
   createRepo,
   GitHubAuthError,
   hasTopic,
+  idPart,
+  idPartMessage,
   isRepoFullName,
   META_REPO_TOPIC,
   PLACEHOLDER_APPROVER,
@@ -45,6 +47,10 @@ const required = (answer: string) => (answer ? undefined : 'An answer is require
 const githubName = (answer: string) =>
   GITHUB_NAME.test(answer) ? undefined : 'Use letters, digits, ".", "_" and "-"';
 
+/** A repo short name becomes part of section and item IDs, so it follows the config's rule. */
+const idSafe = (answer: string) =>
+  idPart.test(answer) ? undefined : `Invalid name "${answer}": ${idPartMessage}`;
+
 function parseRepoFlag(value: string): Pick<Repo, 'name' | 'repo'> {
   const split = value.indexOf('=');
   const name = value.slice(0, split);
@@ -52,6 +58,8 @@ function parseRepoFlag(value: string): Pick<Repo, 'name' | 'repo'> {
   if (split < 1 || !repo) {
     throw new UsageError(`Invalid --repo "${value}": expected <name>=<owner/repo>`);
   }
+  const problem = idSafe(name);
+  if (problem) throw new UsageError(problem);
   return { name, repo };
 }
 
@@ -76,6 +84,8 @@ async function askForRepos(prompter: Prompter): Promise<Pick<Repo, 'name' | 'rep
       ...(taken.has(short) ? {} : { defaultValue: short }),
       validate: (answer) => {
         if (!answer) return 'An answer is required';
+        const problem = idSafe(answer);
+        if (problem) return problem;
         return taken.has(answer) ? `"${answer}" is already used` : undefined;
       },
     });

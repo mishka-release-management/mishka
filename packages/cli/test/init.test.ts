@@ -122,6 +122,45 @@ describe('mishka init', () => {
     expect(parseCentralConfig(await read()).deploy_order).toEqual(['api', 'other-api']);
   });
 
+  it('Bad name at the init prompt', async () => {
+    const rejected: (string | undefined)[] = [];
+    const answers = ['acme/api', 'my api', 'api', '', '', '', ''];
+    const asked: string[] = [];
+    const prompter: Prompter = {
+      async text(question) {
+        asked.push(question.message);
+        // Like the terminal: an answer that fails validation is asked for again.
+        for (;;) {
+          const typed = answers.shift();
+          if (typed === undefined) throw new Error(`unexpected: ${question.message}`);
+          if (!typed && question.defaultValue !== undefined) return question.defaultValue;
+          const problem = question.validate?.(typed);
+          if (!problem) return typed;
+          rejected.push(problem);
+        }
+      },
+      async confirm() {
+        return false;
+      },
+    };
+
+    const result = await mishkaInit([], { prompter, github: ['rest-user'] });
+
+    expect(result.code).toBe(0);
+    expect(rejected).toEqual(['Invalid name "my api": use only letters, digits, ".", "_" and "-"']);
+    expect(parseCentralConfig(await read()).repos[0]?.name).toBe('api');
+  });
+
+  it('Bad name from --repo in non-interactive init', async () => {
+    const result = await mishkaInit(['--repo', 'my api=acme/api']);
+
+    expect(result.code).not.toBe(0);
+    expect(result.stderr).toContain(
+      'Invalid name "my api": use only letters, digits, ".", "_" and "-"',
+    );
+    expect(await exists()).toBe(false);
+  });
+
   it('Non-interactive init', async () => {
     const result = await mishkaInit(TWO_REPOS);
 
