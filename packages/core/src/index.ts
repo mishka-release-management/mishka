@@ -95,3 +95,5 @@ export type { IssueChange } from './release/guard.js';
 export { createTag, TagConflictError } from './github/adapters/tags.js';
 export { listWorkflowRuns } from './github/adapters/runs.js';
 export type { WorkflowRun } from './github/adapters/runs.js';
+export { compareRefs } from './github/adapters/compare.js';
+export type { ChangedFile, ComparedCommit, Comparison } from './github/adapters/compare.js';
