@@ -1,0 +1,90 @@
+{
+  "status": 200,
+  "headers": {
+    "content-type": "application/json; charset=utf-8",
+    "x-ratelimit-remaining": "4999"
+  },
+  "body": {
+    "data": {
+      "repository": {
+        "c0": {
+          "associatedPullRequests": {
+            "pageInfo": {
+              "hasNextPage": false,
+              "endCursor": null
+            },
+            "nodes": [
+              {
+                "number": 12,
+                "title": "Add invoices table",
+                "url": "https://github.com/mishka-demo/demo-api/pull/12",
+                "author": {
+                  "login": "octocat"
+                },
+                "labels": {
+                  "pageInfo": {
+                    "hasNextPage": false
+                  },
+                  "nodes": [
+                    {
+                      "name": "Feature"
+                    }
+                  ]
+                },
+                "mergeCommit": {
+                  "oid": "c100000000000000000000000000000000000000"
+                },
+                "mergedAt": "2026-12-02T09:00:00Z",
+                "baseRefName": "develop",
+                "merged": true
+              }
+            ]
+          }
+        },
+        "c1": {
+          "associatedPullRequests": {
+            "pageInfo": {
+              "hasNextPage": false,
+              "endCursor": null
+            },
+            "nodes": [
+              {
+                "number": 14,
+                "title": "Bump tooling",
+                "url": "https://github.com/mishka-demo/demo-api/pull/14",
+                "author": {
+                  "login": "hubot"
+                },
+                "labels": {
+                  "pageInfo": {
+                    "hasNextPage": false
+                  },
+                  "nodes": [
+                    {
+                      "name": "chore"
+                    }
+                  ]
+                },
+                "mergeCommit": {
+                  "oid": "c200000000000000000000000000000000000000"
+                },
+                "mergedAt": "2026-12-03T09:00:00Z",
+                "baseRefName": "develop",
+                "merged": true
+              }
+            ]
+          }
+        },
+        "c2": {
+          "associatedPullRequests": {
+            "pageInfo": {
+              "hasNextPage": false,
+              "endCursor": null
+            },
+            "nodes": []
+          }
+        }
+      }
+    }
+  }
+}

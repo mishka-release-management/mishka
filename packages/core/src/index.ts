@@ -137,3 +137,6 @@ export {
   type RunPrechecksOptions,
 } from './prechecks/builtin/run.js';
 export { getFileText } from './github/adapters/contents.js';
+export { latestReleaseTag } from './github/adapters/tags.js';
+export { listPullsMergedSince } from './github/adapters/pulls.js';
+export { buildTestingInventory, type TestingInventoryOptions } from './testing/inventory.js';

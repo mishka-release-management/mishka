@@ -1,0 +1,120 @@
+{
+  "status": 200,
+  "headers": {
+    "content-type": "application/json; charset=utf-8",
+    "x-ratelimit-remaining": "4999",
+    "link": "<https://api.github.com/repositories/1/pulls?state=closed&base=develop&sort=updated&direction=desc&per_page=100&page=3>; rel=\"next\""
+  },
+  "body": [
+    {
+      "number": 30,
+      "state": "closed",
+      "title": "Fix login redirect",
+      "html_url": "https://github.com/mishka-demo/demo-web/pull/30",
+      "user": null,
+      "labels": [
+        {
+          "name": "label-0"
+        },
+        {
+          "name": "label-1"
+        },
+        {
+          "name": "label-2"
+        },
+        {
+          "name": "label-3"
+        },
+        {
+          "name": "label-4"
+        },
+        {
+          "name": "label-5"
+        },
+        {
+          "name": "label-6"
+        },
+        {
+          "name": "label-7"
+        },
+        {
+          "name": "label-8"
+        },
+        {
+          "name": "label-9"
+        },
+        {
+          "name": "label-10"
+        },
+        {
+          "name": "label-11"
+        },
+        {
+          "name": "label-12"
+        },
+        {
+          "name": "label-13"
+        },
+        {
+          "name": "label-14"
+        },
+        {
+          "name": "label-15"
+        },
+        {
+          "name": "label-16"
+        },
+        {
+          "name": "label-17"
+        },
+        {
+          "name": "label-18"
+        },
+        {
+          "name": "label-19"
+        },
+        {
+          "name": "label-20"
+        }
+      ],
+      "merged_at": "2026-11-20T09:00:00Z",
+      "updated_at": "2026-11-20T09:00:00Z",
+      "merge_commit_sha": "e300000000000000000000000000000000000000",
+      "base": {
+        "ref": "develop"
+      }
+    },
+    {
+      "number": 9,
+      "state": "closed",
+      "title": "Old change, commented on lately",
+      "html_url": "https://github.com/mishka-demo/demo-web/pull/9",
+      "user": {
+        "login": "octocat"
+      },
+      "labels": [],
+      "merged_at": "2026-09-01T09:00:00Z",
+      "updated_at": "2026-11-15T09:00:00Z",
+      "merge_commit_sha": "e900000000000000000000000000000000000000",
+      "base": {
+        "ref": "develop"
+      }
+    },
+    {
+      "number": 8,
+      "state": "closed",
+      "title": "Older change",
+      "html_url": "https://github.com/mishka-demo/demo-web/pull/8",
+      "user": {
+        "login": "octocat"
+      },
+      "labels": [],
+      "merged_at": "2026-10-01T09:00:00Z",
+      "updated_at": "2026-10-01T09:00:00Z",
+      "merge_commit_sha": "e800000000000000000000000000000000000000",
+      "base": {
+        "ref": "develop"
+      }
+    }
+  ]
+}

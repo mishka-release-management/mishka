@@ -1,5 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { createGitHubClient, GitHubApiError, listPullsBetween } from '../../src/index.js';
+import {
+  createGitHubClient,
+  GitHubApiError,
+  listPullsBetween,
+  listPullsMergedSince,
+} from '../../src/index.js';
 import { captureLogger } from '../helpers/capture-logger.js';
 import { loadFixture, type Fixture } from '../helpers/fake-fetch.js';
 import { recordingFetch } from '../helpers/record-bodies.js';
@@ -289,5 +294,41 @@ describe('PRs between refs', () => {
 
     await expect(call).rejects.toBeInstanceOf(GitHubApiError);
     await expect(call).rejects.toThrow(/did not find the commit .+ in acme\/api/);
+  });
+});
+
+describe('PRs merged since a moment', () => {
+  const lookup = {
+    repo: 'mishka-demo/demo-web',
+    branch: 'develop',
+    since: new Date('2026-11-13T00:00:00Z'),
+  };
+  const url = (number: number) => `https://github.com/mishka-demo/demo-web/pull/${number}`;
+
+  it('stops paging at the cutoff', async () => {
+    const { client, sent, requests } = await clientFor(
+      'pulls/closed-page-1',
+      'pulls/closed-page-2',
+    );
+
+    const pulls = await listPullsMergedSince(client, lookup);
+
+    // Page 2 reaches past the cutoff, so the page it links to is never asked for.
+    expect(sent()).toHaveLength(2);
+    expect(requests[0]?.url).toBe(
+      'https://api.github.com/repos/mishka-demo/demo-web/pulls?state=closed&base=develop' +
+        '&sort=updated&direction=desc&per_page=100',
+    );
+    // Oldest merge first; unmerged and earlier merges are left out.
+    expect(pulls.map(({ number }) => number)).toEqual([30, 31]);
+    expect(pulls[0]).toEqual({
+      number: 30,
+      title: 'Fix login redirect',
+      url: url(30),
+      author: null,
+      labels: Array.from({ length: 20 }, (_, i) => `label-${i}`),
+      mergeSha: 'e30'.padEnd(40, '0'),
+      mergedAt: '2026-11-20T09:00:00Z',
+    });
   });
 });
