@@ -9,7 +9,7 @@ export function git(cwd: string, ...args: string[]): string {
     env: { ...process.env, GIT_CONFIG_GLOBAL: '/dev/null', GIT_CONFIG_NOSYSTEM: '1' },
     encoding: 'utf8',
     stdio: ['ignore', 'pipe', 'ignore'],
-  }).trim();
+  }).replace(/\n$/, '');
 }
 
 /** Commits everything in `cwd` to `main`, and returns that commit as GitHub would list it. */
@@ -18,11 +18,13 @@ export function commitAll(cwd: string): ReturnType<typeof fakeGitHub>['meta'] {
   git(cwd, 'symbolic-ref', 'HEAD', 'refs/heads/main');
   git(cwd, 'add', '--all');
   git(cwd, 'commit', '--quiet', '--allow-empty', '--message', 'Reviewed');
-  const tree = git(cwd, 'ls-tree', '-r', 'HEAD')
-    .split('\n')
+  const tree = git(cwd, 'ls-tree', '-r', '-z', 'HEAD')
+    .split('\0')
     .filter(Boolean)
     .map((line) => {
-      const [, mode = '', type = '', sha = '', path = ''] = /^(\S+) (\S+) (\S+)\t(.*)$/.exec(line)!;
+      const [, mode = '', type = '', sha = '', path = ''] = /^(\S+) (\S+) (\S+)\t([^]*)$/.exec(
+        line,
+      )!;
       return { path, mode, type, sha };
     });
   return { head: git(cwd, 'rev-parse', 'HEAD'), tree };

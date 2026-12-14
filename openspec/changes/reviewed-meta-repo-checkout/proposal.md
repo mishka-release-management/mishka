@@ -28,4 +28,4 @@ None.
 
 ## Impact
 
-- A `requireReviewedConfig(context, client, metaRepo)` check in `packages/cli`, called by the writing commands, plus a git runner for `status --porcelain`, `rev-parse HEAD` and `rev-parse --abbrev-ref HEAD`.
+- A `requireReviewedConfig(context, client, metaRepo)` check in `packages/cli`, called by the writing commands, plus a comparison of the checkout with GitHub's tree by git object ID (see design.md).

@@ -2,18 +2,9 @@
  * Release commands run the commands in `mishka.yml`, and the scripts beside it, on this machine.
  * Only the meta repo's default branch on GitHub has been reviewed, so the checkout must match it.
  */
-import { createHash } from 'node:crypto';
-import { lstat, readdir, readFile, readlink } from 'node:fs/promises';
-import { join } from 'node:path';
-import {
-  getBranchHead,
-  getDefaultBranch,
-  listTree,
-  runGit,
-  type GitHubClient,
-  type TreeEntry,
-} from '@mishka/core';
+import { getBranchHead, getDefaultBranch, listTree, type GitHubClient } from '@mishka/core';
 import { Option } from 'commander';
+import { findDifference, git } from './compare-checkout.js';
 import type { CliContext } from './context.js';
 import { UsageError } from './errors.js';
 import { printableLine } from './output.js';
@@ -37,12 +28,10 @@ interface Head {
   branch: string | undefined;
 }
 
-// Only `rev-parse` and `symbolic-ref`: a checkout's config can make commands such as `status`
-// run programs (fsmonitor, filters), and these two read nothing but refs.
 async function readHead(directory: string): Promise<Head | undefined> {
   try {
-    const sha = (await runGit(['rev-parse', '--verify', 'HEAD'], directory)).trim();
-    const ref = await runGit(['symbolic-ref', '--quiet', 'HEAD'], directory).catch(() => '');
+    const sha = (await git(directory, ['rev-parse', '--verify', 'HEAD'])).trim();
+    const ref = await git(directory, ['symbolic-ref', '--quiet', 'HEAD']).catch(() => '');
     return { sha, branch: ref.trim().replace(/^refs\/heads\//, '') || undefined };
   } catch {
     // Not a git repository, no commit yet, or no git at all.
@@ -50,33 +39,7 @@ async function readHead(directory: string): Promise<Head | undefined> {
   }
 }
 
-/** The SHA git gives a file with this content. */
-const blobSha = (content: Buffer) =>
-  createHash('sha1').update(`blob ${content.length}\0`).update(content).digest('hex');
-
-/**
- * Whether the file on disk is the one GitHub has. The bytes are compared here rather than by
- * `git status`, which can be told to overlook an edit (assume-unchanged, filters).
- */
-async function matches(directory: string, { path, mode, sha }: TreeEntry): Promise<boolean> {
-  const file = join(directory, path);
-  try {
-    const stats = await lstat(file);
-    // A submodule's files are not in the tree, so only one that is not checked out is safe.
-    if (mode === '160000') return stats.isDirectory() && (await readdir(file)).length === 0;
-    if (mode === '120000') {
-      return stats.isSymbolicLink() && blobSha(await readlink(file, 'buffer')) === sha;
-    }
-    return stats.isFile() && blobSha(await readFile(file)) === sha;
-  } catch {
-    return false;
-  }
-}
-
 const short = (sha: string) => sha.slice(0, 7);
-
-/** How many differing files a message names. */
-const NAMED = 5;
 
 /** Why the checkout is not the reviewed config, or undefined when it is. */
 async function findProblem(
@@ -114,17 +77,7 @@ async function findProblem(
   if (!tree.some(({ path, mode }) => path === 'mishka.yml' && mode.startsWith('100'))) {
     return `mishka.yml is not a file on ${branch} on GitHub: commit and merge it first.`;
   }
-  const changed: string[] = [];
-  // One at a time: opening every file at once can run out of file descriptors.
-  for (const entry of tree) {
-    if (!(await matches(directory, entry))) changed.push(entry.path);
-  }
-  if (changed.length === 0) return undefined;
-  const more = changed.length > NAMED ? ` and ${changed.length - NAMED} more` : '';
-  return (
-    `The checkout differs from ${branch} on GitHub in ${changed.slice(0, NAMED).join(', ')}` +
-    `${more}: commit and merge the change first.`
-  );
+  return findDifference(directory, tree, `${branch} on GitHub`);
 }
 
 /**

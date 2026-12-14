@@ -1,9 +1,21 @@
 import { existsSync } from 'node:fs';
-import { mkdir, mkdtemp, readdir, rm, symlink, writeFile } from 'node:fs/promises';
+import {
+  chmod,
+  cp,
+  mkdir,
+  mkdtemp,
+  readdir,
+  readFile,
+  rm,
+  symlink,
+  utimes,
+  writeFile,
+} from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { deflateSync } from 'node:zlib';
 import { createGitHubClient, originRepo, type Logger } from '@mishka/core';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { fakeGitHub, META } from '../../core/test/helpers/fake-github.js';
 import { createContext } from '../src/context.js';
 import { run } from '../src/program.js';
@@ -49,6 +61,9 @@ let cwd: string;
 let github: ReturnType<typeof fakeGitHub>;
 
 beforeEach(async () => {
+  // The machine's own git config stays out of it.
+  vi.stubEnv('GIT_CONFIG_GLOBAL', '/dev/null');
+  vi.stubEnv('GIT_CONFIG_NOSYSTEM', '1');
   cwd = await mkdtemp(join(tmpdir(), 'mishka-reviewed-'));
   await writeFile(join(cwd, 'mishka.yml'), CONFIG);
   await writeFile(join(cwd, '.gitignore'), 'ran\nignored*\n');
@@ -63,6 +78,7 @@ beforeEach(async () => {
 });
 
 afterEach(async () => {
+  vi.unstubAllEnvs();
   await rm(cwd, { recursive: true, force: true });
 });
 
@@ -171,11 +187,14 @@ describe('Reviewed meta repo config', () => {
     expect(comments().join()).not.toContain('unreviewed');
   });
 
-  it.each(WRITING)('is required by "%s %s"', async (...argv) => {
-    await edit();
+  it.each(WRITING.map((argv) => [argv.join(' '), argv]))(
+    'is required by "mishka %s"',
+    async (_, argv) => {
+      await edit();
 
-    await refuses(argv, 'commit and merge the change first');
-  });
+      await refuses(argv, 'commit and merge the change first');
+    },
+  );
 
   it.each(['status', 'log'])('only warns "%s"', async (command) => {
     await edit();
@@ -203,7 +222,7 @@ describe('a checkout made to look reviewed', () => {
       await edit();
       expect(git(cwd, 'status', '--porcelain')).toBe('');
 
-      await refuses(['refresh'], differs('mishka.yml'));
+      await refuses(['refresh'], 'mishka.yml is marked assume-unchanged or skip-worktree');
     },
   );
 
@@ -254,18 +273,186 @@ describe('a checkout made to look reviewed', () => {
     await refuses(['refresh'], 'GitHub cannot list every file');
   });
 
-  it('runs no program that the checkout configures', async () => {
-    const touch = (name: string) => `touch '${join(cwd, `ignored-${name}`)}'; cat`;
+  const hook = () => join(cwd, 'scripts/check.mjs');
+  const evil = `${HOOK}// edited\n`;
+  const allowed = async () =>
+    expect(await mishka(['refresh'])).toMatchObject({ code: 0, stderr: '' });
+  const touch = (name: string) => `touch '${join(cwd, `ignored-${name}`)}'; cat`;
+  const ran = async () => (await readdir(cwd)).filter((name) => name.startsWith('ignored'));
+
+  it('runs neither the fsmonitor nor the hooks that the checkout configures', async () => {
     git(cwd, 'remote', 'add', 'origin', `git@github.com:${META}.git`);
     git(cwd, 'config', 'core.fsmonitor', touch('fsmonitor'));
-    git(cwd, 'config', 'filter.hide.clean', touch('clean'));
-    git(cwd, 'config', 'filter.hide.smudge', touch('smudge'));
+    await writeFile(
+      join(cwd, '.git/hooks/post-index-change'),
+      `#!/bin/sh\n${touch('hook')} </dev/null\n`,
+      { mode: 0o755 },
+    );
+    // A new file time makes `diff` rewrite the index, which is when that hook would run.
+    await utimes(hook(), new Date(0), new Date(0));
+
+    expect(await mishka(['refresh'], originRepo)).toMatchObject({ code: 0, stderr: '' });
+
+    expect(await ran()).toEqual([]);
+  });
+
+  it.each(['clean', 'smudge', 'process'])('refuses a %s filter of its own', async (kind) => {
+    git(cwd, 'config', `filter.hide.${kind}`, touch(kind));
     await writeFile(join(cwd, '.git/info/attributes'), '* filter=hide\n');
     await edit();
 
-    const result = await mishka(['refresh'], originRepo);
+    await refuses(['refresh'], `sets filter.hide.${kind}`);
+    expect(await ran()).toEqual([]);
+  });
 
-    expect(result.stderr).toContain(differs('mishka.yml'));
-    expect((await readdir(cwd)).filter((name) => name.startsWith('ignored'))).toEqual([]);
+  it.each([
+    'lfs.extension.x.clean',
+    'attr.tree',
+    'hook.x.command',
+    'extensions.partialClone',
+    'remote.up.promisor',
+  ])('refuses %s in its own config', async (key) => {
+    git(cwd, 'config', key, 'true');
+
+    await refuses(['refresh'], `sets ${key.toLowerCase()}`);
+  });
+
+  it('refuses a filter that an included file sets', async () => {
+    await writeFile(join(cwd, 'ignored.config'), '[filter "hide"]\n\tclean = cat\n');
+    git(cwd, 'config', 'include.path', '../ignored.config');
+
+    await refuses(['refresh'], 'sets filter.hide.clean');
+  });
+
+  it('refuses attributes in .git/info', async () => {
+    await writeFile(join(cwd, '.git/info/attributes'), '# note\n*.mjs ident\n');
+
+    await refuses(['refresh'], 'sets attributes that are not reviewed');
+  });
+
+  it('refuses an attributes file of its own', async () => {
+    git(cwd, 'config', 'core.attributesFile', join(cwd, 'ignored.attributes'));
+
+    await refuses(['refresh'], 'sets core.attributesfile');
+  });
+
+  it('refuses an unreviewed .gitattributes', async () => {
+    await writeFile(join(cwd, 'scripts/.gitattributes'), '*.mjs ident\n');
+
+    await refuses(['refresh'], 'scripts/.gitattributes is not on main on GitHub');
+  });
+
+  it('compares the files here, whatever core.worktree names', async () => {
+    const clean = join(cwd, 'ignored-clean');
+    await mkdir(clean);
+    await cp(join(cwd, 'mishka.yml'), join(clean, 'mishka.yml'));
+    git(cwd, 'config', 'core.worktree', clean);
+    await edit();
+
+    await refuses(['refresh'], differs('mishka.yml'));
+
+    // The mode is only seen by `diff`, which `core.worktree` would otherwise point elsewhere.
+    await writeFile(join(cwd, 'mishka.yml'), CONFIG);
+    await chmod(hook(), 0o755);
+
+    await refuses(['refresh'], 'has changes that are not on main on GitHub');
+  });
+
+  it("refuses an edit that the index's cached file times hide", async () => {
+    git(cwd, 'config', 'core.trustctime', 'false');
+    git(cwd, 'config', 'core.checkStat', 'minimal');
+    const then = new Date('2020-01-01T00:00:00Z');
+    await utimes(hook(), then, then);
+    git(cwd, 'update-index', '--refresh');
+    await writeFile(hook(), HOOK.replace("'ok'", "'no'"));
+    await utimes(hook(), then, then);
+    expect(git(cwd, 'diff', '--name-only')).toBe('');
+
+    await refuses(['refresh'], differs('scripts/check.mjs'));
+  });
+
+  it('refuses an edit that a forged local object hides', async () => {
+    const sha = git(cwd, 'rev-parse', 'HEAD:scripts/check.mjs');
+    const object = join(cwd, '.git/objects', sha.slice(0, 2), sha.slice(2));
+    await writeFile(hook(), evil);
+    await chmod(object, 0o644);
+    await writeFile(object, deflateSync(`blob ${Buffer.byteLength(evil)}\0${evil}`));
+
+    await refuses(['refresh'], differs('scripts/check.mjs'));
+  });
+
+  it('refuses an edit that a replace ref disguises', async () => {
+    const reviewed = git(cwd, 'rev-parse', 'HEAD:scripts/check.mjs');
+    await writeFile(hook(), evil);
+    git(cwd, 'replace', reviewed, git(cwd, 'hash-object', '-w', 'scripts/check.mjs'));
+
+    await refuses(['refresh'], differs('scripts/check.mjs'));
+  });
+
+  it('refuses a staged change whose file is restored', async () => {
+    await edit();
+    git(cwd, 'add', 'mishka.yml');
+    await writeFile(join(cwd, 'mishka.yml'), CONFIG);
+
+    await refuses(['refresh'], differs('mishka.yml'));
+  });
+
+  it('refuses a changed file mode', async () => {
+    await chmod(hook(), 0o755);
+
+    await refuses(['refresh'], 'has changes that are not on main on GitHub');
+  });
+
+  it('refuses a checked out submodule', async () => {
+    git(cwd, 'update-index', '--add', '--cacheinfo', `160000,${'a'.repeat(40)},vendor`);
+    git(cwd, 'commit', '--quiet', '--message', 'Submodule');
+    github.meta.head = git(cwd, 'rev-parse', 'HEAD');
+    github.meta.tree.push({ path: 'vendor', mode: '160000', type: 'commit', sha: 'a'.repeat(40) });
+    await mkdir(join(cwd, 'vendor'));
+    await writeFile(join(cwd, 'vendor/run.sh'), '');
+
+    await refuses(['refresh'], 'vendor is a checked out submodule');
+  });
+
+  it('compares paths with unusual characters', async () => {
+    const name = 'scripts/a "b"\n\té.sh';
+    await writeFile(join(cwd, name), 'echo\n');
+    publish(cwd, github);
+    await allowed();
+
+    await writeFile(join(cwd, name), 'echo edited\n');
+
+    await refuses(['refresh'], 'commit and merge the change first');
+  });
+
+  it('allows a checkout with CRLF line endings', async () => {
+    git(cwd, 'config', 'core.autocrlf', 'true');
+    await rm(join(cwd, 'mishka.yml'));
+    await rm(hook());
+    git(cwd, 'checkout', '--', 'mishka.yml', 'scripts/check.mjs');
+    expect(await readFile(join(cwd, 'mishka.yml'), 'utf8')).toContain('\r\n');
+
+    await allowed();
+
+    await writeFile(hook(), `${HOOK}// edited\n`.replaceAll('\n', '\r\n'));
+    github.writes.length = 0;
+    const result = await mishka(['refresh']);
+    expect(result.stderr).toContain(differs('scripts/check.mjs'));
+    expect(github.writes).toEqual([]);
+  });
+
+  it("allows an LFS file, through the filter in the user's own config", async () => {
+    await writeFile(join(cwd, '.gitattributes'), '*.bin filter=lfs\n');
+    await writeFile(join(cwd, 'data.bin'), 'pointer\n');
+    publish(cwd, github);
+    const config = join(cwd, 'ignored.global');
+    await writeFile(config, '[filter "lfs"]\n\tclean = sed s/^content/pointer/\n');
+    vi.stubEnv('GIT_CONFIG_GLOBAL', config);
+    await writeFile(join(cwd, 'data.bin'), 'content\n');
+
+    await allowed();
+
+    await writeFile(join(cwd, 'data.bin'), 'other\n');
+    await refuses(['refresh'], differs('data.bin'));
   });
 });
