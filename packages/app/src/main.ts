@@ -1,7 +1,9 @@
 #!/usr/bin/env node
 /** `mishka-app`: reads the environment and serves the App's webhooks. */
-import { appJwtAuth, type Logger } from '@mishka/core';
+import { appJwtAuth, createGitHubClient, type Logger } from '@mishka/core';
+import { workflowRunHandler } from './handlers/workflow-run.js';
 import { HandlerRegistry, installationClients } from './registry.js';
+import { createRuntime } from './runtime.js';
 import { createServer } from './server.js';
 
 const DEFAULT_PORT = 3000;
@@ -26,19 +28,21 @@ function port(): number {
   return Number(value);
 }
 
-function main(): void {
+async function main(): Promise<void> {
   const credentials = {
     appId: required('MISHKA_APP_ID'),
     privateKey: required('MISHKA_PRIVATE_KEY'),
   };
   // Fails now, rather than on the first delivery, when the ID or the key is unusable.
-  appJwtAuth(credentials);
+  const jwtClient = await createGitHubClient({ auth: appJwtAuth(credentials), logger });
+  const clientFor = installationClients(credentials, { logger });
+  const runtime = createRuntime({ clientFor, jwtClient, logger });
 
   const server = createServer({
     secret: required('MISHKA_WEBHOOK_SECRET'),
     // The handlers register here (#54-#58).
-    handlers: new HandlerRegistry(),
-    clientFor: installationClients(credentials, { logger }),
+    handlers: new HandlerRegistry().on('workflow_run', 'completed', workflowRunHandler(runtime)),
+    clientFor,
     logger,
   });
   server.on('error', (error) => {
@@ -55,10 +59,8 @@ function main(): void {
   });
 }
 
-try {
-  main();
-} catch (error) {
+main().catch((error: unknown) => {
   // Every message thrown above names a setting, never its value.
   logger.error(error instanceof Error ? error.message : 'mishka-app did not start');
   process.exitCode = 1;
-}
+});

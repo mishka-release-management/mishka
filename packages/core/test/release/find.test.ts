@@ -91,3 +91,22 @@ describe('Find the open release', () => {
     await expect(findOpenRelease(client, REPO)).rejects.toBeInstanceOf(ManifestCorruptError);
   });
 });
+
+describe('Find the open release by its issue number', () => {
+  it('picks that issue when several are open', async () => {
+    const { client } = await clientFor('release/open-two');
+
+    await expect(findOpenRelease(client, REPO, { number: 57 })).resolves.toMatchObject({
+      version: '1.5.0',
+      issue: { number: 57 },
+    });
+  });
+
+  it('finds none for a number that is not an open release', async () => {
+    const { client } = await clientFor('release/open-two');
+
+    await expect(findOpenRelease(client, REPO, { number: 7 })).rejects.toThrow(
+      `No release is open in ${REPO}#7`,
+    );
+  });
+});

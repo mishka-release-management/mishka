@@ -6,6 +6,7 @@ export const META = 'acme/demo-meta';
 export const SHAS: Record<string, string> = {
   api: 'a'.repeat(40),
   worker: 'b'.repeat(40),
+  'demo-web': 'e'.repeat(40),
 };
 const BASE = 'c'.repeat(40);
 const TREE = 'd'.repeat(40);
@@ -59,6 +60,8 @@ export function fakeGitHub({
   const issues: FakeIssue[] = [];
   /** Every request that changes something, GraphQL mutations included, as `METHOD /path`. */
   const writes: string[] = [];
+  /** Who writes are made as, which a test changes to act as the App's bot. */
+  const writer = { login: 'octocat' };
   /** Set to make matching writes fail with a 500. */
   const failures: {
     when?: ((method: string, path: string, body: unknown) => boolean) | undefined;
@@ -247,7 +250,7 @@ export function fakeGitHub({
       }
       if (issue && child === undefined) {
         if (method === 'PATCH') {
-          if (typeof body['body'] === 'string') save(issue, 'octocat', body['body']);
+          if (typeof body['body'] === 'string') save(issue, writer.login, body['body']);
           if (body['state'] === 'closed') {
             issue.closed = body['state_reason'] as NonNullable<FakeIssue['closed']>;
           }
@@ -263,7 +266,7 @@ export function fakeGitHub({
           html_url: `https://github.com/${META}/issues/${issue.number}#issuecomment-${id}`,
         });
         if (method === 'GET') return [200, issue.comments.map(json)];
-        const comment = { author: 'octocat', body: body['body'] as string };
+        const comment = { author: writer.login, body: body['body'] as string };
         issue.comments.push(comment);
         return [201, json(comment, issue.comments.length)];
       }
@@ -304,5 +307,18 @@ export function fakeGitHub({
 
   const titled = (title: string) => issues.filter((issue) => issue.title === title);
 
-  return { fetch, issues, writes, failures, heads, missing, mainOnly, runs, tags, titled, edit };
+  return {
+    fetch,
+    issues,
+    writes,
+    writer,
+    failures,
+    heads,
+    missing,
+    mainOnly,
+    runs,
+    tags,
+    titled,
+    edit,
+  };
 }

@@ -67,6 +67,8 @@ export async function postEvents(
  *
  * `change` must be pure, with no writes of its own, because it can run twice.
  *
+ * Once `signal` is aborted the body is not written, and the call rejects with its reason.
+ *
  * Returns the issue as written. Its `updatedAt` is from the body write, so it is already out of
  * date when events were posted.
  *
@@ -77,6 +79,7 @@ export async function updateIssueGuarded(
   client: GitHubClient,
   issue: IssueRef,
   change: (current: Issue) => IssueChange | Promise<IssueChange>,
+  { signal }: { signal?: AbortSignal } = {},
 ): Promise<{ issue: Issue; events: AuditEvent[] }> {
   for (let attempt = 1; ; attempt += 1) {
     const current = await getIssue(client, issue);
@@ -91,6 +94,7 @@ export async function updateIssueGuarded(
         body,
         guard: current.updatedAt,
         expectedBody: current.body,
+        ...(signal && { signal }),
       });
     } catch (error) {
       if (!(error instanceof GitHubConflictError)) throw error;
