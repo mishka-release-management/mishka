@@ -1,5 +1,7 @@
+import { execFileSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { rm } from 'node:fs/promises';
+import { originRepo } from '@mishka/core';
 import { Ajv2020 } from 'ajv/dist/2020.js';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { loadFixture } from '../../core/test/helpers/fake-fetch.js';
@@ -61,6 +63,18 @@ describe('mishka status', () => {
 
     expect(forged.stdout).toBe(real.stdout);
     expect(forged.stderr).toContain('Ignored an audit event posted by @mallory');
+  });
+
+  it('CLI uses the current repo', async () => {
+    const meta = 'acme/team-x-ship-train';
+    execFileSync('git', ['init', '--quiet'], { cwd });
+    execFileSync('git', ['remote', 'add', 'origin', `git@github.com:${meta}.git`], { cwd });
+
+    const routes = releaseRoutes('release/open-one', meta);
+    const result = await mishka(cwd, ['status'], routes, originRepo);
+
+    expect(result).toMatchObject({ code: 0, stderr: '' });
+    expect(result.stdout).toContain(`Release 1.4.0 (${meta}#42)`);
   });
 
   it('No open release', async () => {

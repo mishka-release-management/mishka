@@ -67,7 +67,11 @@ function rateLimitOf(failure: OctokitFailure): RateLimit | undefined {
 
   const exhausted = limited && String(response?.headers?.['x-ratelimit-remaining']) === '0';
   const graphqlLimited = response?.data?.errors?.some((error) => error.type === 'RATE_LIMITED');
-  if (!exhausted && !graphqlLimited) return undefined;
+  if (!exhausted && !graphqlLimited) {
+    // GitHub asks for a wait only when it is limiting, whatever the message says.
+    const waiting = limited && response?.headers?.['retry-after'] !== undefined;
+    return waiting ? { kind: 'secondary' } : undefined;
+  }
 
   const reset = Number(response?.headers?.['x-ratelimit-reset']);
   return reset > 0 ? { kind: 'primary', resetAt: new Date(reset * 1000) } : { kind: 'primary' };

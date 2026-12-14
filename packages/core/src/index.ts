@@ -131,7 +131,12 @@ export type { ChangedFile, ComparedCommit, Comparison } from './github/adapters/
 export { closeIssue, listOpenIssues } from './github/adapters/issues.js';
 export type { CloseReason } from './github/adapters/issues.js';
 export { AUDIT_EVENT_TYPES, eventText } from './state/events.js';
-export { findOpenRelease, NoOpenReleaseError, type OpenRelease } from './release/find.js';
+export {
+  AmbiguousReleaseError,
+  findOpenRelease,
+  NoOpenReleaseError,
+  type OpenRelease,
+} from './release/find.js';
 export {
   releaseStatus,
   releaseStatusJsonSchemas,
@@ -233,3 +238,11 @@ export {
   type AppCredentials,
   type AppInstallationAuthOptions,
 } from './github/app-auth.js';
+export {
+  createMetaRepoIndex,
+  releasesForRepo,
+  type ListedRelease,
+  type MetaRepoEntry,
+  type MetaRepoIndex,
+  type MetaRepoIndexOptions,
+} from './app/meta-repos.js';

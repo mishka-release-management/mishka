@@ -16,9 +16,9 @@ const CONFIG = fileURLToPath(
 
 export type Routes = Record<string, string | Fixture>;
 
-export const releaseRoutes = (open = 'release/open-one'): Routes => ({
-  [`GET /repos/${REPO}/issues`]: open,
-  [`GET /repos/${REPO}/issues/42/comments`]: 'release/comments',
+export const releaseRoutes = (open = 'release/open-one', repo = REPO): Routes => ({
+  [`GET /repos/${repo}/issues`]: open,
+  [`GET /repos/${repo}/issues/42/comments`]: 'release/comments',
   'POST /graphql': 'release/edits',
 });
 
@@ -49,7 +49,12 @@ export async function metaDirectory(): Promise<string> {
 }
 
 /** Runs `mishka <argv>` there against recorded responses. */
-export async function mishka(cwd: string, argv: string[], routes: Routes = releaseRoutes()) {
+export async function mishka(
+  cwd: string,
+  argv: string[],
+  routes: Routes = releaseRoutes(),
+  originRepo: (directory: string) => Promise<string | undefined> = async () => REPO,
+) {
   let stdout = '';
   let stderr = '';
   const fake = routeFetch(routes);
@@ -57,7 +62,7 @@ export async function mishka(cwd: string, argv: string[], routes: Routes = relea
     cwd,
     prompter: undefined,
     env: {},
-    originRepo: async () => REPO,
+    originRepo,
     output: {
       ok: (line) => (stdout += `✓ ${line}\n`),
       note: (line) => (stdout += `${line}\n`),
