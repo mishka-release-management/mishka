@@ -17,6 +17,8 @@ import type { Runtime } from '../runtime.js';
 /** The queue key of a request that no open release covers, so that it is still answered. */
 const NONE = 'none:';
 const NO_RELEASE = 'no open release covers this deploy';
+/** Which meta repo is not said: the comment is read in the service repo. */
+const UNREADABLE = 'an open release that lists this repo could not be read';
 /** Well within GitHub's limit on a comment. */
 const MAX_COMMENT = 4000;
 
@@ -50,35 +52,32 @@ function runOf(payload: WebhookPayload, repo: string): number | undefined {
 export function protectionHandler(runtime: Runtime): Handler {
   const { logger } = runtime;
   /** The releases each request concerns, from `keyOf` to `handle`. */
-  const concerned = new WeakMap<WebhookPayload, string[]>();
+  const concerned = new WeakMap<WebhookPayload, { keys: string[]; skipped: boolean }>();
 
   /**
-   * Approves when any of the releases does. Otherwise the reasons of all of them, unless one
-   * could not be read: that one might have approved, so nothing is answered.
+   * Approves only when every release does, and one that could not be read never does.
+   * Otherwise the reasons of all. An error is thrown on, so that nothing is answered.
    */
   async function decide(
     { client, payload }: Parameters<Handler['handle']>[0],
-    keys: readonly string[],
+    { keys, skipped }: { keys: readonly string[]; skipped: boolean },
   ): Promise<ProtectionDecision> {
     const request = asked(payload);
-    const reasons: string[] = [];
-    let failure: { error: unknown } | undefined;
+    const decisions: ProtectionDecision[] = [];
     for (const key of keys) {
-      try {
-        const loaded = await runtime.load(client, key);
-        if (!loaded) continue;
-        const { config, release } = loaded;
-        const bot = await runtime.botLogin();
-        const record = await protectionRecord(client, config, release, { bot });
-        const decision = protectionDecision(config, release, { ...request, ...record });
-        if (decision.state === 'approved') return decision;
-        reasons.push(decision.comment);
-      } catch (error) {
-        failure ??= { error };
-      }
+      const loaded = await runtime.load(client, key);
+      if (!loaded) continue;
+      const { config, release } = loaded;
+      const bot = await runtime.botLogin();
+      const record = await protectionRecord(client, config, release, { bot });
+      decisions.push(protectionDecision(config, release, { ...request, ...record }));
     }
-    if (failure) throw failure.error;
-    return { state: 'rejected', comment: reasons.join('\n\n') || NO_RELEASE };
+    if (skipped) decisions.push({ state: 'rejected', comment: UNREADABLE });
+
+    const rejections = decisions.filter(({ state }) => state === 'rejected');
+    const state = decisions.length && !rejections.length ? 'approved' : 'rejected';
+    const said = state === 'approved' ? decisions : rejections;
+    return { state, comment: said.map(({ comment }) => comment).join('\n\n') || NO_RELEASE };
   }
 
   return {
@@ -86,15 +85,18 @@ export function protectionHandler(runtime: Runtime): Handler {
       const installation = installationOf(payload);
       const { repo } = asked(payload);
       if (installation === undefined) return [];
-      const releases = repo ? await runtime.releasesFor(installation, repo) : [];
+      let skipped = false;
+      const releases = repo
+        ? await runtime.releasesFor(installation, repo, () => (skipped = true))
+        : [];
       const keys = releases.map(({ key }) => key).sort();
-      concerned.set(payload, keys);
+      concerned.set(payload, { keys, skipped });
       // One key, however many releases there are, so that exactly one answer is sent.
       return [keys[0] ?? `${NONE}${repo.toLowerCase()}`];
     },
 
     async handle(context) {
-      const { key, client, payload, signal, deliveryId } = context;
+      const { payload, signal, deliveryId } = context;
       const { repo, environment } = asked(payload);
       const run = runOf(payload, repo);
       if (run === undefined || !environment) {
@@ -106,8 +108,11 @@ export function protectionHandler(runtime: Runtime): Handler {
         return;
       }
 
-      const keys = concerned.get(payload) ?? (key.startsWith(NONE) ? [] : [key]);
-      const { state, comment } = await decide(context, keys);
+      const found = concerned.get(payload);
+      // Without it a release could be missed, so nothing is answered.
+      if (!found) throw new Error('keyOf did not run for this request');
+      const { client } = context;
+      const { state, comment } = await decide(context, found);
       // A run that took too long writes nothing.
       signal.throwIfAborted();
 

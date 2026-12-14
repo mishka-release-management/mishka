@@ -62,12 +62,19 @@ const gates = (uat: Status, cr: Status, staging: Status): EnvironmentGates[] => 
 ];
 
 const passed = gates('passed', 'passed', 'passed');
+const recorded = {
+  rev: 2,
+  shas: new Map([
+    ['api', SHA],
+    ['worker', OTHER],
+  ]),
+};
 
 function decide(env: string, request: Partial<ProtectionRequest> = {}, version = '1.4.0') {
   return protectionDecision(
     config,
     { version, manifest: manifest(env) },
-    { repo: 'acme/api', environment: 'Prod', sha: SHA, gates: passed, ...request },
+    { repo: 'acme/api', environment: 'Prod', sha: SHA, gates: passed, recorded, ...request },
   );
 }
 
@@ -106,6 +113,20 @@ describe('protectionDecision', () => {
     });
     expect(decide('Prod', { sha: '' }).comment).toBe(`expected ${SHA}, got no commit`);
     expect(decide('Prod', { sha: '<!-- x' }).comment).toBe(`expected ${SHA}, got no commit`);
+  });
+
+  it('rejects a manifest that the trusted events do not record', () => {
+    for (const unrecorded of [
+      undefined,
+      { ...recorded, rev: 1 },
+      { rev: 2, shas: new Map([['api', OTHER]]) },
+      { rev: 2, shas: new Map<string, string>() },
+    ]) {
+      expect(decide('Prod', { recorded: unrecorded })).toEqual({
+        state: 'rejected',
+        comment: "the manifest in the release issue doesn't match its trusted record",
+      });
+    }
   });
 
   it('rejects an unknown environment', () => {

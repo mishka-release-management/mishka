@@ -19,6 +19,11 @@ export interface EnvironmentGates {
 export interface ProtectionRecord {
   /** Set when a trusted event says the release has ended, though its issue is still open. */
   ended?: 'closed' | 'cancelled';
+  /**
+   * The manifest as the trusted events have it: the revision of the latest `manifest.revised`
+   * and each repo's SHA. Unset without `release.opened` and a `manifest.revised`.
+   */
+  recorded?: { rev: number; shas: ReadonlyMap<string, string> } | undefined;
   /** Every environment in `mishka.yml`. */
   gates: EnvironmentGates[];
 }
@@ -50,6 +55,8 @@ const plain = (value: string): string =>
     .replace(/[^\p{L}\p{M}\p{N} ._+\-/]+/gu, ' ')
     .trim()
     .slice(0, MAX_VALUE);
+
+const UNRECORDED = "the manifest in the release issue doesn't match its trusted record";
 
 const FULL_SHA = /^[0-9a-f]{40}$/i;
 
@@ -85,14 +92,14 @@ function openGates(
 }
 
 /**
- * Approves a deploy only of a changed repo's manifest SHA, to the release's current environment
- * or an earlier one, once every gate of the environments before the target has passed or been
- * waived for the manifest's revision.
+ * Approves a deploy only of a changed repo's manifest SHA, as the trusted events record it, to
+ * the release's current environment or an earlier one, once every gate of the environments
+ * before the target has passed or been waived for the manifest's revision.
  */
 export function protectionDecision(
   config: Pick<CentralConfig, 'environments' | 'repos'>,
   { version, manifest }: Pick<OpenRelease, 'version' | 'manifest'>,
-  { repo, environment, sha, gates, ended }: ProtectionRequest,
+  { repo, environment, sha, gates, ended, recorded }: ProtectionRequest,
 ): ProtectionDecision {
   const release = `release ${plain(version)}`;
   const rejected = (comment: string): ProtectionDecision => ({ state: 'rejected', comment });
@@ -100,14 +107,23 @@ export function protectionDecision(
   if (ended) return rejected(`${release} was ${ended}`);
 
   const wanted = repo.toLowerCase();
-  const shas = config.repos.flatMap((entry) => {
+  const frozen = config.repos.flatMap((entry) => {
     if (entry.repo.toLowerCase() !== wanted || !Object.hasOwn(manifest.repos, entry.name)) {
       return [];
     }
-    const frozen = manifest.repos[entry.name]!;
-    return frozen.status === 'changed' ? [frozen.sha] : [];
+    const { sha, status } = manifest.repos[entry.name]!;
+    return status === 'changed' ? [{ name: entry.name, sha }] : [];
   });
-  if (!shas.length) return rejected(`${plain(repo) || 'this repo'} is not part of ${release}`);
+  if (!frozen.length) return rejected(`${plain(repo) || 'this repo'} is not part of ${release}`);
+
+  // The issue body can be edited by hand, so it is believed only where the events agree.
+  if (
+    recorded?.rev !== manifest.rev ||
+    frozen.some(({ name, sha }) => recorded.shas.get(name) !== sha)
+  ) {
+    return rejected(UNRECORDED);
+  }
+  const shas = frozen.map((entry) => entry.sha);
 
   const commit = FULL_SHA.test(sha) ? sha.toLowerCase() : undefined;
   if (commit === undefined || !shas.includes(commit)) {
@@ -183,8 +199,22 @@ export async function protectionRecord(
   const ending = events.find(
     ({ event }) => event.type === 'release.closed' || event.type === 'release.cancelled',
   )?.event.type;
+  const revisions = events.flatMap(({ event }) =>
+    event.type === 'manifest.revised' ? [event] : [],
+  );
+  const latest = revisions.at(-1);
+  // Each revision names the repos it moved, so the last to name a repo gives its SHA.
+  const recorded = latest &&
+    events.some(({ event }) => event.type === 'release.opened') && {
+      rev: latest.rev,
+      shas: new Map(
+        revisions.flatMap(({ repos }) => repos.map(({ repo, new_sha }) => [repo, new_sha])),
+      ),
+    };
+
   return {
     gates,
+    ...(recorded && { recorded }),
     ...(ending && { ended: ending === 'release.closed' ? 'closed' : 'cancelled' }),
   };
 }

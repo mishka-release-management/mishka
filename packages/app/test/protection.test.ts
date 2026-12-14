@@ -8,8 +8,8 @@ import {
   appJwtAuth,
   createGitHubClient,
   promoteRelease,
+  refreshRelease,
   type AuditEvent,
-  type ResolvedConfig,
 } from '@mishka/core';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { META, SHAS } from '../../core/test/helpers/fake-github.js';
@@ -20,6 +20,8 @@ import { createRuntime, type Runtime } from '../src/runtime.js';
 import { captureLogger, startServer, stopServer } from './helpers.js';
 
 const INSTALLATION = 7001;
+/** A second meta repo, there only when a test gives it a release list. */
+const ZETA = 'acme/zeta-meta';
 const RUN = 77;
 const REPO = 'acme/demo-api';
 const SHA = SHAS['demo-api']!;
@@ -76,6 +78,7 @@ async function setup(
   const sent: string[] = [];
   /** Set to refuse the request for a path, or the answer, with this status. */
   const refuse: { path?: string; status?: number } = {};
+  const zeta: { issues?: () => Response } = {};
   const fetch: typeof globalThis.fetch = async (input, init) => {
     const url = new URL(String(input));
     const method = init?.method ?? 'GET';
@@ -89,12 +92,14 @@ async function setup(
     } else if (path === '/app') {
       response = json(200, { slug: 'mishka' });
     } else if (path === '/installation/repositories') {
-      const names = [META, REPO];
+      const names = [META, REPO, ...(zeta.issues ? [ZETA] : [])];
       response = json(200, {
         total_count: names.length,
         repositories: names.map((full_name) => ({ full_name, archived: false, disabled: false })),
       });
-    } else if (path === `/repos/${META}/contents/mishka.yml`) {
+    } else if (path === `/repos/${ZETA}/issues`) {
+      response = zeta.issues!();
+    } else if ([META, ZETA].some((meta) => path === `/repos/${meta}/contents/mishka.yml`)) {
       const content = Buffer.from(CENTRAL).toString('base64');
       response = json(200, { type: 'file', encoding: 'base64', content });
     } else if (method === 'POST' && path.endsWith('/deployment_protection_rule')) {
@@ -163,7 +168,7 @@ async function setup(
     });
   }
 
-  return { ...opened, answers, sent, refuse, lines, deploy, promote };
+  return { ...opened, answers, sent, refuse, zeta, lines, deploy, promote };
 }
 
 const only = (answers: Answer[]): Answer['body'] => {
@@ -383,45 +388,139 @@ describe('Deployment protection fails closed', () => {
   });
 });
 
+const UNRECORDED = "the manifest in the release issue doesn't match its trusted record";
+const EDITED = '2'.repeat(40);
+
+/** The body as it is after a revision moved the repo to `EDITED`, with or without the event. */
+const revised = (body: string) => body.replace('"rev":1', '"rev":2').replaceAll(SHA, EDITED);
+
+describe('Deployment protection trusts the event record', () => {
+  const dropEvent = (app: Awaited<ReturnType<typeof setup>>, type: AuditEvent['type']) => {
+    const at = app.events().findIndex((event) => event.type === type);
+    expect(at).not.toBe(-1);
+    app.parent.comments.splice(at, 1);
+  };
+
+  it('Manifest edited by hand', async () => {
+    const app = await setup();
+    app.parent.body = app.parent.body.replaceAll(SHA, EDITED);
+
+    await app.deploy('uat', { deployment: { sha: EDITED } });
+
+    expect(only(app.answers)).toMatchObject({ state: 'rejected', comment: UNRECORDED });
+  });
+
+  it('rejects an edited manifest whose event someone untrusted forged', async () => {
+    const app = await setup();
+    app.parent.body = revised(app.parent.body);
+    app.comment(
+      {
+        v: 1,
+        type: 'manifest.revised',
+        rev: 2,
+        repos: [{ repo: 'api', old_sha: SHA, new_sha: EDITED }],
+        at: NOW,
+      },
+      'mallory',
+    );
+
+    await app.deploy('uat', { deployment: { sha: EDITED } });
+
+    expect(only(app.answers).comment).toBe(UNRECORDED);
+  });
+
+  it.each(['release.opened', 'manifest.revised'] as const)(
+    'rejects a release with no %s event',
+    async (type) => {
+      const app = await setup();
+      dropEvent(app, type);
+
+      await app.deploy('uat');
+
+      expect(only(app.answers).comment).toBe(UNRECORDED);
+    },
+  );
+
+  it('Revision not recorded: rejected until a refresh posts it', async () => {
+    const app = await setup();
+    // A refresh that wrote the revision and could not post its event.
+    app.parent.body = revised(app.parent.body);
+    app.github.heads['demo-api'] = EDITED;
+
+    await app.deploy('uat', { deployment: { sha: EDITED } });
+    expect(only(app.answers).comment).toBe(UNRECORDED);
+
+    await refreshRelease(app.client, app.config, await app.release(), { at: NOW });
+    app.answers.length = 0;
+    await app.deploy('uat', { deployment: { sha: EDITED } });
+
+    expect(only(app.answers).state).toBe('approved');
+  });
+});
+
 describe('Deployment protection with several releases', () => {
+  const THEIRS = '3'.repeat(40);
+
   /**
-   * The open release listed twice, as two meta repos would: `frozen` gives what the second one
-   * froze, and throwing there stands for a release that cannot be read.
+   * A second release that lists the repo, as of another meta repo, with its own issue and
+   * record, where the repo's SHA is `sha`. A `load` that throws stands for one that fails.
    */
-  const twice =
-    (frozen: (config: ResolvedConfig) => Record<string, string>) =>
-    (runtime: Runtime): Runtime => ({
+  async function two(sha: string, fail = false) {
+    const second = { number: 0 };
+    const app = await setup((runtime) => ({
       ...runtime,
       async releasesFor(installation, repo) {
         const [listed] = await runtime.releasesFor(installation, repo);
-        return [listed!, { ...listed!, key: 'acme/zeta-meta#1' }];
+        return [listed!, { ...listed!, key: `${ZETA}#1` }];
       },
       async load(client, key) {
+        if (key !== `${ZETA}#1`) return runtime.load(client, key);
+        if (fail) throw new Error('unreadable');
         const real = await runtime.load(client, `${META}#1`);
-        if (key !== 'acme/zeta-meta#1') return real;
-        const repos = Object.fromEntries(
-          Object.entries(frozen(real!.config)).map(([name, sha]) => [
-            name,
-            { sha, status: 'changed' as const },
-          ]),
-        );
-        const manifest = { ...real!.release.manifest, repos };
-        return { ...real!, release: { ...real!.release, manifest } };
+        const manifest = {
+          ...real!.release.manifest,
+          repos: { api: { sha, status: 'changed' as const } },
+        };
+        const issue = { ...real!.release.issue, number: second.number };
+        return { ...real!, release: { ...real!.release, issue, manifest } };
       },
+    }));
+    const { parent, github } = app;
+    second.number = github.issues.length + 1;
+    const body = parent.body.replaceAll(SHA, sha);
+    github.issues.push({
+      ...parent,
+      number: second.number,
+      body,
+      // Not listed: in the real App it is in another repo.
+      labels: [],
+      comments: parent.comments.map((c) => ({ ...c, body: c.body.replaceAll(SHA, sha) })),
+      edits: [{ editor: 'octocat', body }],
     });
+    return app;
+  }
 
-  const THEIRS = '3'.repeat(40);
+  it('Several releases: approves once when every one approves', async () => {
+    const app = await two(SHA);
 
-  it('approves once when any one approves', async () => {
-    const app = await setup(twice(() => ({ api: THEIRS })));
-
-    await app.deploy('uat', { deployment: { sha: THEIRS } });
+    await app.deploy('uat');
 
     expect(only(app.answers).state).toBe('approved');
   });
 
+  it('Several releases: one approval is not enough', async () => {
+    const app = await two(THEIRS);
+
+    await app.deploy('uat', { deployment: { sha: THEIRS } });
+
+    expect(only(app.answers)).toMatchObject({
+      state: 'rejected',
+      comment: `expected ${SHA}, got ${THEIRS}`,
+    });
+  });
+
   it('rejects once, with the reasons of all', async () => {
-    const app = await setup(twice(() => ({ api: THEIRS })));
+    const app = await two(THEIRS);
 
     await app.deploy('uat', { deployment: { sha: '4'.repeat(40) } });
 
@@ -430,23 +529,50 @@ describe('Deployment protection with several releases', () => {
     );
   });
 
-  const unreadable = () => {
-    throw new Error('unreadable');
-  };
+  it('sends no answer when one of them fails to load', async () => {
+    const app = await two(SHA, true);
 
-  it('approves when one approves and another cannot be read', async () => {
-    const app = await setup(twice(unreadable));
+    await app.deploy('uat');
+
+    expect(app.answers).toEqual([]);
+  });
+
+  const listed = (bodies: string[]) => () =>
+    json(
+      200,
+      bodies.map((body, index) => ({
+        number: index + 1,
+        id: index + 1,
+        title: 'Release 1.4.0',
+        body,
+        state: 'open',
+        html_url: `https://github.com/${ZETA}/issues/${index + 1}`,
+        updated_at: NOW,
+      })),
+    );
+
+  it.each([
+    ['GitHub refuses to show it', () => () => json(403, { message: 'Forbidden' })],
+    ['two releases are open there', (body: string) => listed([body, body])],
+    ['its manifest is damaged', () => listed(['<!-- mishka:manifest {'])],
+  ])('does not approve alone when another meta repo is skipped as %s', async (_why, issues) => {
+    const app = await setup();
+    app.zeta.issues = issues(app.parent.body);
+
+    await app.deploy('uat');
+
+    expect(only(app.answers)).toMatchObject({
+      state: 'rejected',
+      comment: 'an open release that lists this repo could not be read',
+    });
+  });
+
+  it('approves when the other meta repo has no open release', async () => {
+    const app = await setup();
+    app.zeta.issues = listed([]);
 
     await app.deploy('uat');
 
     expect(only(app.answers).state).toBe('approved');
-  });
-
-  it('does not reject while one cannot be read', async () => {
-    const app = await setup(twice(unreadable));
-
-    await app.deploy('uat', { deployment: { sha: THEIRS } });
-
-    expect(app.answers).toEqual([]);
   });
 });
