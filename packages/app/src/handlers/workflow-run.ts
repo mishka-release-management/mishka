@@ -4,7 +4,7 @@
  */
 import { syncDeploys, type ListedRelease } from '@mishka/core';
 import { installationOf, type Handler, type WebhookPayload } from '../registry.js';
-import type { Runtime } from '../runtime.js';
+import type { ReleaseTask, Runtime } from '../runtime.js';
 
 /** The repo and workflow file a completed run is of. */
 function completedRun(payload: WebhookPayload) {
@@ -29,6 +29,28 @@ function deploys({ config, release }: ListedRelease, repo: string, path: string)
   );
 }
 
+/** Records a loaded release's completed deploy runs as the bot. */
+export async function syncAsBot(
+  runtime: Runtime,
+  { client, key, loaded, signal }: ReleaseTask,
+): Promise<void> {
+  const { logger } = runtime;
+  const bot = await runtime.botLogin();
+  signal.throwIfAborted();
+  // The whole release, not only one repo: a sync is idempotent. It reads the config but runs
+  // none of its hooks or commands.
+  const { runs, warnings, ignored } = await syncDeploys(client, loaded.config, loaded.release, {
+    at: new Date(runtime.now()).toISOString(),
+    bot,
+    signal,
+  });
+  for (const warning of warnings) logger.warn(`${key}: ${warning}`);
+  for (const { url } of ignored) {
+    logger.warn(`${key}: ignored an event comment by an untrusted author: ${url}`);
+  }
+  logger.info(`${key}: recorded ${runs.length} deploy run(s)`);
+}
+
 export function workflowRunHandler(runtime: Runtime): Handler {
   const { logger } = runtime;
   return {
@@ -46,20 +68,7 @@ export function workflowRunHandler(runtime: Runtime): Handler {
         logger.info(`${key}: the release is no longer open; nothing was synced`);
         return;
       }
-      const bot = await runtime.botLogin();
-      signal.throwIfAborted();
-      // The whole release, not only the run's repo: a sync is idempotent. It reads the config
-      // but runs none of its hooks or commands.
-      const { runs, warnings, ignored } = await syncDeploys(client, loaded.config, loaded.release, {
-        at: new Date(runtime.now()).toISOString(),
-        bot,
-        signal,
-      });
-      for (const warning of warnings) logger.warn(`${key}: ${warning}`);
-      for (const { url } of ignored) {
-        logger.warn(`${key}: ignored an event comment by an untrusted author: ${url}`);
-      }
-      logger.info(`${key}: recorded ${runs.length} deploy run(s)`);
+      await syncAsBot(runtime, { client, key, loaded, signal });
     },
   };
 }

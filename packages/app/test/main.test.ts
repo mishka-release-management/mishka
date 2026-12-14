@@ -54,6 +54,7 @@ const folders: string[] = [];
 
 afterEach(async () => {
   await Promise.all(servers.splice(0).map(stopServer));
+  concurrencies.length = 0;
   await Promise.all(folders.splice(0).map((path) => rm(path, { recursive: true, force: true })));
   vi.restoreAllMocks();
   vi.unstubAllGlobals();
@@ -63,6 +64,19 @@ afterEach(async () => {
 
 const json = (status: number, body: unknown) =>
   new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } });
+
+/** The concurrency that `main.ts` gave the reconcile, each time it started one. */
+const concurrencies = vi.hoisted((): (number | undefined)[] => []);
+vi.mock('../src/reconcile.js', async (importOriginal) => {
+  const real = await importOriginal<typeof import('../src/reconcile.js')>();
+  return {
+    ...real,
+    startReconcile: (...args: Parameters<typeof real.startReconcile>) => {
+      concurrencies.push(args[0].concurrency);
+      return real.startReconcile(...args);
+    },
+  };
+});
 
 /**
  * Starts `main.ts` with `MISHKA_APP_HOOKS` as given, pushes a fix to the open release and
@@ -90,6 +104,9 @@ async function pushThroughMain(hooks: string | undefined) {
       response = json(201, { token: 'ghs_REDACTED', expires_at: '2099-01-01T00:00:00Z' });
     } else if (path === '/app') {
       response = json(200, { slug: 'mishka' });
+    } else if (path === '/app/installations') {
+      // None, so that the reconcile at startup leaves the push to do the work.
+      response = json(200, []);
     } else if (path === '/installation/repositories') {
       const names = [META, 'acme/demo-api'];
       response = json(200, {
@@ -173,4 +190,98 @@ describe('Hooks are off by default', () => {
     expect(prechecks).toContain('run on the server');
     expect(downloads).toBe(1);
   }, 60_000);
+});
+
+/** Starts `main.ts` with `MISHKA_RECONCILE_MINUTES` as given, against a GitHub with nothing. */
+async function startWithInterval(minutes: string | undefined, concurrency?: string) {
+  const real = globalThis.fetch;
+  let listed = 0;
+  vi.stubGlobal('fetch', async (input: string | URL, init?: RequestInit) => {
+    const url = new URL(String(input));
+    if (url.hostname !== 'api.github.com') return real(input, init);
+    if (url.pathname === '/app/installations') listed += 1;
+    return Object.defineProperty(json(200, []), 'url', { value: String(input) });
+  });
+  vi.stubEnv('MISHKA_APP_ID', '1');
+  vi.stubEnv('MISHKA_PRIVATE_KEY', privateKey);
+  vi.stubEnv('MISHKA_WEBHOOK_SECRET', SECRET);
+  vi.stubEnv('MISHKA_RECONCILE_MINUTES', minutes);
+  vi.stubEnv('MISHKA_RECONCILE_CONCURRENCY', concurrency);
+  vi.stubEnv('PORT', '0');
+  vi.spyOn(console, 'info').mockImplementation(() => {});
+  vi.spyOn(console, 'debug').mockImplementation(() => {});
+  const error = vi.spyOn(console, 'error').mockImplementation(() => {});
+  const timers = vi.spyOn(globalThis, 'setTimeout');
+  vi.resetModules();
+  await import('../src/main.js');
+  return {
+    error,
+    listed: () => listed,
+    /** Whether a timer of that many minutes was set, as the reconcile does after a tick. */
+    waits: (of: number) => timers.mock.calls.some(([, ms]) => ms === of * 60_000),
+  };
+}
+
+describe('MISHKA_RECONCILE_MINUTES', () => {
+  it.each([
+    ['unset', undefined, 60],
+    ['empty', '', 60],
+    ['set', '5', 5],
+    ['the longest a timer holds', '35791', 35_791],
+  ])('reconciles at startup, then after the interval, when %s', async (_, value, minutes) => {
+    const main = await startWithInterval(value);
+
+    await vi.waitFor(() => expect(main.waits(minutes)).toBe(true));
+    expect(main.listed()).toBe(1);
+    expect(servers[0]?.listening).toBe(true);
+    expect(main.error).not.toHaveBeenCalled();
+  });
+
+  it.each(['0', '-5', '1.5', '60m', 'hourly', '1e3', '35792'])(
+    'fails at startup on "%s"',
+    async (value) => {
+      const main = await startWithInterval(value);
+
+      await vi.waitFor(() =>
+        expect(main.error).toHaveBeenCalledWith(
+          'MISHKA_RECONCILE_MINUTES is not a whole number from 1 to 35791.',
+        ),
+      );
+      expect(process.exitCode).toBe(1);
+      process.exitCode = 0;
+      expect(servers).toEqual([]);
+      expect(main.listed()).toBe(0);
+    },
+  );
+});
+
+describe('MISHKA_RECONCILE_CONCURRENCY', () => {
+  it.each([
+    ['unset', undefined, 4],
+    ['empty', '', 4],
+    ['set', '9', 9],
+  ])('is what the reconcile is given when %s', async (_, value, concurrency) => {
+    const main = await startWithInterval(undefined, value);
+
+    await vi.waitFor(() => expect(main.waits(60)).toBe(true));
+    expect(concurrencies).toEqual([concurrency]);
+    expect(main.error).not.toHaveBeenCalled();
+  });
+
+  it.each(['0', '-1', '2.5', 'four', '1e3', '9'.repeat(20)])(
+    'fails at startup on "%s"',
+    async (value) => {
+      const main = await startWithInterval(undefined, value);
+
+      await vi.waitFor(() =>
+        expect(main.error).toHaveBeenCalledWith(
+          'MISHKA_RECONCILE_CONCURRENCY is not a whole number of at least 1.',
+        ),
+      );
+      expect(process.exitCode).toBe(1);
+      process.exitCode = 0;
+      expect(servers).toEqual([]);
+      expect(concurrencies).toEqual([]);
+    },
+  );
 });

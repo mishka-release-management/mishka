@@ -11,6 +11,7 @@ import {
 import type { Logger } from '@mishka/core';
 import { MAX_TIMEOUT_MS, withDeadline } from './deadline.js';
 import { DeliveryLog } from './deliveries.js';
+import { describeError } from './describe.js';
 import { ReleaseQueue } from './queue.js';
 import {
   installationOf,
@@ -32,7 +33,7 @@ const MAX_CONNECTIONS = 128;
 const HEADERS_TIMEOUT_MS = 10_000;
 const REQUEST_TIMEOUT_MS = 30_000;
 const KEEP_ALIVE_TIMEOUT_MS = 5_000;
-const HANDLER_TIMEOUT_MS = 5 * 60 * 1000;
+export const HANDLER_TIMEOUT_MS = 5 * 60 * 1000;
 /** Shorter than a handler's: events that arrive later wait for it before they are queued. */
 const KEY_OF_TIMEOUT_MS = 30_000;
 
@@ -40,21 +41,14 @@ const KEY_OF_TIMEOUT_MS = 30_000;
 const DELIVERY_ID = /^[\w-]{1,100}$/;
 const EVENT_NAME = /^[a-z0-9_]{1,100}$/;
 
-/** Redacted from a handler's error, along with the webhook secret. */
-const SECRET_SHAPES = [
-  /-----BEGIN [A-Z ]*PRIVATE KEY-----[\s\S]*/g,
-  /eyJ[\w-]+\.[\w-]+\.[\w-]+/g,
-  /(?:gh[pousr]|github_pat)_[\w.-]+/g,
-  /sha256=[0-9a-f]+/g,
-];
-const MAX_ERROR_LENGTH = 500;
-
 export interface ServerOptions {
   /** The webhook secret. */
   secret: string;
   handlers: HandlerRegistry;
   clientFor: ClientFor;
   logger: Logger;
+  /** Shared with whatever else works on releases, such as the reconcile; its own by default. */
+  queue?: ReleaseQueue;
   /** Milliseconds since the epoch; replaces `Date.now`, for tests. */
   now?: () => number;
   /** How long one run of a handler may take; five minutes by default. */
@@ -92,7 +86,7 @@ export function createServer(options: ServerOptions): Server {
   }
 
   const deliveries = new DeliveryLog(options.now ? { now: options.now } : {});
-  const queue = new ReleaseQueue();
+  const queue = options.queue ?? new ReleaseQueue();
   let sharedInUse = 0;
   /** Settles once every event so far is queued, and never rejects. */
   let queued: Promise<void> = Promise.resolve();
@@ -122,26 +116,11 @@ export function createServer(options: ServerOptions): Server {
     }
   }
 
-  function describe(error: unknown): string {
-    let text: string;
-    try {
-      // Never the stack or the cause, which carry whatever the thrower had at hand.
-      text = error instanceof Error ? `${error.name}: ${error.message}` : String(error);
-    } catch {
-      return 'an error that cannot be printed';
-    }
-    for (const shape of SECRET_SHAPES) text = text.replace(shape, '[REDACTED]');
-    return text
-      .replaceAll(secret, '[REDACTED]')
-      .replace(/\p{Cc}+/gu, ' ')
-      .slice(0, MAX_ERROR_LENGTH);
-  }
-
   /** Queues the event's handlers. It never throws, and nothing it starts rejects. */
   function dispatch(eventName: string, deliveryId: string, payload: WebhookPayload): void {
     const from = `Delivery ${deliveryId} (${eventName})`;
     const failed = (what: string) => (error: unknown) =>
-      logger.error(`${from}: ${what} failed: ${describe(error)}`);
+      logger.error(`${from}: ${what} failed: ${describeError(error, [secret])}`);
 
     const matched = handlers.match(eventName, payload['action']);
     if (matched.length === 0) {
@@ -248,7 +227,8 @@ export function createServer(options: ServerOptions): Server {
         // The sender went away, or was too slow: there is nobody to answer.
         if (request.destroyed && !request.complete) return;
         const rejected = error instanceof Rejected ? error : new Rejected(500);
-        if (rejected.status === 500) logger.error(`Request failed: ${describe(error)}`);
+        if (rejected.status === 500)
+          logger.error(`Request failed: ${describeError(error, [secret])}`);
         if (rejected.status === 401) logger.warn('Rejected a request with no valid signature');
         if (response.headersSent) return;
         // Closing the connection discards whatever of the body has not been read.
