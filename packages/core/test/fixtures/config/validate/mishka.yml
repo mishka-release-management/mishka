@@ -1,4 +1,6 @@
 version: 1
+release:
+  owners: ['@octocat']
 environments:
   - name: prod
 repos:

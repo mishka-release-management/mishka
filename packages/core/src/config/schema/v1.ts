@@ -33,10 +33,17 @@ const deploy = z.strictObject({
   inputs: z.record(z.string(), z.string()).optional(),
 });
 
+/** A user's login. Teams and `[bot]` accounts are not logins. */
+const login = z
+  .string()
+  .regex(/^@?[A-Za-z0-9][A-Za-z0-9_-]*$/, 'Must be a GitHub login, such as "@octocat"');
+
 const release = z.strictObject({
   id: text.default('rel/{version}'),
   rc_tags: z.boolean().default(false),
   issue_labels: z.array(text).optional(),
+  /** Who runs releases. Only their audit events, and the App bot's, are believed. */
+  owners: z.array(login).optional(),
 });
 
 const environment = z.strictObject({
