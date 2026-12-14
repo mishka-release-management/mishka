@@ -45,7 +45,7 @@
         "properties": {
           "name": {
             "type": "string",
-            "minLength": 1
+            "pattern": "^[A-Za-z0-9._-]+$"
           },
           "gates": {
             "type": "array",
@@ -60,7 +60,14 @@
                     },
                     "id": {
                       "type": "string",
-                      "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$"
+                      "allOf": [
+                        {
+                          "pattern": "^[A-Za-z0-9._-]+$"
+                        },
+                        {
+                          "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$"
+                        }
+                      ]
                     },
                     "approvers": {
                       "minItems": 1,
@@ -86,7 +93,14 @@
                     },
                     "id": {
                       "type": "string",
-                      "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$"
+                      "allOf": [
+                        {
+                          "pattern": "^[A-Za-z0-9._-]+$"
+                        },
+                        {
+                          "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$"
+                        }
+                      ]
                     },
                     "run": {
                       "type": "string",
@@ -127,7 +141,7 @@
         "properties": {
           "name": {
             "type": "string",
-            "minLength": 1
+            "pattern": "^[A-Za-z0-9._-]+$"
           },
           "repo": {
             "type": "string",
@@ -220,7 +234,14 @@
         "properties": {
           "id": {
             "type": "string",
-            "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$"
+            "allOf": [
+              {
+                "pattern": "^[A-Za-z0-9._-]+$"
+              },
+              {
+                "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$"
+              }
+            ]
           },
           "type": {
             "type": "string",
