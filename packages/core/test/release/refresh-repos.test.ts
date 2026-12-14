@@ -218,7 +218,7 @@ describe('refreshMovedRepos', () => {
     const opened = await openedRelease();
     const { run, requests } = await refresh(opened);
 
-    await expect(run()).resolves.toEqual({ events: [], ignored: [] });
+    await expect(run()).resolves.toEqual({ events: [], superseded: [], ignored: [] });
     expect(requests).toEqual([]);
   });
 
