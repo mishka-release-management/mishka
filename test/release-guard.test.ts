@@ -116,6 +116,27 @@ describe('Promote develop to main', () => {
   });
 });
 
+describe('Publishing waits for the maintainer', () => {
+  it('runs the publish job in "npm" and the image job in "ghcr"', () => {
+    const workflow = read('.github/workflows/release.yml');
+    const job = (name: string) => workflow.split(`\n  ${name}:\n`)[1]?.split(/\n {2}\w/)[0] ?? '';
+    expect(job('publish')).toMatch(/\n {4}environment: npm\b/);
+    expect(job('image')).toMatch(/\n {4}environment: ghcr\b/);
+    expect(job('publish')).toMatch(/id-token: write/);
+    expect(job('version')).not.toMatch(/id-token|packages: write/);
+    expect(job('select')).not.toMatch(/permissions:/);
+  });
+
+  it('sets the maintainer as required reviewer on both, from develop and main only', () => {
+    const script = read('scripts/setup-release-environments.sh');
+    expect(script).toMatch(/reviewer=\$\{2:-BlaiseMoses01\}/);
+    expect(script).toMatch(/for env in npm ghcr; do/);
+    expect(script).toMatch(/"prevent_self_review": false/);
+    expect(script).toMatch(/"custom_branch_policies": true/);
+    expect(script).toMatch(/for branch in develop main; do/);
+  });
+});
+
 describe('Install the CLI from either channel', () => {
   it('publishes the CLI as @mishka-release/cli with the "mishka" command', () => {
     const cli = manifest('cli');

@@ -4,10 +4,14 @@ name: Release
 #   develop -> npm dist-tag "next" (changesets pre mode) and image tags "next" + version
 #   main    -> npm dist-tag "latest" and image tags "latest" + version
 # npm publishing uses trusted publishing (OIDC), so no npm token is stored anywhere.
+# Publishing jobs run in the "npm" and "ghcr" environments, which wait for the maintainer's
+# approval and accept only develop and main (scripts/setup-release-environments.sh).
 
 on:
   push:
     branches: [main, develop]
+  # Reruns a release from develop or main; it still waits for the same approvals.
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -67,7 +71,7 @@ jobs:
     needs: select
     if: ${{ needs.select.outputs.mode == 'publish' }}
     runs-on: ubuntu-latest
-    environment: npm
+    environment: npm # the npm trusted publisher accepts only this environment
     permissions:
       contents: write # git tags and GitHub releases
       id-token: write # npm trusted publishing and provenance
@@ -94,6 +98,7 @@ jobs:
     needs: publish
     if: ${{ needs.publish.outputs.app-version != '' }}
     runs-on: ubuntu-latest
+    environment: ghcr
     permissions:
       contents: read
       packages: write

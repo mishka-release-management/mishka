@@ -46,13 +46,32 @@ The packages are `@mishka-release/core`, `@mishka-release/cli` (the `mishka` com
 4. Merge "Version Packages". The packages are published under `latest` and the image as `:latest` and `:0.2.0`.
 5. Merge `main` back into `develop`, then run `pnpm changeset pre enter next` on `develop` and merge that. Until you do, the workflow on `develop` fails with that command in its message.
 
+## Who can publish
+
+Only the maintainer. The jobs that publish run in two GitHub environments, `npm` and `ghcr`. Each one:
+
+- waits until the maintainer approves the run, and lets them approve a run they started themselves,
+- accepts only the `develop` and `main` branches.
+
+When "Version Packages" is merged, or the workflow is started by hand from the **Actions** tab, the run stops at **publish** with "Review deployments". Approve it, and later the **image** job the same way.
+
+The npm side holds too: the trusted publisher on npmjs.com names the `npm` environment, so npm refuses an OIDC token from any job that is not in it. And with "disallow tokens" set, no token can publish either. A workflow edited on another branch can't get around this, because the environments refuse every branch but `develop` and `main`. Even a workflow change that reaches those branches still stops at your approval before anything is published.
+
 ## One-time setup
 
 Trusted publishing can only be added to a package that already exists on npm, so each package is published once by hand first. Do these steps in order, on your own machine, after this setup is merged into `develop`.
 
 1. **Create the npm org.** Done: `mishka-release` exists.
 
-2. **Bootstrap publish.** This publishes a placeholder `0.0.0` of each package, under the `next` tag:
+2. **Protect the release environments.** With `gh` signed in as a repository admin:
+
+   ```sh
+   scripts/setup-release-environments.sh
+   ```
+
+   It creates or updates `npm` and `ghcr` with you (`BlaiseMoses01`) as the required reviewer, self-approval allowed, and `develop` and `main` as the only deployment branches. Running it again changes nothing. To do it by hand instead: **Settings**, **Environments**, **New environment**, then tick **Required reviewers**, add yourself, leave "Prevent self-review" off, and under **Deployment branches and tags** choose "Selected branches and tags" and add `develop` and `main`.
+
+3. **Bootstrap publish.** This publishes a placeholder `0.0.0` of each package, under the `next` tag:
 
    ```sh
    git switch develop && git pull
@@ -69,7 +88,7 @@ Trusted publishing can only be added to a package that already exists on npm, so
    done
    ```
 
-3. **Add the trusted publisher.** For each of the three packages, on npmjs.com, open the package, then **Settings**, then **Trusted publishing**, and choose GitHub Actions with:
+4. **Add the trusted publisher.** For each of the three packages, on npmjs.com, open the package, then **Settings**, then **Trusted publishing**, and choose GitHub Actions with:
 
    | Field | Value |
    |---|---|
@@ -80,11 +99,10 @@ Trusted publishing can only be added to a package that already exists on npm, so
 
    Allow `npm publish`. Then, under **Publishing access**, choose "Require two-factor authentication and disallow tokens", so only the workflow and you can publish.
 
-4. **Publish within 2 days.** A new trusted publisher expires if nothing publishes with it within 2 days, and then it can't be used or edited. So add it just before you merge the first "Version Packages (next)" pull request, and merge it the same day. If it expires, delete the trusted publisher, add it again, and publish within 2 days.
+5. **Publish within 2 days.** A new trusted publisher expires if nothing publishes with it within 2 days, and then it can't be used or edited. So add it just before you merge the first "Version Packages (next)" pull request, and merge it the same day. If it expires, delete the trusted publisher, add it again, and publish within 2 days.
 
-5. **Make the image public.** The first push creates `mishka-app` under the organization's packages as private. Open it on GitHub, then **Package settings**, and change its visibility to public.
+6. **Make the image public.** The first push creates `mishka-app` under the organization's packages as private. Open it on GitHub, then **Package settings**, and change its visibility to public.
 
-The workflow also creates a GitHub environment called `npm` on its first publish. You can add protection to it in the repository settings, such as allowing only `develop` and `main`, or requiring your approval before each publish.
 
 ## When something goes wrong
 

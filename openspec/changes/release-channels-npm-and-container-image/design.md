@@ -51,7 +51,11 @@ The workflow uses the changesets sub-actions, as their README recommends for tru
 - `select` (read only): select-mode and the guard.
 - `version` (`contents` and `pull-requests: write`): the "Version Packages" PR.
 - `publish` (`contents: write` for tags and releases, `id-token: write`), in the `npm` GitHub environment so the trusted publisher can be tied to it and the maintainer can add protection.
-- `image` (`packages: write`).
+- `image` (`packages: write`), in the `ghcr` GitHub environment.
+
+### Maintainer-only publishing
+
+Both environments require the maintainer as reviewer (self-review allowed, since they merge the version PR themselves) and allow only `develop` and `main` as deployment branches. `scripts/setup-release-environments.sh` sets this with `gh api`, idempotently; the maintainer runs it, because it needs repository admin. The npm trusted publisher names the `npm` environment, so npm rejects an OIDC token from any other job. `workflow_dispatch` lets the maintainer rerun a release and goes through the same environments.
 
 ### Image job
 

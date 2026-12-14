@@ -41,3 +41,13 @@ The release workflow SHALL refuse to version or publish when the branch and the 
 - **GIVEN** a pull request into main whose `.changeset/pre.json` is in exit mode
 - **WHEN** it merges
 - **THEN** the release workflow opens a "Version Packages" PR that removes `.changeset/pre.json` and bumps to normal versions, and publishes nothing until that PR merges
+
+### Requirement: Maintainer-only publishing
+
+Publishing to npm and pushing the App image SHALL wait for the maintainer's approval, and SHALL run only from `develop` or `main`.
+
+#### Scenario: Publishing waits for the maintainer
+- **GIVEN** a "Version Packages" PR merged into develop
+- **WHEN** the release workflow reaches the publish or image job
+- **THEN** the job waits in the "npm" or "ghcr" environment until BlaiseMoses01 approves it
+- **AND** npm accepts the publish only from a job in the "npm" environment

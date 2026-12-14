@@ -14,9 +14,13 @@
 - [x] 3.1 Rewrite `.github/workflows/release.yml` for `main` and `develop` with select, version, publish (OIDC, `id-token: write`) and image (`packages: write`) jobs; verify the pinned-actions test passes and a test named "Publish to next from develop" checks the workflow's triggers, permissions and the absence of `NPM_TOKEN`
 - [x] 3.2 Verify the package manifests with a test named "Install the CLI from either channel": the CLI is `@mishka-release/cli`, public, with the `mishka` bin and provenance
 
+## 3b. Maintainer-only publishing
+
+- [x] 3.3 Put the publish job in the `npm` environment and the image job in `ghcr`, add `workflow_dispatch`, and add `scripts/setup-release-environments.sh`; verify with a test named "Publishing waits for the maintainer" that checks both environments and the script's reviewer and branch policy
+
 ## 4. Docs
 
-- [x] 4.1 Write `docs/release.md` (channels, promotion, one-time setup with the 2-day limit) and point the README, `docs/app.md` and `.changeset/README.md` at it
+- [x] 4.1 Write `docs/release.md` (channels, promotion, who can publish, one-time setup with the 2-day limit) and point the README, `docs/app.md` and `.changeset/README.md` at it
 
 ## 5. Wrap-up
 
