@@ -1,0 +1,10 @@
+{
+  "status": 201,
+  "headers": { "x-ratelimit-remaining": "4990", "content-type": "application/json; charset=utf-8" },
+  "body": {
+    "id": 1,
+    "name": "payments-releases",
+    "full_name": "acme/payments-releases",
+    "private": true
+  }
+}

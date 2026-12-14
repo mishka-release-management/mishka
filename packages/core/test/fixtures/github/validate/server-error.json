@@ -1,0 +1,10 @@
+{
+  "status": 502,
+  "headers": {
+    "content-type": "application/json; charset=utf-8",
+    "x-ratelimit-remaining": "4999"
+  },
+  "body": {
+    "message": "Server Error"
+  }
+}

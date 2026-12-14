@@ -1,0 +1,17 @@
+{
+  "status": 200,
+  "headers": {
+    "content-type": "application/json; charset=utf-8",
+    "x-ratelimit-remaining": "4999"
+  },
+  "body": {
+    "id": 1,
+    "full_name": "acme/api",
+    "private": false,
+    "permissions": {
+      "pull": true,
+      "push": true,
+      "admin": false
+    }
+  }
+}
