@@ -5,6 +5,7 @@
 import { createHash } from 'node:crypto';
 import Mustache from 'mustache';
 
+import { gatesSectionId } from '../gates/model.js';
 import { ID, writeSection } from './sections.js';
 import { deploy } from './templates/deploy.js';
 import { prechecks } from './templates/prechecks.js';
@@ -23,6 +24,32 @@ export interface ReleaseView {
     sha: string;
     status: 'changed' | 'unchanged';
     compareUrl?: string;
+  }[];
+  gates: GatesView;
+}
+
+/** Where each environment's gates stand. `buildGatesView` makes it. */
+export interface GatesView {
+  environments: {
+    name: string;
+    gates: (
+      | {
+          kind: 'signoff';
+          id: string;
+          /** The checkbox item's ID. */
+          item: string;
+          fact: string;
+          approvers: string[];
+        }
+      | {
+          kind: 'command';
+          id: string;
+          label: string;
+          /** Absent until the gate has been checked. */
+          status?: 'passed' | 'failed' | 'waived';
+          summary?: string;
+        }
+    )[];
   }[];
 }
 
@@ -87,11 +114,14 @@ const RESULTS = { pass: 'Pass', fail: 'Fail', warn: 'Warning', manual: 'Manual' 
 
 const ITEM_ID = new RegExp(`^${ID}$`);
 
+/** How a fact appears in an item's marker. */
+export const fingerprintOf = (fact: string) =>
+  createHash('sha256').update(fact).digest('hex').slice(0, 12);
+
 /** The item with what its marker shows. An ID the reader cannot match would lose ticks. */
 function marked<Item extends CheckboxItem>(item: Item): Item & { fingerprint: string } {
   if (!ITEM_ID.test(item.id)) throw new Error(`Invalid item ID "${item.id}"`);
-  const fingerprint = createHash('sha256').update(item.fact).digest('hex').slice(0, 12);
-  return { ...item, fingerprint };
+  return { ...item, fingerprint: fingerprintOf(item.fact) };
 }
 
 interface Layout<View> {
@@ -103,7 +133,7 @@ interface Layout<View> {
 const layouts: { [Kind in IssueKind]: Layout<IssueViews[Kind]> } = {
   release: {
     frame: release.frame,
-    sections: ({ version, releaseId, environments, subIssues, repos }) => [
+    sections: ({ version, releaseId, environments, subIssues, repos, gates }) => [
       {
         id: 'release:summary',
         template: release.summary,
@@ -114,6 +144,31 @@ const layouts: { [Kind in IssueKind]: Layout<IssueViews[Kind]> } = {
         template: release.repos,
         data: { repos: repos.map((repo) => ({ ...repo, shortSha: repo.sha.slice(0, 7) })) },
       },
+      ...gates.environments.map(({ name, gates }) => ({
+        id: gatesSectionId(name),
+        template: release.gates,
+        data: {
+          name,
+          gates: gates.map((gate) =>
+            gate.kind === 'signoff'
+              ? {
+                  signoff: true,
+                  ...marked({ id: gate.item, fact: gate.fact }),
+                  // `lead` is what joins an approver to the one before.
+                  approvers: gate.approvers.map((login, index) => ({
+                    lead: index === 0 ? '' : ' or ',
+                    login,
+                  })),
+                }
+              : {
+                  signoff: false,
+                  label: gate.label,
+                  outcome: gate.status ?? 'not checked yet',
+                  summary: gate.summary,
+                },
+          ),
+        },
+      })),
     ],
   },
   prechecks: {

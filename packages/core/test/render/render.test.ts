@@ -2,7 +2,9 @@ import Mustache from 'mustache';
 import { describe, expect, it } from 'vitest';
 
 import {
+  buildGatesView,
   parseSections,
+  readItems,
   readSection,
   renderIssueBody,
   renderSections,
@@ -46,6 +48,39 @@ const release: ReleaseView = {
       status: 'unchanged',
     },
   ],
+  gates: buildGatesView(
+    {
+      environments: [
+        { name: 'uat', gates: [{ type: 'signoff', approvers: ['@blaise', '@po-handle'] }] },
+        {
+          name: 'prod',
+          gates: [
+            { type: 'command', run: './check_cr.sh', label: 'Change request approved' },
+            { type: 'signoff', approvers: ['@blaise'] },
+          ],
+        },
+      ],
+    },
+    {
+      v: 1,
+      rev: 1,
+      env: 'uat',
+      repos: { api: { sha: '4f9c2d1a7b3e5f60819a2b3c4d5e6f7081920a1b', status: 'changed' } },
+    },
+    new Map([
+      [
+        'prod',
+        [
+          {
+            id: 'change-request-approved',
+            type: 'command',
+            status: 'passed',
+            summary: 'CR-123 approved',
+          },
+        ],
+      ],
+    ]),
+  ),
 };
 
 const prechecks: PrechecksView = {
@@ -164,6 +199,33 @@ describe('templates', () => {
     for (const { id, content } of renderSections('testing', testing)) {
       expect(readSection(bodies.testing, id)).toBe(content);
     }
+  });
+
+  it('Gates render per environment', () => {
+    const body = renderIssueBody('release', release);
+    const uat = readSection(body, 'gates:uat')!;
+    const prod = readSection(body, 'gates:prod')!;
+
+    expect([...readItems(uat).keys()]).toEqual(['gate:uat:signoff']);
+    expect([...readItems(prod).keys()]).toEqual(['gate:prod:signoff']);
+    expect(uat).toContain('Sign-off by @&#8205;blaise or @&#8205;po-handle');
+    expect(body).not.toMatch(/@(blaise|po-handle)/);
+    expect(prod).toContain('- **Change request approved:** passed: CR-123 approved');
+  });
+
+  it('shows a command gate that was not checked, and an environment without gates', () => {
+    const [, , uat, prod] = renderSections('release', {
+      ...release,
+      gates: {
+        environments: [
+          { name: 'uat', gates: [{ kind: 'command', id: 'cr', label: 'CR approved' }] },
+          { name: 'prod', gates: [] },
+        ],
+      },
+    });
+
+    expect(uat!.content).toBe('### Gates: uat\n\n- **CR approved:** not checked yet\n');
+    expect(prod!.content).toBe('### Gates: prod\n\nNo gates.\n');
   });
 
   it('Templates cannot run code', () => {
