@@ -1,0 +1,25 @@
+{
+  "status": 200,
+  "headers": {
+    "content-type": "application/json; charset=utf-8",
+    "x-ratelimit-remaining": "4999"
+  },
+  "body": [
+    {
+      "id": 4,
+      "state": "inactive",
+      "log_url": "",
+      "target_url": "",
+      "environment": "",
+      "created_at": "2026-12-01T10:05:00Z"
+    },
+    {
+      "id": 3,
+      "state": "success",
+      "log_url": "https://github.com/acme/api/actions/runs/5001/job/70",
+      "target_url": "https://github.com/acme/api/actions/runs/5001/job/70",
+      "environment": "",
+      "created_at": "2026-12-01T10:05:00Z"
+    }
+  ]
+}

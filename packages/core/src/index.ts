@@ -86,3 +86,6 @@ export { parseHookInput } from './prechecks/contract.js';
 export { sampleHookInput, type SampleHookOptions } from './prechecks/sample.js';
 export { IssueConflictError, UnpostedEventsError, updateIssueGuarded } from './release/guard.js';
 export type { IssueChange } from './release/guard.js';
+export { createTag, TagConflictError } from './github/adapters/tags.js';
+export { listWorkflowRuns } from './github/adapters/runs.js';
+export type { WorkflowRun } from './github/adapters/runs.js';

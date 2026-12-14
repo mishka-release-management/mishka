@@ -29,7 +29,7 @@ Lightweight over annotated: an annotated tag needs a second call to create the t
 
 ### Run environment from GitHub deployments
 
-A job with `environment: uat` makes GitHub create a deployment for that environment and SHA. So after listing runs, we make one call, `GET /repos/{owner}/{repo}/deployments?sha=`, read each deployment's latest status, and match its `log_url` or `target_url` to a run id. The matched deployment's `environment` becomes the run's `environment`. A run with no deployment gets `null`.
+A job with `environment: uat` makes GitHub create a deployment for that environment and SHA. So after listing runs, we make one call, `GET /repos/{owner}/{repo}/deployments?sha=`, read each deployment's statuses, and match the `log_url` or `target_url` of the newest one that links to a run to a run id (the `inactive` status GitHub adds when a deployment is replaced may carry no link). A run linked from several deployments takes the newest one's environment. The matched deployment's `environment` becomes the run's `environment`. A run with no deployment gets `null`.
 
 Alternatives considered:
 

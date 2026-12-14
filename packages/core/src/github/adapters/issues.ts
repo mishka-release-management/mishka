@@ -7,6 +7,7 @@
  */
 import type { GitHubClient } from '../client.js';
 import { GitHubApiError, GitHubConflictError } from '../errors.js';
+import { repoParams } from './params.js';
 
 export interface Issue {
   number: number;
@@ -37,14 +38,6 @@ export interface IssueRef {
 }
 
 const PAGE_SIZE = 100;
-
-function repoParams(repo: string): { owner: string; repo: string } {
-  const [owner, name, ...rest] = repo.split('/');
-  if (!owner || !name || rest.length > 0) {
-    throw new Error(`Repository must be "owner/name": ${repo}`);
-  }
-  return { owner, repo: name };
-}
 
 function issueParams({ repo, number }: IssueRef) {
   return { ...repoParams(repo), issue_number: number };
