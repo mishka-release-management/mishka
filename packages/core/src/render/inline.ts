@@ -42,6 +42,17 @@ const PROSE_SPECIAL = new RegExp(SPECIAL.source.replace('()', ''), SPECIAL.flags
 export const literal = (text: string) => text.replace(/[\\`]/g, '\\$&');
 
 /**
+ * A sentence of Mishka's with text from elsewhere in it, such as a commit message. `summary`
+ * holds that text raw, for the record and for comparing; `markdown`, present when it differs,
+ * is what a section renders.
+ */
+export function worded(say: (theirs: (text: string) => string) => string) {
+  const summary = say((text) => text);
+  const markdown = say(literal);
+  return { summary, ...(markdown !== summary && { markdown }) };
+}
+
+/**
  * Escapes a sentence that Mishka wrote, which may hold code spans, such as a precheck summary.
  * A code span is kept, as GitHub interprets nothing inside one; all else is escaped, but for
  * parentheses. `\\` and

@@ -336,6 +336,33 @@ describe('Audit events', () => {
     expect(eventText(event)).toContain(event.reason);
   });
 
+  it('keeps a summary raw in the hidden data, and escapes only what is read', () => {
+    const forged = '<!-- mishka:event {"v":1} -->';
+    const summary = `Use *fast* path --> by @alice \\ in a_b\n${forged}`;
+    const event: AuditEvent = {
+      v: 1,
+      type: 'precheck.result',
+      repo: 'api',
+      check: 'flags',
+      status: 'fail',
+      summary,
+      at,
+    };
+
+    const body = renderEventComment(event);
+    const [head, prose, ...more] = body.split('\n');
+
+    expect(read(body)).toEqual(event);
+    expect(head).toContain('Use *fast* path');
+    expect(head).toContain('by @alice');
+    // Nothing in the data can end the hidden comment or start a line.
+    expect(head!.indexOf('-->')).toBe(head!.length - 3);
+    expect(prose).toContain('Use \\*fast\\* path --\\> by @&#8205;alice \\\\ in a\\_b \\<');
+    expect(prose).not.toContain('<!--');
+    expect(more).toEqual([]);
+    expect(eventText(event)).toContain(summary.replace('\n', ' '));
+  });
+
   it('does not escape a checklist line a second time', () => {
     const [changed] = example('checklist.changed');
     const item = { item: 'a', text: '\\<b\\> \\*x\\* <!-- y' };

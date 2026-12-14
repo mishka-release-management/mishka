@@ -9,7 +9,7 @@ import { join } from 'node:path';
 import type { Readable } from 'node:stream';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { z } from 'zod';
-import { escapeText, literal } from '../render/inline.js';
+import { escapeText } from '../render/inline.js';
 import { AuditEventV1, type AuditEvent } from '../state/events.js';
 import { redact } from './redact.js';
 import { HookInputV1, HookResultV1, type HookInput, type HookResult } from './contract.js';
@@ -285,7 +285,7 @@ export function hookEvent(
     repo: context.repo,
     check: outcome.label,
     status: outcome.status,
-    summary: literal(redact(outcome.summary)),
+    summary: redact(outcome.summary),
     ...(details !== undefined && { details }),
     at: context.at,
     ...(context.actor !== undefined && { actor: context.actor }),

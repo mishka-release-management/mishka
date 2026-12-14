@@ -1,5 +1,5 @@
 /** Commits ahead: what the repo brings to the release. */
-import { literal } from '../../render/inline.js';
+import { worded } from '../../render/inline.js';
 import type { BuiltinPrecheck } from './check.js';
 
 /**
@@ -20,8 +20,10 @@ export const commitsPrecheck: BuiltinPrecheck = {
   async run({ repo, sha, comparison: { aheadBy } }) {
     const item = { check: 'commits', label: 'Commits ahead', status: 'pass' as const };
     if (aheadBy === 0) {
-      const summary = `No commits ahead of ${literal(repo.target)}; nothing to deploy`;
-      return { items: [{ ...item, summary }] };
+      const said = worded(
+        (theirs) => `No commits ahead of ${theirs(repo.target)}; nothing to deploy`,
+      );
+      return { items: [{ ...item, ...said }] };
     }
     return {
       items: [

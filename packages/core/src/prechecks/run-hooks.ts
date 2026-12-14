@@ -5,7 +5,7 @@
 import type { ResolvedRepo } from '../config/loader.js';
 import { compareRefs } from '../github/adapters/compare.js';
 import type { GitHubClient } from '../github/client.js';
-import { literal } from '../render/inline.js';
+import { worded } from '../render/inline.js';
 import type { AuditEvent } from '../state/events.js';
 import type { Manifest } from '../state/manifest.js';
 import type { PrecheckItem } from './builtin/check.js';
@@ -51,7 +51,7 @@ function hookItem(id: string, outcome: HookOutcome): PrecheckItem {
     check: `hook:${id}`,
     label: outcome.label,
     status: outcome.status,
-    summary: literal(summary),
+    ...worded((theirs) => theirs(summary)),
     // A different answer unticks the box.
     ...(outcome.status === 'manual' && {
       fact: JSON.stringify([summary, outcome.details ?? '']),

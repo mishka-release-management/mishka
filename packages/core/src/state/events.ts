@@ -229,7 +229,8 @@ const FIELDS: Record<string, (value: string) => string> = {
   // Shown in a code span, which mentions nobody and would show an escape as text.
   tag: inline,
   conclusion: inline,
-  summary: escapeProse,
+  // Raw, as it was recorded: its backslashes are only backslashes.
+  summary: (value) => escapeProse(value.replace(/\\/g, '\\\\')),
   // A checklist item's line as the issue body holds it: markdown, and escaped already. A `<`
   // that is not escaped must not open a tag or a comment.
   text: (value) =>
