@@ -37,7 +37,7 @@ export interface PostReleaseBackmergeOptions {
 export interface MissingBackmerge {
   /** The repo's `name` in `mishka.yml`. */
   repo: string;
-  /** The shipped SHA. */
+  /** The SHA the manifest holds for the repo. */
   sha: string;
   /** SHAs of the commits the source branch lacks: the shipped ones, then the target's others. */
   commits: string[];
@@ -50,26 +50,29 @@ export interface PostReleaseBackmerge {
 }
 
 /**
- * What the source branch lacks. `shipped` is what the shipped SHA has that the source branch
- * lost. `target` is what the target branch has, such as a hotfix made on it directly; merge
+ * What the source branch lacks. `shipped` is what the shipped SHA, when given, has that the
+ * source branch lost. `target` is what the target branch has, such as a hotfix made on it directly; merge
  * commits that change nothing are not counted.
  */
 async function lackedBySource(
   client: GitHubClient,
-  { repo, source, target, sha }: { repo: string; source: string; target: string; sha: string },
+  { repo, source, target, sha }: { repo: string; source: string; target: string; sha?: string },
 ): Promise<{ shipped: string[]; target: string[] }> {
-  const shipped = await compareRefs(client, { repo, base: source, head: sha }, { files: false });
+  const shipped =
+    sha === undefined
+      ? []
+      : (await compareRefs(client, { repo, base: source, head: sha }, { files: false })).commits;
   const onTarget = { repo, base: source, head: target };
   let ahead = await compareRefs(client, onTarget, { files: false });
   // The files are read only when there are commits to judge.
   if (ahead.commits.length) ahead = await compareRefs(client, onTarget);
   const shas = (commits: typeof ahead.commits) => commits.map((commit) => commit.sha);
-  return { shipped: shas(shipped.commits), target: ahead.files.length ? shas(ahead.commits) : [] };
+  return { shipped: shas(shipped), target: ahead.files.length ? shas(ahead.commits) : [] };
 }
 
 /**
- * Checks, for each changed repo, that the source branch contains the SHA the release shipped and
- * has what the target branch has. For each repo where it does not, writes one manual item in the
+ * Checks that each of the release's source branches has what its target branch has, and that
+ * each changed repo's still contains the SHA the release shipped. For each repo that fails, writes one manual item in the
  * release issue's backmerge section and posts one `backmerge.required`, unless the same one is
  * already recorded. When no source branch lacks anything, nothing is written.
  *
@@ -86,8 +89,19 @@ export async function postReleaseBackmerge(
   const missing: MissingBackmerge[] = [];
   const items: { id: string; fact: string; text: string }[] = [];
 
-  for (const { name, repo, source, target, sha } of changedRepos(config, release.manifest)) {
-    const lacked = await lackedBySource(client, { repo, source, target, sha });
+  const { repos } = release.manifest;
+  // Only a changed repo shipped something its source branch could have lost.
+  const shipped = new Set(changedRepos(config, release.manifest).map(({ name }) => name));
+  for (const { name, repo, source, target } of config.repos) {
+    // A repo added to mishka.yml since the release opened is not part of it.
+    if (!Object.hasOwn(repos, name)) continue;
+    const { sha } = repos[name]!;
+    const lacked = await lackedBySource(client, {
+      repo,
+      source,
+      target,
+      ...(shipped.has(name) && { sha }),
+    });
     const commits = [...new Set([...lacked.shipped, ...lacked.target])];
     if (!commits.length) continue;
 

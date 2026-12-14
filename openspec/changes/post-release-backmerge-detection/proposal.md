@@ -8,7 +8,7 @@ A fix shipped from the target branch during a release has to flow back into the 
 
 ## What Changes
 
-- Add `postReleaseBackmerge`. For each changed repo, it checks what the source branch lacks: changes made on the target branch, and the shipped manifest SHA if the source no longer contains it. For each repo that lacks something, it adds a manual "Post-release backmerge" item to a new section of the release issue and posts a `backmerge.required` listing the missing commits.
+- Add `postReleaseBackmerge`. For each repo in the release, it checks what the source branch lacks: changes made on the target branch, and, for a changed repo, the shipped manifest SHA if the source no longer contains it. For each repo that lacks something, it adds a manual "Post-release backmerge" item to a new section of the release issue and posts a `backmerge.required` listing the missing commits.
 - If nothing drifted, nothing is added.
 
 ## Capabilities

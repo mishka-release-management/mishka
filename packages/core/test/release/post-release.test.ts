@@ -11,7 +11,7 @@ import {
 import { META, SHAS } from '../helpers/fake-github.js';
 import { CENTRAL, NOW, openedRelease, type Opened } from '../helpers/releases.js';
 
-const API = SHAS['api']!;
+const [API, WORKER] = [SHAS['api']!, SHAS['worker']!];
 const HOTFIX = '1'.repeat(40);
 const LATER = '2'.repeat(40);
 const SECTION = 'release:backmerge';
@@ -181,9 +181,24 @@ describe('postReleaseBackmerge', () => {
     ]);
   });
 
-  it('skips a repo that shipped unchanged', async () => {
+  it('finds a hotfix on the target of a repo that shipped unchanged', async () => {
     const opened = await openedRelease(CENTRAL, { unchanged: ['worker'] });
     opened.github.mainOnly['worker'] = [fix(HOTFIX)];
+
+    await detect(opened);
+
+    expect(items(opened)).toMatchObject([
+      {
+        id: 'backmerge:worker',
+        text: 'Post-release backmerge for worker: merge main into develop (1 commit)',
+      },
+    ]);
+    expect(required(opened)).toMatchObject([{ repo: 'worker', commits: [HOTFIX] }]);
+  });
+
+  it('does not check the shipped SHA of an unchanged repo', async () => {
+    const opened = await openedRelease(CENTRAL, { unchanged: ['worker'] });
+    opened.github.missing['worker'] = [WORKER];
 
     await expect(detect(opened)).resolves.toMatchObject({ missing: [] });
     expect(opened.github.writes).toEqual([]);

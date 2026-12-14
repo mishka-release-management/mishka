@@ -37,7 +37,7 @@ export function releaseTagName(
   return rev === undefined ? name : `${name}-rc.${rev}`;
 }
 
-/** The config's repos that are `changed` in the manifest, with their SHAs, in config order. */
+/** The config's repos that are `changed` in the manifest, in config order. */
 export function changedRepos({ repos }: TagConfig, manifest: Manifest) {
   const known = new Set(repos.map(({ name }) => name));
   // A changed repo that was since renamed or removed would otherwise go untagged unnoticed.
@@ -45,9 +45,9 @@ export function changedRepos({ repos }: TagConfig, manifest: Manifest) {
     ([name, { status }]) => status === 'changed' && !known.has(name),
   );
   if (lost) throw new Error(`mishka.yml has no repo "${lost[0]}", which the release changes`);
-  return repos.flatMap((repo) => {
-    const entry = Object.hasOwn(manifest.repos, repo.name) ? manifest.repos[repo.name] : undefined;
-    return entry?.status === 'changed' ? [{ ...repo, sha: entry.sha }] : [];
+  return repos.flatMap(({ name, repo }) => {
+    const entry = Object.hasOwn(manifest.repos, name) ? manifest.repos[name] : undefined;
+    return entry?.status === 'changed' ? [{ name, repo, sha: entry.sha }] : [];
   });
 }
 

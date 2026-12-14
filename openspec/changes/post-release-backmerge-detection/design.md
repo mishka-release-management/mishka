@@ -22,9 +22,9 @@
 
 ### `postReleaseBackmerge(client, config, release, { at, actor })`, in `release/post-release.ts`
 
-1. For each repo with manifest status `changed`, find what `source` lacks, with `compareRefs`:
-   - **On the target:** base `source`, head `target`, `{ files: false }`. A hotfix made directly on the target shows here. Manifest SHAs are source-branch heads, so comparing the SHA alone would miss it. When there are commits, compare again with files; with no files they are only merge commits and don't count (the rule of the backmerge precheck, #30).
-   - **Lost by the source:** base `source`, head the manifest SHA, `{ files: false }`. This catches a source branch that no longer contains what shipped.
+1. For each repo in the manifest, find what `source` lacks, with `compareRefs`:
+   - **On the target**, for changed and unchanged repos alike: base `source`, head `target`, `{ files: false }`. A hotfix made directly on the target shows here. Manifest SHAs are source-branch heads, so comparing the SHA alone would miss it. When there are commits, compare again with files; with no files they are only merge commits and don't count (the rule of the backmerge precheck, #30).
+   - **Lost by the source**, for changed repos only: base `source`, head the manifest SHA, `{ files: false }`. This catches a source branch that no longer contains what shipped.
 2. If no repo lacks anything, return without any writes.
 3. Otherwise, through `updateIssueGuarded` on the release issue, write the `release:backmerge` section with `rerenderSection`. It's placed after the gates sections and has one manual item per repo, however many of the two checks found something. Its commits are the union of both, each named once.
    - ID `backmerge:<repo>`.

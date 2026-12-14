@@ -4,7 +4,7 @@
 
 ### Requirement: Post-release backmerge
 
-Mishka SHALL add a post-release backmerge item for any shipped SHA missing from its source branch.
+Mishka SHALL add a post-release backmerge item for each repo whose source branch lacks changes made on its target branch, whether or not the repo changed in the release, and for each changed repo whose source branch no longer contains the shipped SHA.
 
 #### Scenario: Fix landed on main during the release
 - **GIVEN** demo-api's shipped SHA is on main but not on develop
