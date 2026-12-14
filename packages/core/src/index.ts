@@ -90,3 +90,5 @@ export type { CommandGate, Gate, SignoffGate } from './gates/model.js';
 export { tickersFromEditHistory, type TickerOf } from './gates/attribution.js';
 export { evaluateGates, type EvaluateGatesOptions, type GateState } from './gates/evaluate.js';
 export { buildGatesView } from './render/gates.js';
+export { IssueConflictError, UnpostedEventsError, updateIssueGuarded } from './release/guard.js';
+export type { IssueChange } from './release/guard.js';
