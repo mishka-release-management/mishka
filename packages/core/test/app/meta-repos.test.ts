@@ -7,7 +7,7 @@ import {
   type MetaRepoIndexOptions,
 } from '../../src/index.js';
 import { captureLogger } from '../helpers/capture-logger.js';
-import { fakeInstallation, type FakeRepo } from '../helpers/fake-installation.js';
+import { fakeInstallation, type Failure, type FakeRepo } from '../helpers/fake-installation.js';
 
 const TOKEN = 'ghs_REDACTED';
 
@@ -125,6 +125,8 @@ describe('releases to skip', () => {
     ],
     ['issues turned off', { issuesStatus: 410 }, 'acme/lending-releases'],
     ['been removed since it was indexed', { issuesStatus: 404 }, 'acme/lending-releases'],
+    ['issues it may not read', { issuesStatus: 403 }, 'acme/lending-releases'],
+    ['a legal block', { issuesStatus: 451 }, 'acme/lending-releases'],
   ])('logs and skips a meta repo with %s', async (_, lending, message) => {
     const { client, index, logger, lines } = await setup({
       ...TRAINS,
@@ -169,20 +171,141 @@ describe('what the index reads', () => {
     expect(github.sent.join()).not.toMatch(/old-releases|blocked/);
   });
 
-  it('logs a repo config that cannot be read, without the token', async () => {
-    const { names, lines } = await setup({
-      ...TRAINS,
-      // The installation cannot see this service repo, so GitHub answers 404 for all of it.
-      'acme/lending-releases': meta('acme/api', 'acme/secret'),
-      'acme/search-releases': meta('acme/search'),
-      'acme/search': { repoFile: 'version: 9\n' },
-    });
+  it('reads only the root mishka.yml of each repo to build the index', async () => {
+    const { names, github } = await setup({ ...TRAINS, 'acme/api': { repoFile: 'version: 9\n' } });
 
-    expect(await names()).toEqual(['acme/payments-releases']);
+    await names();
+
+    expect(github.sent.filter((line) => line.startsWith('GET /repos/')).sort()).toEqual([
+      'GET /repos/acme/api/contents/mishka.yml',
+      'GET /repos/acme/lending-releases/contents/mishka.yml',
+      'GET /repos/acme/payments-releases/contents/mishka.yml',
+    ]);
+  });
+});
+
+describe('a service repo that cannot be read', () => {
+  const repos: Record<string, FakeRepo> = {
+    'acme/payments-releases': { ...meta('acme/api'), issues: [release(4)] },
+    // The installation cannot see this service repo, so GitHub answers 404 for all of it.
+    'acme/lending-releases': { ...meta('acme/api', 'acme/secret'), issues: [release(9)] },
+    'acme/search-releases': { ...meta('acme/api', 'acme/search'), issues: [release(2)] },
+    'acme/billing-releases': { ...meta('acme/api', 'acme/blocked'), issues: [release(3)] },
+    'acme/api': {},
+    'acme/search': { repoFile: 'version: 9\n' },
+    'acme/blocked': { contentFailure: { status: 403 } },
+  };
+
+  it('does not hide its meta repo from the index', async () => {
+    const { index, lines } = await setup(repos);
+
+    expect((await index.metaReposListing('acme/api')).map(({ repo }) => repo)).toEqual([
+      'acme/payments-releases',
+      'acme/lending-releases',
+      'acme/search-releases',
+      'acme/billing-releases',
+    ]);
+    // Only acme/blocked's own root file was refused.
+    expect(lines.map(({ message }) => message).join()).not.toContain('-releases');
+  });
+
+  it('skips and logs only the releases whose full config needs it, without the token', async () => {
+    const { client, index, logger, lines } = await setup(repos);
+
+    const releases = await releasesForRepo(client, index, 'acme/api', { logger });
+
+    expect(releases.map(({ metaRepo }) => metaRepo)).toEqual(['acme/payments-releases']);
     const logged = lines.map(({ message }) => message).join('\n');
     expect(logged).toContain('not found in acme/secret, or the repository is not accessible');
     expect(logged).toContain('acme/search@develop:.mishka.yml');
+    expect(logged).toContain('Skipped the release of acme/billing-releases');
     expect(logged).not.toContain(TOKEN);
+  });
+
+  it('returns the full config, with the service repo file merged in', async () => {
+    const { client, index } = await setup({
+      'acme/payments-releases': { ...meta('acme/api'), issues: [release(4)] },
+      'acme/api': { repoFile: "version: 1\nhooks:\n  migrations: ['db/**']\n" },
+    });
+
+    const [found] = await releasesForRepo(client, index, 'acme/api');
+
+    expect(found!.config.repos[0]!.hooks).toEqual({ migrations: ['db/**'] });
+  });
+
+  it('fails rather than drop a release when reading it is rate limited', async () => {
+    const { client, index, github } = await setup(repos);
+    await index.metaRepos();
+    github.repos['acme/search']!.contentFailure = {
+      status: 403,
+      headers: { 'x-ratelimit-remaining': '0' },
+    };
+
+    await expect(releasesForRepo(client, index, 'acme/api')).rejects.toMatchObject({
+      rateLimit: { kind: 'primary' },
+    });
+  });
+});
+
+const FAILURES: [name: string, failure: Failure, expected: object][] = [
+  ['a server error', { status: 502 }, { status: 502 }],
+  ['a network error', 'network', { network: true }],
+  [
+    'a primary rate limit (403)',
+    { status: 403, headers: { 'x-ratelimit-remaining': '0' } },
+    { rateLimit: { kind: 'primary' } },
+  ],
+  [
+    'a primary rate limit (429)',
+    { status: 429, headers: { 'x-ratelimit-remaining': '0' } },
+    { rateLimit: { kind: 'primary' } },
+  ],
+  [
+    'a secondary rate limit (403)',
+    { status: 403, message: 'You have exceeded a secondary rate limit.' },
+    { rateLimit: { kind: 'secondary' } },
+  ],
+  [
+    'a 403 that asks to wait',
+    { status: 403, headers: { 'retry-after': '60' } },
+    { rateLimit: { kind: 'secondary' } },
+  ],
+  ['a bare 429', { status: 429 }, { status: 429 }],
+];
+
+describe('a failed rebuild', () => {
+  it.each(FAILURES)('keeps nothing after %s on one repo', async (_, failure, expected) => {
+    const { names, github, lines } = await setup(TRAINS);
+    github.repos['acme/lending-releases']!.contentFailure = failure;
+
+    await expect(names()).rejects.toMatchObject(expected);
+    expect(lines).toEqual([]);
+
+    delete github.repos['acme/lending-releases']!.contentFailure;
+    expect(await names()).toEqual(['acme/payments-releases', 'acme/lending-releases']);
+  });
+
+  it.each<[string, Failure]>([
+    ['403', { status: 403 }],
+    ['network error', 'network'],
+  ])('keeps nothing when the repository list answers with a %s', async (_, failure) => {
+    const { names, github } = await setup(TRAINS);
+    github.listing.failure = failure;
+
+    await expect(names()).rejects.toThrow();
+
+    github.listing.failure = undefined;
+    expect(await names()).toHaveLength(2);
+  });
+
+  it.each([403, 451])('is not caused by one repo answering %i', async (status) => {
+    const { names, github, lines } = await setup(TRAINS);
+    github.repos['acme/lending-releases']!.contentFailure = { status };
+
+    expect(await names()).toEqual(['acme/payments-releases']);
+    expect(lines).toEqual([
+      { level: 'error', message: expect.stringContaining('acme/lending-releases') as string },
+    ]);
   });
 });
 
@@ -232,19 +355,5 @@ describe('the cache', () => {
     await Promise.all([index.metaRepos(), index.metaReposListing('acme/api'), index.metaRepos()]);
 
     expect(listings(github.sent)).toBe(1);
-  });
-
-  it.each([
-    ['a server error', { status: 502 }],
-    ['a rate limit', { status: 403, headers: { 'x-ratelimit-remaining': '0' } }],
-  ])('keeps nothing from a rebuild that hit %s', async (_, failure) => {
-    const { names, github, lines } = await setup(TRAINS);
-    github.repos['acme/lending-releases']!.contentFailure = failure;
-
-    await expect(names()).rejects.toMatchObject({ status: failure.status });
-    expect(lines).toEqual([]);
-
-    delete github.repos['acme/lending-releases']!.contentFailure;
-    expect(await names()).toEqual(['acme/payments-releases', 'acme/lending-releases']);
   });
 });

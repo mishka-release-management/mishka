@@ -4,7 +4,9 @@
  */
 import { ConfigError, ConfigLoadError, ConfigNotFoundError } from '../config/errors.js';
 import { loadConfig, type ResolvedConfig } from '../config/loader.js';
+import { parseCentralConfig } from '../config/parse.js';
 import { createGitHubConfigReader } from '../config/readers/github.js';
+import type { CentralConfig } from '../config/schema/v1.js';
 import type { GitHubClient } from '../github/client.js';
 import { GitHubApiError } from '../github/errors.js';
 import { noopLogger, type Logger } from '../logger.js';
@@ -20,7 +22,8 @@ const BATCH_SIZE = 10;
 export interface MetaRepoEntry {
   /** `owner/name`, as GitHub spells it. */
   repo: string;
-  config: ResolvedConfig;
+  /** `mishka.yml` alone: the service repos' own files are not read to find meta repos. */
+  config: CentralConfig;
 }
 
 export interface MetaRepoIndex {
@@ -40,14 +43,29 @@ export interface MetaRepoIndexOptions {
 
 export interface ListedRelease {
   metaRepo: string;
+  /** The full config, read now, with each service repo's `.mishka.yml` merged in. */
   config: ResolvedConfig;
   release: OpenRelease;
 }
 
 /**
+ * A failure that says nothing about other repos: a config or release that is wrong, or GitHub
+ * refusing this one repo. A rate limit also arrives as 403, so one GitHub marked as such is not
+ * a refusal; nor are 429, 5xx and network errors.
+ */
+function skipsOnlyThisRepo(error: unknown): error is Error {
+  if (error instanceof ConfigError || error instanceof ConfigLoadError) return true;
+  if (error instanceof AmbiguousReleaseError || error instanceof ManifestCorruptError) return true;
+  if (!(error instanceof GitHubApiError) || error.rateLimit || error.network) return false;
+  // Forbidden, missing, issues turned off, or blocked for legal reasons.
+  return [403, 404, 410, 451].includes(error.status ?? 0);
+}
+
+/**
  * The meta repos of one installation, cached in memory. `client` must act as that installation.
- * A meta repo whose config does not load is logged and left out. Any other failure fails the
- * whole call and nothing is cached, so a repo is never taken for a non-meta repo by mistake.
+ * A repo whose `mishka.yml` is wrong, or that GitHub refuses to show, is logged and left out.
+ * Any other failure fails the whole call and nothing is cached, so that a rate limit or an
+ * outage is never remembered as "no meta repos".
  */
 export function createMetaRepoIndex(
   client: GitHubClient,
@@ -58,11 +76,11 @@ export function createMetaRepoIndex(
 
   async function load(repo: string): Promise<MetaRepoEntry | undefined> {
     try {
-      const { config } = await loadConfig(createGitHubConfigReader(client, { repo }));
-      return { repo, config };
+      const { text, file } = await createGitHubConfigReader(client, { repo }).readCentral();
+      return { repo, config: parseCentralConfig(text, file) };
     } catch (error) {
       if (error instanceof ConfigNotFoundError) return undefined;
-      if (!(error instanceof ConfigError || error instanceof ConfigLoadError)) throw error;
+      if (!skipsOnlyThisRepo(error)) throw error;
       logger.error(`Left ${repo} out of the meta repos: ${error.message}`);
       return undefined;
     }
@@ -125,16 +143,10 @@ export function createMetaRepoIndex(
   };
 }
 
-/** Why one meta repo has no release to act on, when that says nothing about the others. */
-function skipsOnlyThisRepo(error: unknown): error is Error {
-  if (error instanceof AmbiguousReleaseError || error instanceof ManifestCorruptError) return true;
-  // Removed or deleted since the index was built, or its issues are turned off.
-  return error instanceof GitHubApiError && (error.status === 404 || error.status === 410);
-}
-
 /**
- * The open release of each meta repo that lists `serviceRepo`. A meta repo with none open is
- * skipped; one whose release cannot be told is logged and skipped.
+ * The open release of each meta repo that lists `serviceRepo`, with that meta repo's full
+ * config. A meta repo with none open is skipped. One whose release or config cannot be read is
+ * logged and skipped.
  */
 export async function releasesForRepo(
   client: GitHubClient,
@@ -144,9 +156,11 @@ export async function releasesForRepo(
 ): Promise<ListedRelease[]> {
   const listing = await index.metaReposListing(serviceRepo);
   const found = await Promise.all(
-    listing.map(async ({ repo, config }): Promise<ListedRelease | undefined> => {
+    listing.map(async ({ repo }): Promise<ListedRelease | undefined> => {
       try {
-        return { metaRepo: repo, config, release: await findOpenRelease(client, repo) };
+        const release = await findOpenRelease(client, repo);
+        const { config } = await loadConfig(createGitHubConfigReader(client, { repo }));
+        return { metaRepo: repo, config, release };
       } catch (error) {
         if (error instanceof NoOpenReleaseError) return undefined;
         if (!skipsOnlyThisRepo(error)) throw error;

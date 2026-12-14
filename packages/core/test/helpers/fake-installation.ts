@@ -2,6 +2,10 @@
  * A GitHub with many repos, as one installation of the App sees them: its repository list, each
  * repo's config files and open issues. No network.
  */
+/** An error answer, or `'network'` for no answer at all. */
+export type Failure =
+  'network' | { status: number; message?: string; headers?: Record<string, string> };
+
 export interface FakeRepo {
   /** `mishka.yml` on the default branch. */
   central?: string;
@@ -11,20 +15,29 @@ export interface FakeRepo {
   archived?: boolean;
   disabled?: boolean;
   /** Fails every read of a config file. */
-  contentFailure?: { status: number; headers?: Record<string, string> };
+  contentFailure?: Failure;
   /** Fails the issue list with this status. */
   issuesStatus?: number;
 }
 
+type Answer = [status: number, body: unknown, headers?: Record<string, string> | undefined];
+
 /** A repo that `repos` lacks answers 404 to everything, as one the installation cannot see. */
 export function fakeInstallation(repos: Record<string, FakeRepo>) {
   const sent: string[] = [];
+  /** Set to fail the repository list. */
+  const listing: { failure?: Failure | undefined } = {};
 
-  type Answer = [status: number, body: unknown, headers?: Record<string, string> | undefined];
+  const failed = (failure: Failure): Answer => {
+    if (failure === 'network') throw new TypeError('fetch failed');
+    const { status, message = 'Failed', headers } = failure;
+    return [status, { message }, headers];
+  };
 
   function answer(url: URL): Answer {
     const path = decodeURIComponent(url.pathname);
     if (path === '/installation/repositories') {
+      if (listing.failure) return failed(listing.failure);
       const size = Number(url.searchParams.get('per_page') ?? 30);
       const page = Number(url.searchParams.get('page') ?? 1);
       const all = Object.entries(repos);
@@ -48,10 +61,7 @@ export function fakeInstallation(repos: Record<string, FakeRepo>) {
     const notFound: Answer = [404, { message: 'Not Found' }];
     if (!repo) return notFound;
     if (route.startsWith('contents/')) {
-      const { contentFailure } = repo;
-      if (contentFailure) {
-        return [contentFailure.status, { message: 'Failed' }, contentFailure.headers];
-      }
+      if (repo.contentFailure) return failed(repo.contentFailure);
       const text = route === 'contents/mishka.yml' ? repo.central : repo.repoFile;
       if (text === undefined) return notFound;
       const content = Buffer.from(text).toString('base64');
@@ -84,5 +94,5 @@ export function fakeInstallation(repos: Record<string, FakeRepo>) {
     return Object.defineProperty(response, 'url', { value: String(input) });
   };
 
-  return { fetch, repos, sent };
+  return { fetch, repos, listing, sent };
 }
