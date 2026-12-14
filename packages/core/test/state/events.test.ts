@@ -360,7 +360,7 @@ describe('Audit events', () => {
     expect(prose).toContain('Use \\*fast\\* path --\\> by @&#8205;alice \\\\ in a\\_b \\<');
     expect(prose).not.toContain('<!--');
     expect(more).toEqual([]);
-    expect(eventText(event)).toContain(summary.replace('\n', ' '));
+    expect(eventText(event)).toContain(summary.replaceAll('\n', ' '));
   });
 
   it('does not escape a checklist line a second time', () => {

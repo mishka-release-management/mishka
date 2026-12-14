@@ -22,20 +22,32 @@ const render = (text, context = CONTEXT) =>
     encoding: 'utf8',
   });
 
-/** What GitHub makes of markup, a link or a reference. */
-const INTERPRETED =
-  /<(a|img|em|strong|code|del|sup|math-renderer|g-emoji)[\s>]|user-mention|issue-link|commit-link/g;
+/** What the HTML holds when GitHub made markup, a link or a reference of the text. */
+const INTERPRETED = [
+  '<a ',
+  '<img',
+  '<em>',
+  '<strong>',
+  '<code',
+  '<del>',
+  '<sup',
+  '<math-renderer',
+  '<g-emoji',
+  'user-mention',
+  'issue-link',
+  'commit-link',
+];
 
-const NAMED = { amp: '&', lt: '<', gt: '>', quot: '"', '#39': "'", '#x27': "'" };
+const interpreted = (html) => INTERPRETED.filter((mark) => html.includes(mark));
 
-/** The text a reader sees, without the joiners. */
-const visible = (html) =>
-  html
-    .replace(/<[^>]*>/g, '')
-    .replace(/&(amp|lt|gt|quot|#39|#x27);/g, (_, name) => NAMED[name])
-    .replace(/[‍⁠]/g, '')
-    .replace(/\s+/g, ' ')
-    .trim();
+/** The HTML of one paragraph that shows `text` and nothing else. */
+const paragraph = (text) => {
+  const encoded = text.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;');
+  return `<p dir="auto">${encoded}</p>`;
+};
+
+/** The HTML less the joiners, which are not seen. */
+const unjoined = (html) => html.replaceAll('\u200d', '').replaceAll('\u2060', '').trim();
 
 const LINK_TITLE = 'Fix [login](https://evil.example) for #12';
 const CODE_TITLE = 'Use *fast* path in `parse_v2`';
@@ -99,7 +111,7 @@ let failed = 0;
 
 log('Unescaped, to show that the check finds markup:');
 for (const text of [LINK_TITLE, CODE_TITLE]) {
-  const found = [...new Set(render(text).match(INTERPRETED) ?? [])];
+  const found = interpreted(render(text));
   if (!found.length) failed += 1;
   log(`  ${found.length ? 'found' : 'MISSED'} ${found.join(' ')}`);
 }
@@ -107,12 +119,14 @@ for (const text of [LINK_TITLE, CODE_TITLE]) {
 log('Escaped:');
 for (const [name, markdown, expected] of cases) {
   const html = render(markdown);
-  const found = html.match(INTERPRETED);
-  const same = visible(html) === expected;
-  if (found || !same) failed += 1;
-  log(`  ${found || !same ? 'FAIL' : 'ok'}  ${name}`);
-  if (found) log(`        interpreted: ${found.join(' ')}\n        ${html.trim()}`);
-  if (!same) log(`        shows: ${visible(html)}\n        wanted: ${expected}`);
+  const found = interpreted(html);
+  // The whole answer is compared, so no other element can be hiding in it.
+  const same = unjoined(html) === paragraph(expected);
+  const ok = !found.length && same;
+  if (!ok) failed += 1;
+  log(`  ${ok ? 'ok' : 'FAIL'}  ${name}`);
+  if (found.length) log(`        interpreted: ${found.join(' ')}`);
+  if (!ok) log(`        got:    ${unjoined(html)}\n        wanted: ${paragraph(expected)}`);
 }
 
 /**
@@ -128,7 +142,7 @@ const LEFT = [
 log('Left to GitHub (reported, not a failure):');
 for (const [name, text] of LEFT) {
   const html = render(escapeText(text), 'octocat/Hello-World');
-  const found = [...new Set(html.match(INTERPRETED) ?? [])];
+  const found = interpreted(html);
   log(`  ${found.length ? `linked (${found.join(' ')})` : 'plain'}  ${name}: ${text}`);
 }
 
