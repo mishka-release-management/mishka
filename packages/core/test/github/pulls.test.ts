@@ -33,6 +33,8 @@ interface Looked {
   data: { repository: Record<string, { associatedPullRequests: { nodes: PullNode[] } } | null> };
 }
 
+const LAST_PAGE = { hasNextPage: false, endCursor: null };
+
 const bodyOf = <T>(name: string) => loadFixture(name).body as T;
 
 const shasOf = (name: string) => bodyOf<Compared>(name).commits.map(({ sha }) => sha);
@@ -46,9 +48,17 @@ function changed(name: string, fields: object): Fixture {
 /** A lookup answer giving each commit, in order, these pull requests. */
 function looked(...commits: PullNode[][]): Fixture {
   const repository = Object.fromEntries(
-    commits.map((nodes, i) => [`c${i}`, { associatedPullRequests: { nodes } }]),
+    commits.map((nodes, i) => [
+      `c${i}`,
+      { associatedPullRequests: { pageInfo: LAST_PAGE, nodes } },
+    ]),
   );
   return changed('pulls/graphql-other-branch', { data: { repository } });
+}
+
+/** A page of one commit's pull requests with more to follow. */
+function unfinished(endCursor: string, ...nodes: PullNode[]) {
+  return { pageInfo: { hasNextPage: true, endCursor }, nodes };
 }
 
 /** PR 12 as recorded. */
@@ -156,6 +166,50 @@ describe('PRs between refs', () => {
     expect(result.unlinkedCommits).toHaveLength(1);
   });
 
+  it('Merged PR beyond the first page of associated PRs', async () => {
+    const open = (number: number) => ({
+      ...recordedPull(),
+      number,
+      merged: false,
+      mergedAt: null,
+      mergeCommit: null,
+    });
+    const page = (c0: object) =>
+      changed('pulls/graphql-other-branch', { data: { repository: { c0 } } });
+    const [sha] = shasOf('pulls/compare-other-branch');
+    const { client, bodies } = await clientFor(
+      'pulls/compare-other-branch',
+      page({ associatedPullRequests: unfinished('page-2', open(88), open(116)) }),
+      page({ associatedPullRequests: unfinished('page-3', open(117)) }),
+      page({ associatedPullRequests: { pageInfo: LAST_PAGE, nodes: [recordedPull()] } }),
+    );
+
+    const result = await listPullsBetween(client, REFS);
+
+    expect(result.pulls.map(({ number }) => number)).toEqual([12]);
+    expect(result.unlinkedCommits).toEqual([]);
+    expect(bodies.slice(2).map((body) => (body as { variables: object }).variables)).toEqual([
+      { owner: 'acme', name: 'api', oid: sha, cursor: 'page-2' },
+      { owner: 'acme', name: 'api', oid: sha, cursor: 'page-3' },
+    ]);
+  });
+
+  it('Range with more than 300 changed files', async () => {
+    const files = Array.from({ length: 300 }, (_, i) => ({
+      filename: `src/${i}.ts`,
+      status: 'modified',
+    }));
+    const { client, sent } = await clientFor(
+      changed('pulls/compare-direct-push', { files }),
+      'pulls/graphql-direct-push',
+    );
+
+    const result = await listPullsBetween(client, REFS);
+
+    expect(result.pulls.map(({ number }) => number)).toEqual([12]);
+    expect(sent()).toEqual([expect.stringContaining(COMPARE_PATH), 'POST /graphql']);
+  });
+
   it('Empty range', async () => {
     const { client, sent } = await clientFor('pulls/compare-identical');
 
@@ -207,7 +261,7 @@ describe('PRs between refs', () => {
     expect(pulls.map(({ number }) => number)).toEqual([21, 20]);
   });
 
-  it('Merged PRs in range: a deleted author is null and labels past 50 are logged', async () => {
+  it('Merged PRs in range: a deleted author is null and labels past 20 are logged', async () => {
     const node = recordedPull();
     const { client } = await clientFor(
       'pulls/compare-other-branch',
@@ -221,7 +275,7 @@ describe('PRs between refs', () => {
 
     expect(pulls[0]?.author).toBeNull();
     expect(lines).toEqual([
-      { level: 'debug', message: 'acme/api#12 has more than 50 labels; only 50 are listed' },
+      { level: 'debug', message: 'acme/api#12 has more than 20 labels; only 20 are listed' },
     ]);
   });
 

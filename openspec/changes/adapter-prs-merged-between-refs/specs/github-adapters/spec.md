@@ -28,6 +28,17 @@ The PR adapter SHALL list PRs merged between two refs with their labels and SHAL
 - **WHEN** I list PRs
 - **THEN** PR 9 is not returned and the commit is listed as unlinked
 
+#### Scenario: Merged PR beyond the first page of associated PRs
+- **GIVEN** a commit in the range is associated with more PRs than one page holds
+- **AND** the PR merged into develop is not on the first page
+- **WHEN** I list PRs
+- **THEN** that PR is returned and the commit is not listed as unlinked
+
+#### Scenario: Range with more than 300 changed files
+- **GIVEN** the range changes 300 files or more
+- **WHEN** I list PRs
+- **THEN** the PRs are returned without reading the changed files
+
 #### Scenario: Empty range
 - **GIVEN** the two refs point at the same commit
 - **WHEN** I list PRs

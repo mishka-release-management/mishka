@@ -14,7 +14,7 @@ export interface Pull {
   url: string;
   /** Login of the author, or null when the account no longer exists. */
   author: string | null;
-  /** At most the first 50. */
+  /** At most the first 20. */
   labels: string[];
   /** The commit the merge left on the branch, or null when GitHub no longer names one. */
   mergeSha: string | null;
@@ -30,6 +30,12 @@ export interface PullsBetween {
 
 /** Commits looked up in one query. */
 const BATCH_SIZE = 50;
+/**
+ * Pull requests read per page of a commit. A merge commit is also associated with every open
+ * branch that has merged it in, so the one that brought it in can be on any page.
+ */
+const PULL_PAGE_SIZE = 25;
+const LABEL_LIMIT = 20;
 
 interface PullNode {
   number: number;
@@ -43,13 +49,35 @@ interface PullNode {
   merged: boolean;
 }
 
+interface PullPage {
+  pageInfo: { hasNextPage: boolean; endCursor: string | null };
+  nodes: PullNode[];
+}
+
 interface CommitNode {
-  associatedPullRequests: { nodes: PullNode[] };
+  associatedPullRequests: PullPage;
 }
 
 interface Lookup {
   repository: Record<string, CommitNode | null>;
 }
+
+const PULL_FIELDS = `
+  fragment pullFields on PullRequestConnection {
+    pageInfo { hasNextPage endCursor }
+    nodes {
+      number
+      title
+      url
+      author { login }
+      labels(first: ${LABEL_LIMIT}) { pageInfo { hasNextPage } nodes { name } }
+      mergeCommit { oid }
+      mergedAt
+      baseRefName
+      merged
+    }
+  }
+`;
 
 /** One query for a batch of commits, each under the alias `c<position>`. */
 function lookupQuery(shas: string[]): string {
@@ -64,34 +92,55 @@ function lookupQuery(shas: string[]): string {
     }
     fragment pullsOfCommit on GitObject {
       ... on Commit {
-        associatedPullRequests(first: 5) {
-          nodes {
-            number
-            title
-            url
-            author { login }
-            labels(first: 50) { pageInfo { hasNextPage } nodes { name } }
-            mergeCommit { oid }
-            mergedAt
-            baseRefName
-            merged
-          }
-        }
+        associatedPullRequests(first: ${PULL_PAGE_SIZE}) { ...pullFields }
       }
     }
+    ${PULL_FIELDS}
   `;
 }
 
-/** The pull requests of each commit in the batch, in the order the SHAs were given. */
+/** The next page of one commit's pull requests. */
+const NEXT_PAGE_QUERY = `
+  query ($owner: String!, $name: String!, $oid: GitObjectID!, $cursor: String!) {
+    repository(owner: $owner, name: $name) {
+      c0: object(oid: $oid) {
+        ... on Commit {
+          associatedPullRequests(first: ${PULL_PAGE_SIZE}, after: $cursor) { ...pullFields }
+        }
+      }
+    }
+  }
+  ${PULL_FIELDS}
+`;
+
+function pageOf(lookup: Lookup, alias: string, repo: string, sha: string): PullPage {
+  const commit = lookup.repository[alias];
+  // Calling it unlinked would be a guess, and leaving it out would hide it.
+  if (!commit) throw new GitHubApiError(`GitHub did not find the commit ${sha} in ${repo}`);
+  return commit.associatedPullRequests;
+}
+
+/** Every pull request of each commit in the batch, in the order the SHAs were given. */
 async function lookUp(client: GitHubClient, repo: string, shas: string[]): Promise<PullNode[][]> {
   const { owner, repo: name } = repoParams(repo);
-  const { repository } = await client.graphql<Lookup>(lookupQuery(shas), { owner, name });
-  return shas.map((sha, i) => {
-    const commit = repository[`c${i}`];
-    // Calling it unlinked would be a guess, and leaving it out would hide it.
-    if (!commit) throw new GitHubApiError(`GitHub did not find the commit ${sha} in ${repo}`);
-    return commit.associatedPullRequests.nodes;
-  });
+  const batch = await client.graphql<Lookup>(lookupQuery(shas), { owner, name });
+  const found: PullNode[][] = [];
+  for (const [i, sha] of shas.entries()) {
+    let page = pageOf(batch, `c${i}`, repo, sha);
+    const nodes = [...page.nodes];
+    while (page.pageInfo.hasNextPage) {
+      const next = await client.graphql<Lookup>(NEXT_PAGE_QUERY, {
+        owner,
+        name,
+        oid: sha,
+        cursor: page.pageInfo.endCursor,
+      });
+      page = pageOf(next, 'c0', repo, sha);
+      nodes.push(...page.nodes);
+    }
+    found.push(nodes);
+  }
+  return found;
 }
 
 function toPull(node: PullNode, mergedAt: string): Pull {
@@ -119,7 +168,7 @@ export async function listPullsBetween(
   { repo, base, head, branch }: { repo: string; base: string; head: string; branch: string },
   { logger = noopLogger }: { logger?: Logger } = {},
 ): Promise<PullsBetween> {
-  const { commits } = await compareRefs(client, { repo, base, head });
+  const { commits } = await compareRefs(client, { repo, base, head }, { files: false });
   const pulls = new Map<number, Pull>();
   const unlinkedCommits: ComparedCommit[] = [];
 
@@ -137,7 +186,9 @@ export async function listPullsBetween(
         linked = true;
         if (pulls.has(node.number)) continue;
         if (node.labels.pageInfo.hasNextPage) {
-          logger.debug(`${repo}#${node.number} has more than 50 labels; only 50 are listed`);
+          logger.debug(
+            `${repo}#${node.number} has more than ${LABEL_LIMIT} labels; only ${LABEL_LIMIT} are listed`,
+          );
         }
         pulls.set(node.number, toPull(node, node.mergedAt));
       }

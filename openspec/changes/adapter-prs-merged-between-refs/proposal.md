@@ -30,5 +30,5 @@ None. `github-adapters` is introduced by `add-github-client-factory` (#16).
 
 ## Impact
 
-- New `packages/core/src/github/adapters/pulls.ts`, using `compareRefs` (#17) for the commit range and the #16 GraphQL client for PR lookups. This change is blocked by #17 as well as #16.
+- New `packages/core/src/github/adapters/pulls.ts`, using `compareRefs` (#17, which gains a `files: false` option) for the commit range and the #16 GraphQL client for PR lookups. This change is blocked by #17 as well as #16.
 - No new dependencies.

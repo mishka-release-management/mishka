@@ -9,6 +9,10 @@
       "repository": {
         "c0": {
           "associatedPullRequests": {
+            "pageInfo": {
+              "hasNextPage": false,
+              "endCursor": null
+            },
             "nodes": [
               {
                 "number": 12,
@@ -42,6 +46,10 @@
         },
         "c1": {
           "associatedPullRequests": {
+            "pageInfo": {
+              "hasNextPage": false,
+              "endCursor": null
+            },
             "nodes": []
           }
         }

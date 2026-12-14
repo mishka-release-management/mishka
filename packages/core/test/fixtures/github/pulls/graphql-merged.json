@@ -9,6 +9,10 @@
       "repository": {
         "c0": {
           "associatedPullRequests": {
+            "pageInfo": {
+              "hasNextPage": false,
+              "endCursor": null
+            },
             "nodes": [
               {
                 "number": 12,
@@ -42,6 +46,10 @@
         },
         "c1": {
           "associatedPullRequests": {
+            "pageInfo": {
+              "hasNextPage": false,
+              "endCursor": null
+            },
             "nodes": [
               {
                 "number": 14,
@@ -72,6 +80,10 @@
         },
         "c2": {
           "associatedPullRequests": {
+            "pageInfo": {
+              "hasNextPage": false,
+              "endCursor": null
+            },
             "nodes": [
               {
                 "number": 14,
@@ -102,6 +114,10 @@
         },
         "c3": {
           "associatedPullRequests": {
+            "pageInfo": {
+              "hasNextPage": false,
+              "endCursor": null
+            },
             "nodes": [
               {
                 "number": 15,
@@ -128,6 +144,10 @@
         },
         "c4": {
           "associatedPullRequests": {
+            "pageInfo": {
+              "hasNextPage": false,
+              "endCursor": null
+            },
             "nodes": [
               {
                 "number": 15,
