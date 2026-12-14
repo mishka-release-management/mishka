@@ -65,9 +65,12 @@ export interface PrechecksView {
   repos: {
     name: string;
     /** Only a manual item has a checkbox. */
-    items: ({ label: string; summary: string } & (
-      ({ status: 'manual' } & CheckboxItem) | { status: 'pass' | 'fail' | 'warn' }
-    ))[];
+    items: ({
+      label: string;
+      summary: string;
+      /** https only. The label links to it. */
+      url?: string;
+    } & (({ status: 'manual' } & CheckboxItem) | { status: 'pass' | 'fail' | 'warn' }))[];
   }[];
 }
 
@@ -117,6 +120,18 @@ const ITEM_ID = new RegExp(`^${ID}$`);
 /** How a fact appears in an item's marker. */
 export const fingerprintOf = (fact: string) =>
   createHash('sha256').update(fact).digest('hex').slice(0, 12);
+
+/**
+ * A URL as a markdown link destination: nothing in it can end the link early or start more
+ * markdown. Only https is linked.
+ */
+function linkTo(url: string): string {
+  if (!url.startsWith('https://')) throw new Error(`Invalid item URL "${url}"`);
+  return url.replace(
+    /[\s()<>\\`]/g,
+    (character) => `%${character.charCodeAt(0).toString(16).padStart(2, '0').toUpperCase()}`,
+  );
+}
 
 /** The item with what its marker shows. An ID the reader cannot match would lose ticks. */
 function marked<Item extends CheckboxItem>(item: Item): Item & { fingerprint: string } {
@@ -181,6 +196,7 @@ const layouts: { [Kind in IssueKind]: Layout<IssueViews[Kind]> } = {
           name,
           items: items.map((item) => ({
             ...(item.status === 'manual' ? marked(item) : item),
+            url: item.url === undefined ? undefined : linkTo(item.url),
             manual: item.status === 'manual',
             result: RESULTS[item.status],
           })),
