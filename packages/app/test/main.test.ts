@@ -64,6 +64,7 @@ afterEach(async () => {
   });
   await Promise.all(servers.splice(0).map(stopServer));
   concurrencies.length = 0;
+  drainSeconds.length = 0;
   await Promise.all(folders.splice(0).map((path) => rm(path, { recursive: true, force: true })));
   vi.restoreAllMocks();
   vi.unstubAllGlobals();
@@ -73,6 +74,19 @@ afterEach(async () => {
 
 const json = (status: number, body: unknown) =>
   new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } });
+
+/** The drain time that `main.ts` gave the shutdown, each time it installed it. */
+const drainSeconds = vi.hoisted((): number[] => []);
+vi.mock('../src/shutdown.js', async (importOriginal) => {
+  const real = await importOriginal<typeof import('../src/shutdown.js')>();
+  return {
+    ...real,
+    installShutdown: (...args: Parameters<typeof real.installShutdown>) => {
+      drainSeconds.push(args[0].seconds);
+      return real.installShutdown(...args);
+    },
+  };
+});
 
 /** The concurrency that `main.ts` gave the reconcile, each time it started one. */
 const concurrencies = vi.hoisted((): (number | undefined)[] => []);
@@ -149,6 +163,26 @@ describe('App packaging', () => {
     expect(process.exitCode).toBe(1);
     process.exitCode = 0;
     expect(servers).toEqual([]);
+  });
+
+  it.each([
+    ['unset', undefined, 8],
+    ['set', '25', 25],
+  ])(
+    'gives the shutdown its time when MISHKA_SHUTDOWN_SECONDS is %s',
+    async (_, value, seconds) => {
+      await startWith({ MISHKA_SHUTDOWN_SECONDS: value });
+
+      await vi.waitFor(() => expect(drainSeconds).toEqual([seconds]));
+    },
+  );
+
+  it('starts with the key in quotes, as `docker run --env-file` passes it', async () => {
+    const quoted = `"${privateKey.replaceAll('\n', '\\n')}"`;
+    const { error } = await startWith({ MISHKA_PRIVATE_KEY: quoted });
+
+    await vi.waitFor(() => expect(servers[0]?.listening).toBe(true));
+    expect(error).not.toHaveBeenCalled();
   });
 
   it('listens for SIGTERM and SIGINT', async () => {

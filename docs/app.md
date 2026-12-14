@@ -21,13 +21,17 @@ The service receives your GitHub App's webhooks: it refreshes release issues, re
 ```sh
 docker build -t mishka-app .
 
-set -a && . ./.env && set +a
-docker run --detach --publish 3000:3000 --stop-timeout 30 --restart unless-stopped \
-  --env MISHKA_APP_ID --env MISHKA_PRIVATE_KEY --env MISHKA_WEBHOOK_SECRET \
-  mishka-app
+docker run --detach --publish 3000:3000 --restart unless-stopped \
+  --env-file .env mishka-app
 ```
 
-Do not pass the file `mishka app create` writes to `docker run --env-file`: that option keeps the quotes around the private key as part of its value.
+`--env-file` takes the file `mishka app create` writes as it is. The key is there on one line, with its newlines written as `\n` and quotes around it:
+
+```sh
+MISHKA_PRIVATE_KEY="-----BEGIN RSA PRIVATE KEY-----\n...\n-----END RSA PRIVATE KEY-----\n"
+```
+
+Docker passes those quotes on as part of the value, and the service and `mishka doctor --app` remove one pair from around the private key. No other variable is treated so: if you edit the file by hand, do not quote the other values. `--env-file` reads one variable per line, so a key spread over several lines cannot be passed with it. It also passes on everything else in the file.
 
 The service speaks plain HTTP. Put it behind a proxy or load balancer that serves HTTPS. `POST /webhooks` takes the deliveries, and `GET /healthz` returns 200 while the service is up; the image's `HEALTHCHECK` asks it.
 
@@ -38,10 +42,10 @@ Without Docker, `pnpm install && pnpm build`, then `node packages/app/dist/main.
 | Variable | Default | What it does |
 |---|---|---|
 | `MISHKA_APP_ID` | required | The App's ID. |
-| `MISHKA_PRIVATE_KEY` | required | The App's private key, as PEM. Newlines may be written as `\n`. |
+| `MISHKA_PRIVATE_KEY` | required | The App's private key, as PEM. Newlines may be written as `\n`, and one pair of quotes may surround it. |
 | `MISHKA_WEBHOOK_SECRET` | required | The secret GitHub signs deliveries with. |
 | `PORT` | `3000` | The port to listen on. |
-| `MISHKA_SHUTDOWN_SECONDS` | `25` | How long accepted work may take to finish when the service is stopped. |
+| `MISHKA_SHUTDOWN_SECONDS` | `8` | How long accepted work may take to finish when the service is stopped. |
 | `MISHKA_MAX_CLIENT_REQUESTS` | `16` | How many requests one address may have in flight; more get 429. |
 | `MISHKA_RECONCILE_MINUTES` | `60` | How long after one reconcile of the open releases the next one starts. |
 | `MISHKA_RECONCILE_CONCURRENCY` | `4` | How many releases one reconcile works on at once. |
@@ -57,7 +61,7 @@ The service can hold a deploy job until the release allows it, but only for envi
 1. Open **Settings > Environments** and select the environment.
 2. Under **Deployment protection rules**, enable the Mishka App, and save.
 
-An environment without the rule deploys as it did before. GitHub limits custom deployment protection rules for private repositories to certain plans.
+An environment without the rule deploys as it did before. Private and internal repositories need GitHub Enterprise for custom deployment protection rules, as [GitHub's documentation](https://docs.github.com/en/actions/how-tos/deploy/configure-and-manage-deployments/configure-custom-protection-rules) says.
 
 Mishka judges the commit the deployment was made for (`deployment.sha`). A workflow that checks out a different ref deploys something Mishka never saw, so have deploy jobs check out the commit the run was started for.
 
@@ -69,7 +73,10 @@ The delivery IDs already seen and the locks that keep one release's work in orde
 
 On SIGTERM or SIGINT the service stops the reconcile, answers new deliveries and `/healthz` with 503, and finishes what it had accepted. It exits 0 once that is done. It exits 1, naming what was still running, after `MISHKA_SHUTDOWN_SECONDS` or on a second signal.
 
-Give it longer than that before it is killed. Docker waits only 10 seconds by default, hence `--stop-timeout 30` above (`stop_grace_period: 30s` in Compose). Kubernetes waits 30 seconds by default.
+Whatever runs the service must wait longer than that before it kills it. The default of 8 seconds fits in the 10 that Docker waits by default. To give work more time, raise both together:
+
+- **Docker:** `--env MISHKA_SHUTDOWN_SECONDS=25` with `docker run --stop-timeout 30` (in Compose, `stop_grace_period: 30s`).
+- **Kubernetes:** set `terminationGracePeriodSeconds` in the pod spec above `MISHKA_SHUTDOWN_SECONDS`. It is 30 by default, so a value up to 25 needs no change; for 60, set it to 70.
 
 **GitHub does not send a failed delivery again by itself.** A delivery that arrives while the service is stopping or down stays failed until you redeliver it, in the App's settings under **Advanced > Recent Deliveries**. The scheduled reconcile catches up on missed pushes, deploy runs and ticked boxes, but it does not answer a protection rule request: that deploy job stays waiting until the delivery is redelivered or the job is run again.
 

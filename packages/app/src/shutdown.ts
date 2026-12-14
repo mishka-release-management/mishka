@@ -8,7 +8,8 @@ import type { Logger } from '@mishka/core';
 import type { ReleaseQueue } from './queue.js';
 import type { AppServer } from './server.js';
 
-export const DEFAULT_SHUTDOWN_SECONDS = 25;
+/** Short of the 10 seconds Docker waits, by default, before it kills. */
+export const DEFAULT_SHUTDOWN_SECONDS = 8;
 const SIGNALS = ['SIGTERM', 'SIGINT'] as const;
 
 export interface ShutdownOptions {

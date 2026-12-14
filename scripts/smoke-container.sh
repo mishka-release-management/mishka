@@ -37,7 +37,8 @@ until [[ $(docker inspect --format '{{.State.Health.Status}}' "$name") == health
 done
 echo 'ok: the HEALTHCHECK passed'
 
-docker stop --time 30 "$name" >/dev/null
+# With the 10 seconds Docker waits by default, which the default drain time fits in.
+docker stop "$name" >/dev/null
 status=$(docker inspect --format '{{.State.ExitCode}}' "$name")
 [[ $status == 0 ]] || fail "SIGTERM: expected exit 0, got $status"
 echo 'ok: SIGTERM ended it with exit 0'

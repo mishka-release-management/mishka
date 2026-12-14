@@ -38,7 +38,7 @@ interface Setup {
   seconds?: number;
 }
 
-async function start({ handle = async () => {}, keyOf = issueKeys, seconds = 25 }: Setup = {}) {
+async function start({ handle = async () => {}, keyOf = issueKeys, seconds = 8 }: Setup = {}) {
   const queue = new ReleaseQueue();
   const handlers = new HandlerRegistry().on('issues', '*', { keyOf, handle });
   const started = await startServer(undefined, { queue, handlers, clientFor: async () => CLIENT });

@@ -29,11 +29,13 @@ A multi-stage `Dockerfile`:
 - **Runtime stage.** `node:24-alpine` with GNU `tar` (for #56, the same tar the tests run against) and `tini` as PID 1. It runs as `USER node`, sets `ENV NODE_ENV=production PORT=3000`, `EXPOSE 3000` and `HEALTHCHECK CMD node -e "fetch('http://127.0.0.1:'+process.env.PORT+'/healthz').then(r=>process.exit(r.ok?0:1),()=>process.exit(1))"`, and starts with `CMD ["node","dist/main.js"]`.
 - **`.dockerignore`.** An allow list, so that `.env` files, keys, `.git` and worktrees never reach the build context.
 
+Core removes one pair of surrounding quotes from the private key before it reads `\n` as a newline, so that a file passed with `docker run --env-file` works for the server and for `doctor --app`.
+
 A missing secret makes `main` print `Set <NAME>.` to stderr and exit 1.
 
 ### Shutdown, in `shutdown.ts`
 
-`installShutdown({ server, stopReconcile, queue, seconds, logger })` listens for SIGTERM and SIGINT:
+`installShutdown({ server, stopReconcile, queue, seconds, logger })` listens for SIGTERM and SIGINT. `seconds` is `MISHKA_SHUTDOWN_SECONDS`, 8 by default, so that the drain fits in the 10 seconds Docker waits before it kills:
 
 1. The server is marked draining: new POSTs get 503 with `Retry-After: 10`, and healthz gets 503.
 2. The reconcile is stopped. The server keeps listening, as a closed server would refuse connections rather than answer 503.

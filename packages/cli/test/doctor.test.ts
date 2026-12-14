@@ -281,6 +281,16 @@ describe('mishka doctor --app', () => {
     expect(issuer(result.requests[0]!.authorization)).toBe('777');
   });
 
+  it('takes a key that the environment holds in quotes', async () => {
+    const result = await doctorApp({
+      env: { MISHKA_APP_ID: '777', MISHKA_PRIVATE_KEY: envKey },
+      envFile: undefined,
+    });
+
+    expect(result).toMatchObject({ code: 0, stderr: '' });
+    expectNoSecrets(result);
+  });
+
   it('needs no .env when the environment holds both', async () => {
     const result = await doctorApp({
       env: { MISHKA_APP_ID: '777', MISHKA_PRIVATE_KEY: privateKey },

@@ -22,7 +22,10 @@ const CHECK_KEY = "check the server clock and the App's private key";
 
 export interface AppCredentials {
   appId: number | string;
-  /** PEM. Newlines may be written as `\n`, as `.env` stores the key. */
+  /**
+   * PEM. Newlines may be written as `\n`, and one pair of quotes may surround it, as `.env`
+   * stores the key: `docker run --env-file` passes those quotes on as part of the value.
+   */
   privateKey: string;
   /** Milliseconds since the epoch; replaces `Date.now`, for tests. */
   now?: () => number;
@@ -40,6 +43,12 @@ export interface AppInstallationAuthOptions extends AppCredentials, AppClientOpt
   installationId: number;
 }
 
+/** The key as PEM: without surrounding quotes, and then with its newlines written out. */
+function pemOf(privateKey: string): string {
+  const unquoted = privateKey.trim().replace(/^(["'])([\s\S]*)\1$/, '$2');
+  return unquoted.replaceAll('\\n', '\n');
+}
+
 /** Checks the credentials once, and returns a function that signs a fresh JWT with them. */
 function jwtSigner({ appId, privateKey, now = Date.now }: AppCredentials): () => string {
   const issuer = String(appId);
@@ -48,7 +57,7 @@ function jwtSigner({ appId, privateKey, now = Date.now }: AppCredentials): () =>
 
   let key: KeyObject | undefined;
   try {
-    key = createPrivateKey(privateKey.replaceAll('\\n', '\n'));
+    key = createPrivateKey(pemOf(privateKey));
   } catch {
     // Nothing from the failure is kept: it is about the key.
   }

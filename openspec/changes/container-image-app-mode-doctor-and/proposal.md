@@ -12,7 +12,7 @@ Teams should be able to run the App anywhere from one image and three secrets, s
 - Add graceful shutdown. On SIGTERM or SIGINT the service:
   1. answers new deliveries with 503,
   2. stops reconcile,
-  3. waits for the release queues to drain within `MISHKA_SHUTDOWN_SECONDS` (default 25),
+  3. waits for the release queues to drain within `MISHKA_SHUTDOWN_SECONDS` (default 8),
   4. closes the server and exits 0.
 - Add a per-client limit: at most 16 requests in flight from one address, after which a request gets 429.
 - Add `mishka doctor --app`, which checks with the App's credentials that the App is installed on the meta repo and every service repo, and that each installation granted the permissions and events the App needs.

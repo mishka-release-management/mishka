@@ -93,6 +93,9 @@ describe('App JWT', () => {
   it.each([
     ['a PEM', privateKey],
     ['a PEM with escaped newlines', escapedKey],
+    ['an escaped PEM in double quotes, as `docker run --env-file` passes it', `"${escapedKey}"`],
+    ['an escaped PEM in single quotes', `'${escapedKey}'`],
+    ['a PEM in quotes with space around them', ` "${privateKey}"\n`],
   ])('signs RS256 with %s, backdated a minute and valid for nine', (_, key) => {
     const jwt = appJwt({ appId: 12345, privateKey: key, now: () => START });
 
@@ -111,6 +114,8 @@ describe('App JWT', () => {
   it.each([
     ['a truncated key', privateKey.slice(0, 600)],
     ['a key that is not RSA', ecKey],
+    ['a key in two pairs of quotes', `""${escapedKey}""`],
+    ['a key in quotes that do not match', `"${escapedKey}'`],
   ])('refuses %s without quoting it', (_, key) => {
     let failure: unknown;
     try {
@@ -121,7 +126,9 @@ describe('App JWT', () => {
 
     expect(failure).toBeInstanceOf(GitHubAuthError);
     expect((failure as Error).cause).toBeUndefined();
-    expect(inspect(failure)).not.toContain(key.split('\n')[1]!.slice(0, 20));
+    expect(inspect(failure)).not.toContain(
+      key.replaceAll('\\n', '\n').split('\n')[1]!.slice(0, 20),
+    );
   });
 
   it('does not quote an App ID that is not a number', () => {
