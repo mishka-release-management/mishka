@@ -17,6 +17,9 @@ export interface SelfManagedAuthOptions {
   runGh?: GhRunner;
 }
 
+/** No token, for the few endpoints that need none, such as the App manifest conversion. */
+export const anonymousAuth: AuthStrategy = { token: async () => '' };
+
 const GH_TIMEOUT_MS = 5000;
 
 const runGhAuthToken: GhRunner = () =>

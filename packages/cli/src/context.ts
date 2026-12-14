@@ -1,5 +1,12 @@
 import type { EventEmitter } from 'node:events';
-import { createGitHubClient, originRepo, type GitHubClient, type Logger } from '@mishka/core';
+import {
+  anonymousAuth,
+  createGitHubClient,
+  originRepo,
+  type GitHubClient,
+  type Logger,
+} from '@mishka/core';
+import { openBrowser } from './open-browser.js';
 import { createOutput, type Output } from './output.js';
 import { terminalPrompter, type Prompter } from './prompts.js';
 
@@ -11,13 +18,20 @@ export interface CliContext {
   prompter: Prompter | undefined;
   /** The one client of this run, built on first use. Rejects when there is no token. */
   github(): Promise<GitHubClient>;
+  /** A client that sends no token, for endpoints that need none. */
+  anonymousGithub(): Promise<GitHubClient>;
   originRepo(directory: string): Promise<string | undefined>;
+  openBrowser(url: string): Promise<void>;
+  /** Calls `expire` once `ms` have passed. The returned function cancels that. */
+  startTimer(ms: number, expire: () => void): () => void;
   /** Where `SIGINT` and `SIGTERM` arrive. */
   signals: Pick<EventEmitter, 'on' | 'off'>;
 }
 
-export interface ContextOptions extends Partial<Omit<CliContext, 'github'>> {
+export interface ContextOptions extends Partial<Omit<CliContext, 'github' | 'anonymousGithub'>> {
   createClient?: (logger: Logger) => Promise<GitHubClient>;
+  /** Replaces the global `fetch` of the anonymous client, for tests. */
+  fetch?: typeof globalThis.fetch;
   env?: Record<string, string | undefined>;
 }
 
@@ -46,7 +60,20 @@ export function createContext(options: ContextOptions = {}): CliContext {
     prompter:
       'prompter' in options ? options.prompter : process.stdin.isTTY ? terminalPrompter : undefined,
     github: () => (client ??= createClient(logger)),
+    // No logger: Octokit's warnings quote the URL, which here holds the manifest code.
+    anonymousGithub: () =>
+      createGitHubClient({
+        auth: anonymousAuth,
+        ...(options.fetch ? { fetch: options.fetch } : {}),
+      }),
     originRepo: options.originRepo ?? originRepo,
+    openBrowser: options.openBrowser ?? openBrowser,
+    startTimer:
+      options.startTimer ??
+      ((ms, expire) => {
+        const timer = setTimeout(expire, ms);
+        return () => clearTimeout(timer);
+      }),
     signals: options.signals ?? process,
   };
 }
