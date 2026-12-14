@@ -12,14 +12,16 @@ Mishka never deploys anything itself. It keeps track of what is shipping, in wha
 
 To host the GitHub App service, see [Running the Mishka App service](docs/app.md).
 
-> **Status:** early development. The v0.1 MVP (core library, CLI and a self-hosted GitHub App) is being built in the open. Nothing is published yet.
+> **Status:** early development. The v0.1 MVP (core library, CLI and a self-hosted GitHub App) is being built in the open. Builds are published on the channels below once the first release is cut.
 
 ## Release channels
 
-| Channel | Branch | What it contains |
-|---|---|---|
-| Stable | `main` | Changes that have been reviewed and validated by the community. |
-| Experimental | `develop` | Changes that have passed code review but have not yet had full testing. Expect rough edges. |
+| Channel | Branch | Install | What it contains |
+|---|---|---|---|
+| Stable | `main` | `npm i -g @mishka-release/cli` | Changes that have been reviewed and validated by the community. |
+| Experimental | `develop` | `npm i -g @mishka-release/cli@next` | Changes that have passed code review but have not yet had full testing. Expect rough edges. |
+
+Both install the `mishka` command. The App image follows the same channels: `ghcr.io/mishka-release-management/mishka-app:latest` and `:next`. How releases are cut is in [docs/release.md](docs/release.md).
 
 ## How Mishka is built
 

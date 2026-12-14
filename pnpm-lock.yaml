@@ -41,7 +41,7 @@ importers:
 
   packages/app:
     dependencies:
-      '@mishka/core':
+      '@mishka-release/core':
         specifier: workspace:*
         version: link:../core
 
@@ -50,7 +50,7 @@ importers:
       '@clack/prompts':
         specifier: ^1.9.0
         version: 1.9.0
-      '@mishka/core':
+      '@mishka-release/core':
         specifier: workspace:*
         version: link:../core
       commander:

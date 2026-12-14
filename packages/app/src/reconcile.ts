@@ -4,7 +4,12 @@
  * interval, as the bot. All are idempotent, so a current record gets no writes. It keeps no
  * state: what is open is read from GitHub each time.
  */
-import { findOpenRelease, NoOpenReleaseError, type GitHubClient, type Logger } from '@mishka/core';
+import {
+  findOpenRelease,
+  NoOpenReleaseError,
+  type GitHubClient,
+  type Logger,
+} from '@mishka-release/core';
 import { withDeadline } from './deadline.js';
 import { describeError } from './describe.js';
 import { recordGatesAsBot } from './handlers/issues.js';

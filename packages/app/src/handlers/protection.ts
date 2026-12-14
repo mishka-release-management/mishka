@@ -10,7 +10,7 @@ import {
   protectionDecision,
   protectionRecord,
   type ProtectionDecision,
-} from '@mishka/core';
+} from '@mishka-release/core';
 import { installationOf, type Handler, type WebhookPayload } from '../registry.js';
 import type { Runtime } from '../runtime.js';
 

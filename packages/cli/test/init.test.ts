@@ -9,7 +9,7 @@ import {
   parseCentralConfig,
   selfManagedTokenAuth,
   type Logger,
-} from '@mishka/core';
+} from '@mishka-release/core';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import type { Fixture } from '../../core/test/helpers/fake-fetch.js';
 import { recordingFetch } from '../../core/test/helpers/record-bodies.js';

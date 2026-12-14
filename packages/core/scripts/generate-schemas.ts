@@ -6,7 +6,7 @@ import {
   configJsonSchemas,
   hookJsonSchemas,
   releaseStatusJsonSchemas,
-} from '@mishka/core';
+} from '@mishka-release/core';
 
 const schemas = {
   ...configJsonSchemas(),

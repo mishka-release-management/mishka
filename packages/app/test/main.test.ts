@@ -9,7 +9,7 @@ import type { Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { readSection } from '@mishka/core';
+import { readSection } from '@mishka-release/core';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { META, META_SHA } from '../../core/test/helpers/fake-github.js';
 import { openedRelease } from '../../core/test/helpers/releases.js';

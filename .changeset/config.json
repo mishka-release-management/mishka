@@ -4,5 +4,5 @@
   "commit": false,
   "baseBranch": "develop",
   "updateInternalDependencies": "patch",
-  "privatePackages": { "version": true, "tag": false }
+  "access": "public"
 }

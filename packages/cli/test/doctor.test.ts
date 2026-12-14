@@ -3,7 +3,7 @@ import { copyFile, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { createGitHubClient, selfManagedTokenAuth, type Logger } from '@mishka/core';
+import { createGitHubClient, selfManagedTokenAuth, type Logger } from '@mishka-release/core';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { complete, installationsFetch } from '../../core/test/helpers/app-installations.js';
 import { doctorFetch, writableRepo } from '../../core/test/helpers/doctor-routes.js';

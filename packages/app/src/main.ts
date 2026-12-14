@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /** `mishka-app`: reads the environment and serves the App's webhooks. */
-import { appJwtAuth, createGitHubClient, type Logger } from '@mishka/core';
+import { appJwtAuth, createGitHubClient, type Logger } from '@mishka-release/core';
 import { issuesHandler } from './handlers/issues.js';
 import { protectionHandler } from './handlers/protection.js';
 import { pushHandler } from './handlers/push.js';

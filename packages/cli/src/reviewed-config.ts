@@ -2,7 +2,7 @@
  * Release commands run the commands in `mishka.yml`, and the scripts beside it, on this machine.
  * Only the meta repo's default branch on GitHub has been reviewed, so the checkout must match it.
  */
-import { getBranchHead, getDefaultBranch, listTree, type GitHubClient } from '@mishka/core';
+import { getBranchHead, getDefaultBranch, listTree, type GitHubClient } from '@mishka-release/core';
 import { Option } from 'commander';
 import { findDifference, git } from './compare-checkout.js';
 import type { CliContext } from './context.js';

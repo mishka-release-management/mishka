@@ -1,8 +1,12 @@
 {
-  "name": "@mishka/app",
+  "name": "@mishka-release/app",
   "version": "0.0.0",
-  "private": true,
   "license": "Apache-2.0",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/mishka-release-management/mishka.git",
+    "directory": "packages/app"
+  },
   "type": "module",
   "exports": {
     ".": {
@@ -23,6 +27,10 @@
     "build": "tsup"
   },
   "dependencies": {
-    "@mishka/core": "workspace:*"
+    "@mishka-release/core": "workspace:*"
+  },
+  "publishConfig": {
+    "access": "public",
+    "provenance": true
   }
 }

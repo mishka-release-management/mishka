@@ -13,7 +13,7 @@ import {
   parseEventComment,
   parseManifest,
   readSection,
-} from '@mishka/core';
+} from '@mishka-release/core';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { META, META_SHA } from '../../core/test/helpers/fake-github.js';
 import { openedRelease } from '../../core/test/helpers/releases.js';

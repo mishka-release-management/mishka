@@ -19,7 +19,7 @@ import {
   type GitHubClient,
   type HookOutcome,
   type Logger,
-} from '@mishka/core';
+} from '@mishka-release/core';
 import { checkTar } from './tar.js';
 
 const MEBIBYTE = 1024 * 1024;

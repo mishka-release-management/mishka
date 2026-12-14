@@ -5,7 +5,9 @@ export default defineConfig({
   resolve: {
     // Tests run against core's source, so they need no prior build.
     alias: {
-      '@mishka/core': fileURLToPath(new URL('./packages/core/src/index.ts', import.meta.url)),
+      '@mishka-release/core': fileURLToPath(
+        new URL('./packages/core/src/index.ts', import.meta.url),
+      ),
     },
   },
   test: {

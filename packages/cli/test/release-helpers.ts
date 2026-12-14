@@ -2,7 +2,7 @@ import { copyFile, mkdtemp } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { createGitHubClient, type Logger } from '@mishka/core';
+import { createGitHubClient, type Logger } from '@mishka-release/core';
 import { loadFixture, type Fixture } from '../../core/test/helpers/fake-fetch.js';
 import { routeFetch } from '../../core/test/helpers/route-fetch.js';
 import { createContext } from '../src/context.js';

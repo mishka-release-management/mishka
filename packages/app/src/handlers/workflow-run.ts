@@ -2,7 +2,7 @@
  * A completed deploy workflow run is recorded at once (#57), by syncing every release it may
  * belong to. The payload only says which releases to look at: what ran is read from GitHub.
  */
-import { syncDeploys, type ListedRelease } from '@mishka/core';
+import { syncDeploys, type ListedRelease } from '@mishka-release/core';
 import { installationOf, type Handler, type WebhookPayload } from '../registry.js';
 import type { ReleaseTask, Runtime } from '../runtime.js';
 

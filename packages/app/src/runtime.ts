@@ -20,7 +20,7 @@ import {
   type MetaRepoIndex,
   type OpenRelease,
   type ResolvedConfig,
-} from '@mishka/core';
+} from '@mishka-release/core';
 import { releaseKey } from './queue.js';
 import type { ClientFor } from './registry.js';
 import { createHookWorkspaces, type HookWorkspaces } from './workspace.js';
