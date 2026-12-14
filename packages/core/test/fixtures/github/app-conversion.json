@@ -1,0 +1,29 @@
+{
+  "status": 201,
+  "headers": { "content-type": "application/json; charset=utf-8" },
+  "body": {
+    "id": 123456,
+    "slug": "mishka-mishka-demo",
+    "node_id": "A_kwDOREDACTED",
+    "owner": { "login": "mishka-demo", "id": 1, "type": "Organization" },
+    "name": "Mishka (mishka-demo)",
+    "description": null,
+    "external_url": "https://github.com/mishka-release-management/mishka",
+    "html_url": "https://github.com/apps/mishka-mishka-demo",
+    "created_at": "2026-01-01T00:00:00Z",
+    "updated_at": "2026-01-01T00:00:00Z",
+    "permissions": {
+      "actions": "read",
+      "contents": "write",
+      "deployments": "write",
+      "issues": "write",
+      "metadata": "read",
+      "pull_requests": "read"
+    },
+    "events": ["deployment_protection_rule", "issue_comment", "issues", "push", "workflow_run"],
+    "client_id": "Iv1.REDACTED",
+    "client_secret": "REDACTED",
+    "webhook_secret": "whsec_REDACTED",
+    "pem": "-----BEGIN RSA PRIVATE KEY-----\nREDACTED\nNOTAREALKEY\n-----END RSA PRIVATE KEY-----\n"
+  }
+}

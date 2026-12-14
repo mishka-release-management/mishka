@@ -92,6 +92,21 @@ export { evaluateGates, type EvaluateGatesOptions, type GateState } from './gate
 export { buildGatesView } from './render/gates.js';
 export { IssueConflictError, UnpostedEventsError, updateIssueGuarded } from './release/guard.js';
 export type { IssueChange } from './release/guard.js';
+export {
+  APP_EVENTS,
+  APP_HOMEPAGE,
+  APP_PERMISSIONS,
+  appManifest,
+  appManifestYaml,
+  type AppManifest,
+  type AppManifestOptions,
+} from './app/manifest.js';
+export {
+  createAppFromManifest,
+  UnusableAppError,
+  type CreatedApp,
+} from './github/adapters/apps.js';
+export { anonymousAuth } from './github/auth.js';
 export { createTag, TagConflictError } from './github/adapters/tags.js';
 export { listWorkflowRuns } from './github/adapters/runs.js';
 export type { WorkflowRun } from './github/adapters/runs.js';
@@ -106,3 +121,16 @@ export {
   ReleaseStatusV1,
   type ReleaseStatus,
 } from './release/status.js';
+export type {
+  BuiltinPrecheck,
+  PrecheckContext,
+  PrecheckItem,
+  PrecheckOutput,
+} from './prechecks/builtin/check.js';
+export { BUILTIN_PRECHECKS } from './prechecks/builtin/index.js';
+export {
+  runBuiltinPrechecks,
+  toPrechecksView,
+  type RepoPrechecks,
+  type RunPrechecksOptions,
+} from './prechecks/builtin/run.js';
