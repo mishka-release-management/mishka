@@ -39,6 +39,8 @@ export function fakeGitHub({ repoFiles = {}, unchanged = [], pulls = {} }: FakeG
     when?: ((method: string, path: string, body: unknown) => boolean) | undefined;
   } = {};
   const heads: Record<string, string> = { ...SHAS };
+  /** The commits each repo's compared SHA has that develop lacks, oldest first. */
+  const missing: Record<string, string[]> = {};
   /** Each service repo's tags, by repo name and then tag name. */
   const tags: Record<string, Record<string, string>> = {};
 
@@ -89,8 +91,9 @@ export function fakeGitHub({ repoFiles = {}, unchanged = [], pulls = {} }: FakeG
   });
 
   function compare(repo: string, basehead: string) {
-    const [, head = ''] = basehead.split('...');
-    const ahead = head !== 'main' && !unchanged.includes(repo) ? [commit(head)] : [];
+    const [base, head = ''] = basehead.split('...');
+    const beyondMain = head !== 'main' && !unchanged.includes(repo) ? [commit(head)] : [];
+    const ahead = base === 'develop' ? (missing[repo] ?? []).map(commit) : beyondMain;
     return {
       ahead_by: ahead.length,
       behind_by: 0,
@@ -221,5 +224,5 @@ export function fakeGitHub({ repoFiles = {}, unchanged = [], pulls = {} }: FakeG
 
   const titled = (title: string) => issues.filter((issue) => issue.title === title);
 
-  return { fetch, issues, writes, failures, heads, tags, titled, edit };
+  return { fetch, issues, writes, failures, heads, missing, tags, titled, edit };
 }

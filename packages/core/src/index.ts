@@ -187,3 +187,9 @@ export {
   type CreatedTag,
   type TagOptions,
 } from './release/tags.js';
+export {
+  postReleaseBackmerge,
+  type MissingBackmerge,
+  type PostReleaseBackmerge,
+  type PostReleaseBackmergeOptions,
+} from './release/post-release.js';

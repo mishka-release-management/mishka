@@ -26,6 +26,8 @@ export interface ReleaseView {
     compareUrl?: string;
   }[];
   gates: GatesView;
+  /** Absent until a shipped SHA is found missing from its source branch. */
+  backmerge?: { items: (CheckboxItem & { text: string })[] };
 }
 
 /** Where each environment's gates stand. `buildGatesView` makes it. */
@@ -154,7 +156,7 @@ interface Layout<View> {
 const layouts: { [Kind in IssueKind]: Layout<IssueViews[Kind]> } = {
   release: {
     frame: release.frame,
-    sections: ({ version, releaseId, environments, subIssues, repos, gates }) => [
+    sections: ({ version, releaseId, environments, subIssues, repos, gates, backmerge }) => [
       {
         id: 'release:summary',
         template: release.summary,
@@ -191,6 +193,15 @@ const layouts: { [Kind in IssueKind]: Layout<IssueViews[Kind]> } = {
           ),
         },
       })),
+      ...(backmerge
+        ? [
+            {
+              id: 'release:backmerge',
+              template: release.backmerge,
+              data: { items: backmerge.items.map(marked) },
+            },
+          ]
+        : []),
     ],
   },
   prechecks: {

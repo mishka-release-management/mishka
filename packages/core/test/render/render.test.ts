@@ -15,7 +15,7 @@ import {
   type ReleaseView,
   type TestingView,
 } from '../../src/index.js';
-import { renderTemplate } from '../../src/render/render.js';
+import { fingerprintOf, renderTemplate } from '../../src/render/render.js';
 
 const compare = (repo: string) => `https://github.com/acme/${repo}/compare/main...develop`;
 const workflow = (repo: string) => `https://github.com/acme/${repo}/actions/workflows/deploy.yml`;
@@ -227,6 +227,25 @@ describe('templates', () => {
 
     expect(uat!.content).toBe('### Gates: uat\n\n- **CR approved:** not checked yet\n');
     expect(prod!.content).toBe('### Gates: prod\n\nNo gates.\n');
+  });
+
+  it('renders the backmerge section last, and only when there is one', () => {
+    expect(sectionOrder('release', release)).not.toContain('release:backmerge');
+
+    const view: ReleaseView = {
+      ...release,
+      backmerge: {
+        items: [{ id: 'backmerge:api', fact: 'sha', text: 'merge `abc` into <!-- @dev' }],
+      },
+    };
+    const last = renderSections('release', view).at(-1)!;
+
+    expect(last.id).toBe('release:backmerge');
+    expect(last.content).toBe(
+      '### Post-release backmerge\n\n' +
+        `- [ ] <!-- mishka:item backmerge:api ${fingerprintOf('sha')} --> ` +
+        'merge `abc` into &lt;!-- @&#8205;dev\n',
+    );
   });
 
   it('Templates cannot run code', () => {
