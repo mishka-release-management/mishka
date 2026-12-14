@@ -1,5 +1,5 @@
 /**
- * The deploy runs of a commit. GitHub's runs API does not return a run's `workflow_dispatch`
+ * The deploy runs of a commit, or since a time. GitHub's runs API does not return a run's `workflow_dispatch`
  * inputs, so a run's environment is read from the deployment its job creates when it declares
  * `environment:`. The deployment's status links back to the run.
  */
@@ -62,6 +62,22 @@ async function environmentsByRun(
   return environments;
 }
 
+/** A run as GitHub lists it, apart from where it deployed. */
+type ListedRun = Awaited<
+  ReturnType<GitHubClient['rest']['actions']['listWorkflowRuns']>
+>['data']['workflow_runs'][number];
+
+const toRun = (run: ListedRun, environment: string | undefined): WorkflowRun => ({
+  id: Number(run.id),
+  url: run.html_url,
+  status: run.status,
+  conclusion: run.conclusion,
+  environment: environment ?? null,
+  createdAt: run.created_at,
+  updatedAt: run.updated_at,
+  runStartedAt: run.run_started_at ?? null,
+});
+
 /**
  * Runs of one workflow, such as `deploy.yml`, whose head is the commit `sha` (the full
  * 40-character SHA), newest first.
@@ -79,14 +95,34 @@ export async function listWorkflowRuns(
   if (runs.length === 0) return [];
 
   const environments = await environmentsByRun(client, repo, sha);
+  return runs.map((run) => toRun(run, environments.get(Number(run.id))));
+}
+
+/**
+ * Runs of one workflow created at or after `since`, an ISO 8601 time, newest first, each with
+ * the commit it ran on. GitHub returns at most 1,000 runs for such a search.
+ */
+export async function listWorkflowRunsSince(
+  client: GitHubClient,
+  { repo, workflow, since }: { repo: string; workflow: string; since: string },
+): Promise<(WorkflowRun & { headSha: string })[]> {
+  const runs = await client.paginate(client.rest.actions.listWorkflowRuns, {
+    ...repoParams(repo),
+    workflow_id: workflow,
+    // GitHub's search takes whole seconds.
+    created: `>=${new Date(since).toISOString().replace(/\.\d{3}Z$/, 'Z')}`,
+    per_page: PAGE_SIZE,
+  });
+
+  const environments = new Map<number, string>();
+  // One lookup for each commit, however many runs it has.
+  for (const sha of new Set(runs.map((run) => run.head_sha))) {
+    for (const [run, environment] of await environmentsByRun(client, repo, sha)) {
+      environments.set(run, environment);
+    }
+  }
   return runs.map((run) => ({
-    id: Number(run.id),
-    url: run.html_url,
-    status: run.status,
-    conclusion: run.conclusion,
-    environment: environments.get(Number(run.id)) ?? null,
-    createdAt: run.created_at,
-    updatedAt: run.updated_at,
-    runStartedAt: run.run_started_at ?? null,
+    ...toRun(run, environments.get(Number(run.id))),
+    headSha: run.head_sha,
   }));
 }

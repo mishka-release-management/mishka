@@ -17,10 +17,10 @@ _Unlocks when the {{previous}} gates pass._
 
 {{#repos}}
 {{#skipped}}
-- {{name}}: No changes, skipped
+- {{name}}: No changes, skipped{{#warning}} — **Warning:** {{.}}{{/warning}}
 {{/skipped}}
 {{^skipped}}
-- [ ] <!-- mishka:item {{id}} {{fingerprint}} --> {{#workflowUrl}}[{{name}}]({{.}}){{/workflowUrl}}{{#workflow}}: run {{.}}{{#inputs}}{{lead}} {{input}}{{/inputs}}{{/workflow}}{{^workflowUrl}}{{name}}: no deploy workflow configured{{/workflowUrl}}
+- [{{#ticked}}x{{/ticked}}{{^ticked}} {{/ticked}}] <!-- mishka:item {{id}} {{fingerprint}} --> {{#workflowUrl}}[{{name}}]({{.}}){{/workflowUrl}}{{#workflow}}: run {{.}}{{#inputs}}{{lead}} {{input}}{{/inputs}}{{/workflow}}{{^workflowUrl}}{{name}}: no deploy workflow configured{{/workflowUrl}}{{#warning}} — **Warning:** {{.}}{{/warning}}
 {{/skipped}}
 {{/repos}}
 {{/steps}}

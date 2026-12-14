@@ -21,6 +21,19 @@ export interface FakeIssue {
   edits: { editor: string; body: string }[];
 }
 
+/** A run of a repo's deploy workflow; its job's `environment:` makes the deployment. */
+export interface FakeRun {
+  repo: string;
+  id: number;
+  sha: string;
+  /** Null when the job declares no environment. */
+  environment: string | null;
+  status?: string;
+  conclusion?: string | null;
+  createdAt?: string;
+  updatedAt?: string;
+}
+
 export interface FakeGitHubOptions {
   /** Each service repo's `.mishka.yml`, by repo name. */
   repoFiles?: Record<string, string>;
@@ -41,6 +54,7 @@ export function fakeGitHub({ repoFiles = {}, unchanged = [], pulls = {} }: FakeG
   const heads: Record<string, string> = { ...SHAS };
   /** The commits each repo's compared SHA has that develop lacks, oldest first. */
   const missing: Record<string, string[]> = {};
+  const runs: FakeRun[] = [];
   /** Each service repo's tags, by repo name and then tag name. */
   const tags: Record<string, Record<string, string>> = {};
 
@@ -114,6 +128,32 @@ export function fakeGitHub({ repoFiles = {}, unchanged = [], pulls = {} }: FakeG
     const route = rest.join('/');
 
     if (repo !== 'demo-meta') {
+      const own = runs.filter((run) => run.repo === repo);
+      const createdAt = (run: FakeRun) => run.createdAt ?? '2026-12-13T13:00:00Z';
+      if (route.startsWith('actions/workflows/')) {
+        const since = (url.searchParams.get('created') ?? '>=').slice(2);
+        const listed = own
+          .filter((run) => Date.parse(createdAt(run)) >= Date.parse(since))
+          .map((run) => ({
+            id: run.id,
+            html_url: `https://github.com/acme/${repo}/actions/runs/${run.id}`,
+            head_sha: run.sha,
+            status: run.status ?? 'completed',
+            conclusion: run.conclusion === undefined ? 'success' : run.conclusion,
+            created_at: createdAt(run),
+            updated_at: run.updatedAt ?? createdAt(run),
+          }));
+        return [200, { total_count: listed.length, workflow_runs: listed }];
+      }
+      // Each run with an environment has one deployment, with the run's ID.
+      if (route === 'deployments') {
+        const sha = url.searchParams.get('sha');
+        return [200, own.filter((run) => run.sha === sha && run.environment !== null)];
+      }
+      if (route.startsWith('deployments/')) {
+        const id = route.split('/')[1];
+        return [200, [{ log_url: `https://github.com/acme/${repo}/actions/runs/${id}/job/1` }]];
+      }
       if (route.startsWith('branches/')) return [200, { commit: { sha: heads[repo] } }];
       if (route.startsWith('compare/')) return [200, compare(repo, route.slice(8))];
       if (route === 'contents/.mishka.yml') {
@@ -224,5 +264,5 @@ export function fakeGitHub({ repoFiles = {}, unchanged = [], pulls = {} }: FakeG
 
   const titled = (title: string) => issues.filter((issue) => issue.title === title);
 
-  return { fetch, issues, writes, failures, heads, missing, tags, titled, edit };
+  return { fetch, issues, writes, failures, heads, missing, runs, tags, titled, edit };
 }

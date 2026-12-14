@@ -92,7 +92,16 @@ export interface DeployView {
         workflow?: string;
         /** What to run the workflow with, in config order. */
         inputs?: { name: string; value: string }[];
-      } & (({ skipped: false } & CheckboxItem) | { skipped: true }))[];
+        /** What is wrong with what was deployed, shown after the item. */
+        warning?: string;
+      } & (
+        | ({
+            skipped: false;
+            /** Mishka saw the deploy succeed. It never unticks a box a person ticked. */
+            ticked?: boolean;
+          } & CheckboxItem)
+        | { skipped: true }
+      ))[];
     }[];
   }[];
 }

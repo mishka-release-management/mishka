@@ -98,7 +98,7 @@ export { hookJsonSchemas, HookInputV1, HookResultV1 } from './prechecks/contract
 export type { HookInput, HookResult } from './prechecks/contract.js';
 export { hookChecklistLine, hookEvent, runHook } from './prechecks/hooks.js';
 export type { HookCommand, HookOutcome, RunHookOptions } from './prechecks/hooks.js';
-export { buildDeployView } from './render/deploy-checklist.js';
+export { buildDeployView, type DeployItemState } from './render/deploy-checklist.js';
 export { parseHookInput } from './prechecks/contract.js';
 export { sampleHookInput, type SampleHookOptions } from './prechecks/sample.js';
 export { gateId, gatesFor } from './gates/model.js';
@@ -124,7 +124,7 @@ export {
 } from './github/adapters/apps.js';
 export { anonymousAuth } from './github/auth.js';
 export { createTag, TagConflictError } from './github/adapters/tags.js';
-export { listWorkflowRuns } from './github/adapters/runs.js';
+export { listWorkflowRuns, listWorkflowRunsSince } from './github/adapters/runs.js';
 export type { WorkflowRun } from './github/adapters/runs.js';
 export { compareRefs } from './github/adapters/compare.js';
 export type { ChangedFile, ComparedCommit, Comparison } from './github/adapters/compare.js';
@@ -179,6 +179,12 @@ export {
   type PromoteOptions,
 } from './release/promote.js';
 export { waiveGate, type WaivedGate, type WaiveOptions } from './release/waive.js';
+export {
+  syncDeploys,
+  type SyncDeploysOptions,
+  type SyncedDeploys,
+  type SyncedRun,
+} from './release/sync.js';
 export { reviseManifest, type RevisedManifest, type ReviseOptions } from './release/revise.js';
 export {
   releaseTagName,
