@@ -276,7 +276,7 @@ The App is a stateless webhook service that each organization registers and host
 | Pull requests | Read | Testing inventory |
 | Issues | Read and write | Release issue, sub-issues, audit comments |
 | Actions | Read | Deploy workflow runs |
-| Deployments | Read and write | Respond to deployment protection rules |
+| Deployments | Read and write | Respond to deployment protection rules; read which environment a run deployed to (read is enough for a token) |
 
 ### Events and handlers
 
