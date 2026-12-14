@@ -56,6 +56,10 @@ importers:
       commander:
         specifier: ^15.1.0
         version: 15.1.0
+    devDependencies:
+      ajv:
+        specifier: ^8.20.0
+        version: 8.20.0
 
   packages/core:
     dependencies:

@@ -146,6 +146,20 @@ export async function updateIssueBody(
   return data.updated_at;
 }
 
+/** Every open issue that carries the label. Pull requests, which GitHub lists too, are left out. */
+export async function listOpenIssues(
+  client: GitHubClient,
+  { repo, label }: { repo: string; label: string },
+): Promise<Issue[]> {
+  const data = await client.paginate(client.rest.issues.listForRepo, {
+    ...repoParams(repo),
+    state: 'open',
+    labels: label,
+    per_page: PAGE_SIZE,
+  });
+  return data.filter((issue) => !issue.pull_request).map(toIssue);
+}
+
 export async function listSubIssues(client: GitHubClient, parent: IssueRef): Promise<Issue[]> {
   const data = await client.paginate(client.rest.issues.listSubIssues, {
     ...issueParams(parent),

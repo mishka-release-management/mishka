@@ -2,6 +2,8 @@ import { Command, CommanderError } from 'commander';
 import { registerDoctor } from './commands/doctor.js';
 import { registerHookTest } from './commands/hook-test.js';
 import { registerInit } from './commands/init.js';
+import { registerLog } from './commands/log.js';
+import { registerStatus } from './commands/status.js';
 import { registerValidate } from './commands/validate.js';
 import type { CliContext } from './context.js';
 import { runCommand, type ExitCode } from './run-command.js';
@@ -30,6 +32,8 @@ export async function run(argv: string[], context: CliContext): Promise<number> 
   registerValidate(program, execute);
   registerDoctor(program, execute);
   registerHookTest(program, execute);
+  registerStatus(program, execute);
+  registerLog(program, execute);
 
   try {
     await program.parseAsync(argv, { from: 'user' });

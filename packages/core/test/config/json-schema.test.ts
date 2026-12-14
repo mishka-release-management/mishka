@@ -2,7 +2,12 @@ import { readFileSync } from 'node:fs';
 import { Ajv2020 } from 'ajv/dist/2020.js';
 import { parse } from 'yaml';
 import { describe, expect, it } from 'vitest';
-import { auditEventJsonSchemas, configJsonSchemas, hookJsonSchemas } from '../../src/index.js';
+import {
+  auditEventJsonSchemas,
+  configJsonSchemas,
+  hookJsonSchemas,
+  releaseStatusJsonSchemas,
+} from '../../src/index.js';
 
 const read = (path: string) => readFileSync(new URL(path, import.meta.url), 'utf8');
 const committed = (file: string) => read(`../../../../schemas/${file}`);
@@ -22,6 +27,7 @@ describe('published JSON Schemas', () => {
       ...configJsonSchemas(),
       ...auditEventJsonSchemas(),
       ...hookJsonSchemas(),
+      ...releaseStatusJsonSchemas(),
     }),
   )('JSON Schemas are up to date: %s (run "pnpm schemas")', (file, generated) => {
     expect(committed(file)).toBe(generated);
