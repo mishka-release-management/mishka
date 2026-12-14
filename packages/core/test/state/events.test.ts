@@ -103,6 +103,10 @@ const EXAMPLES: [AuditEvent, string][] = [
     '@alice waived gate **cr-approved** in prod: hotfix approved by phone.',
   ],
   [
+    { v: 1, type: 'signoff.ignored', gate: 'signoff', environment: 'uat', by: 'someone-else', at },
+    '@&#8205;someone-else ticked the **signoff** box for uat, but is not an approver; the gate stays open.',
+  ],
+  [
     { v: 1, type: 'tag.created', repo: 'api', tag: 'rel/1.4.0', sha: SHA, at },
     'Tagged **api** `def4567` as `rel/1.4.0`.',
   ],
@@ -193,6 +197,19 @@ describe('Audit events', () => {
     expect(renderEventComment({ ...event, reset: [], removed: items })).toContain(
       '\nIn **precheck:api**, 2 ticked items were removed: One; Two.',
     );
+  });
+
+  it('Render a signoff.ignored event', () => {
+    const [event, text] = example('signoff.ignored');
+
+    const body = renderEventComment(event);
+
+    expect(body).toBe(`<!-- mishka:event ${JSON.stringify(event)} -->\n${text}`);
+    expect(body).toContain(
+      'someone-else ticked the **signoff** box for uat, but is not an approver',
+    );
+    expect(body).not.toContain('@someone-else');
+    expect(read(body)).toEqual(event);
   });
 
   it('refuses a checklist change that names no item, as the published schema does', () => {
