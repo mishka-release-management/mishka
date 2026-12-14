@@ -123,11 +123,34 @@ describe('env keys', () => {
     });
   });
 
-  it('passes without reading the file when it did not change', async () => {
-    const { items, calls } = await run(web, compare(changed('modified', 'src/index.ts')));
+  it('passes an unchanged file that exists at the release SHA', async () => {
+    const { items, calls } = await run(web, compare(changed('modified', 'src/index.ts')), BASE);
 
     expect(items).toEqual([unchanged]);
-    expect(calls).toHaveLength(1);
+    expect(calls.slice(1)).toEqual([contentsUrl(SHA)]);
+  });
+
+  it('Env schema file not found', async () => {
+    const { items, rendered, calls } = await run(
+      web,
+      compare(changed('modified', 'src/index.ts')),
+      'contents-not-found',
+    );
+
+    const summary = 'Env schema file `.env.example` not found at ba402f8';
+    expect(items).toEqual([{ check: 'env', label: 'Env keys', status: 'warn', summary }]);
+    expect(rendered).toContain(`- **Warning:** Env keys: ${summary}`);
+    expect(calls.slice(1)).toEqual([contentsUrl(SHA)]);
+  });
+
+  it('keeps a configured path from breaking the markdown', async () => {
+    const path = 'a`b <!-- mishka:end --> @ops|&\n# c';
+
+    const { items } = await run(repo('demo-web', path), compare(), 'contents-not-found');
+
+    expect(items[0]!.summary).toBe(
+      'Env schema file `a%60b %3C!-- mishka:end --%3E %40ops%7C%26%0A# c` not found at ba402f8',
+    );
   });
 
   it('passes when only values and comments changed', async () => {

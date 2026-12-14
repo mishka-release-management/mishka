@@ -21,3 +21,9 @@ Prechecks SHALL list keys added to or removed from the env schema file.
 - **GIVEN** demo-api declares no env schema file
 - **WHEN** prechecks run
 - **THEN** a manual item "Check for new env keys" is rendered for demo-api
+
+#### Scenario: Env schema file not found
+- **GIVEN** demo-web declares the env schema file ".env.example"
+- **AND** no such file exists at the release SHA
+- **WHEN** prechecks run
+- **THEN** a warning says the env schema file ".env.example" was not found

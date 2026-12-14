@@ -58,6 +58,13 @@ const onlyIn = (keys: Set<string>, others: Set<string>) =>
 
 const listed = (keys: string[]) => keys.map((key) => `\`${key}\``).join(', ');
 
+/**
+ * A configured path as a markdown code span. Characters that could end the span, or that the
+ * issue renderer rewrites, are percent-encoded.
+ */
+const codePath = (path: string) =>
+  `\`${path.replace(/[`<>|&@\p{Cc}\p{Zl}\p{Zp}]/gu, encodeURIComponent)}\``;
+
 export const envKeysPrecheck: BuiltinPrecheck = {
   check: 'env',
   runsWhenUnchanged: false,
@@ -85,14 +92,15 @@ export const envKeysPrecheck: BuiltinPrecheck = {
 
     // GitHub lists paths from the repo root, with no leading "./" or "/".
     const path = configured.replace(/^(?:\.?\/)+/, '');
+    const textAt = (ref: string) => getFileText(client, { repo: repo.repo, path, ref });
     if (!files.some((file) => file.path === path || file.previousPath === path)) {
-      return { items: [unchanged] };
+      // A mistyped path is never among the changed files, and must not pass as "no changes".
+      if ((await textAt(sha)) !== null) return { items: [unchanged] };
+      const summary = `Env schema file ${codePath(path)} not found at ${sha.slice(0, 7)}`;
+      return { items: [{ check: 'env', label: 'Env keys', status: 'warn', summary }] };
     }
 
-    const keysAt = async (ref: string) => {
-      const text = await getFileText(client, { repo: repo.repo, path, ref });
-      return envKeys(text ?? '', `${path} at ${ref}`);
-    };
+    const keysAt = async (ref: string) => envKeys((await textAt(ref)) ?? '', `${path} at ${ref}`);
     const before = await keysAt(mergeBase);
     const after = await keysAt(sha);
     const added = onlyIn(after, before);
