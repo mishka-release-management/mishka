@@ -35,11 +35,21 @@ function describeToken({ login, scopes }: TokenIdentity): string {
   return `Token: ${owner}; classic or OAuth token with scopes: ${scopes.join(', ') || 'none'}`;
 }
 
-function print(output: Output, { repos, token }: PermissionReport): void {
+function print(output: Output, { repos, token, teams }: PermissionReport): void {
   for (const { repo, reachable, checks } of repos) {
     output.note(repo);
     if (!reachable) output.fail(`✗ ${repo} is unreachable: not found or not accessible`);
     for (const check of checks) printCheck(output, repo, check);
+  }
+  if (teams) {
+    output.note(teams.team);
+    if (teams.check.status === 'ok') output.ok(`${teams.check.permission}: OK`);
+    else {
+      output.fail(
+        `✗ ${teams.check.permission}: MISSING for the org of ${teams.team}, so team ` +
+          'approvers cannot be checked: grant the "Members: read" organization permission',
+      );
+    }
   }
   output.note(describeToken(token));
 }

@@ -4,6 +4,7 @@
  */
 import type { ResolvedConfig, ResolvedRepo } from '../config/loader.js';
 import { evaluateGates } from '../gates/evaluate.js';
+import { resolveTeamMembers } from '../gates/teams.js';
 import { gatesFor, type CommandGate } from '../gates/model.js';
 import { compareRefs } from '../github/adapters/compare.js';
 import type { Issue, IssueRef } from '../github/adapters/issues.js';
@@ -177,6 +178,13 @@ export function gateChecker(
       events: record.events,
       trust,
       tickerOf: record.tickerOf,
+      teamMembers: await resolveTeamMembers(client, {
+        config,
+        environment,
+        manifest,
+        body,
+        tickerOf: record.tickerOf,
+      }),
       runCommandGate,
       at,
     });

@@ -18,6 +18,7 @@ describe('App manifest', () => {
       issues: 'write',
       actions: 'read',
       deployments: 'write',
+      members: 'read',
     });
     expect([...manifest.default_events].sort()).toStrictEqual([
       'deployment_protection_rule',

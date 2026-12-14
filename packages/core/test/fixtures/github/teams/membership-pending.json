@@ -1,0 +1,9 @@
+{
+  "status": 200,
+  "headers": { "content-type": "application/json; charset=utf-8", "x-ratelimit-remaining": "4999" },
+  "body": {
+    "url": "https://api.github.com/orgs/acme/teams/release-managers/memberships/dana",
+    "role": "member",
+    "state": "pending"
+  }
+}

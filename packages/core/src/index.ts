@@ -113,6 +113,7 @@ export { sampleHookInput, type SampleHookOptions } from './prechecks/sample.js';
 export { gateId, gatesFor } from './gates/model.js';
 export type { CommandGate, Gate, SignoffGate } from './gates/model.js';
 export { tickersFromEditHistory, type TickerOf } from './gates/attribution.js';
+export { resolveTeamMembers, type TeamAnswer, type TeamMembers } from './gates/teams.js';
 export { evaluateGates, type EvaluateGatesOptions, type GateState } from './gates/evaluate.js';
 export { buildGatesView } from './render/gates.js';
 export { IssueConflictError, UnpostedEventsError, updateIssueGuarded } from './release/guard.js';

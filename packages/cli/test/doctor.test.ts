@@ -62,6 +62,32 @@ async function mishkaDoctor(setup: Setup = { routes: healthy() }, ...flags: stri
 }
 
 describe('mishka doctor', () => {
+  it('Doctor reports the needed permission', async () => {
+    await writeFile(
+      join(cwd, 'mishka.yml'),
+      [
+        'version: 1',
+        'environments:',
+        '  - name: prod',
+        "    gates: [{ type: signoff, approvers: ['@acme/release-managers'] }]",
+        'repos:',
+        '  - { name: api, repo: acme/api, source: develop, target: main }',
+        'deploy_order: [api]',
+        '',
+      ].join('\n'),
+    );
+    const result = await mishkaDoctor({
+      routes: {
+        ...writableRepo('acme/demo-meta'),
+        ...writableRepo('acme/api'),
+        'GET /orgs/acme/teams/release-managers/memberships/octocat': 'teams/membership-forbidden',
+      },
+    });
+
+    expect(result.code).not.toBe(0);
+    expect(result.stderr).toContain('Members: read: MISSING');
+  });
+
   it('Healthy setup', async () => {
     const result = await mishkaDoctor();
 
