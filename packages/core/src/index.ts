@@ -70,6 +70,7 @@ export { renderIssueBody, renderSections, sectionOrder } from './render/render.j
 export type {
   CheckboxItem,
   DeployView,
+  GatesView,
   IssueKind,
   IssueViews,
   PrechecksView,
@@ -84,3 +85,8 @@ export type { HookCommand, HookOutcome, RunHookOptions } from './prechecks/hooks
 export { buildDeployView } from './render/deploy-checklist.js';
 export { parseHookInput } from './prechecks/contract.js';
 export { sampleHookInput, type SampleHookOptions } from './prechecks/sample.js';
+export { gateId, gatesFor } from './gates/model.js';
+export type { CommandGate, Gate, SignoffGate } from './gates/model.js';
+export { tickersFromEditHistory, type TickerOf } from './gates/attribution.js';
+export { evaluateGates, type EvaluateGatesOptions, type GateState } from './gates/evaluate.js';
+export { buildGatesView } from './render/gates.js';

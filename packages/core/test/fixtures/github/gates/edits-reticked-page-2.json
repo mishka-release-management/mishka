@@ -1,0 +1,36 @@
+{
+  "status": 200,
+  "headers": {
+    "content-type": "application/json; charset=utf-8"
+  },
+  "body": {
+    "data": {
+      "repository": {
+        "issue": {
+          "userContentEdits": {
+            "pageInfo": {
+              "hasNextPage": false,
+              "endCursor": "Y3Vyc29yOmxhc3Q="
+            },
+            "nodes": [
+              {
+                "editor": {
+                  "login": "blaise"
+                },
+                "diff": "## Release 1.4.0\n\n<!-- mishka:begin gates:uat -->\n### Gates: uat\n\n- [x] <!-- mishka:item gate:uat:signoff f76d4405a9ec --> Sign-off by @&#8205;blaise\n<!-- mishka:end gates:uat -->\n",
+                "deletedAt": null
+              },
+              {
+                "editor": {
+                  "login": "release-owner"
+                },
+                "diff": "## Release 1.4.0\n\n<!-- mishka:begin gates:uat -->\n### Gates: uat\n\n- [ ] <!-- mishka:item gate:uat:signoff f76d4405a9ec --> Sign-off by @&#8205;blaise\n<!-- mishka:end gates:uat -->\n",
+                "deletedAt": null
+              }
+            ]
+          }
+        }
+      }
+    }
+  }
+}
