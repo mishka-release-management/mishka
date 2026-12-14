@@ -1,0 +1,43 @@
+{
+  "status": 200,
+  "headers": {
+    "content-type": "application/json; charset=utf-8",
+    "x-ratelimit-remaining": "4999"
+  },
+  "body": {
+    "data": {
+      "repository": {
+        "c0": {
+          "associatedPullRequests": {
+            "nodes": [
+              {
+                "number": 9,
+                "title": "Backport timeout",
+                "url": "https://github.com/acme/api/pull/9",
+                "author": {
+                  "login": "octocat"
+                },
+                "labels": {
+                  "pageInfo": {
+                    "hasNextPage": false
+                  },
+                  "nodes": [
+                    {
+                      "name": "backport"
+                    }
+                  ]
+                },
+                "mergeCommit": {
+                  "oid": "9860ab491dc61d22a9c301b6924c90ad8390d6f0"
+                },
+                "mergedAt": "2026-11-20T09:00:00Z",
+                "baseRefName": "release/1.x",
+                "merged": true
+              }
+            ]
+          }
+        }
+      }
+    }
+  }
+}

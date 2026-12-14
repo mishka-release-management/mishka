@@ -1,0 +1,239 @@
+import { describe, expect, it } from 'vitest';
+import { createGitHubClient, GitHubApiError, listPullsBetween } from '../../src/index.js';
+import { captureLogger } from '../helpers/capture-logger.js';
+import { loadFixture, type Fixture } from '../helpers/fake-fetch.js';
+import { recordingFetch } from '../helpers/record-bodies.js';
+
+const REPO = 'acme/api';
+const COMPARE_PATH = '/repos/acme/api/compare';
+const REFS = { repo: REPO, base: 'rel/1.3.0', head: 'develop', branch: 'develop' };
+
+const auth = { token: async () => 'ghs_REDACTED' };
+
+async function clientFor(...fixtures: (string | Fixture)[]) {
+  const fake = recordingFetch(...fixtures);
+  const client = await createGitHubClient({ auth, fetch: fake.fetch });
+  return { client, ...fake };
+}
+
+interface Compared {
+  commits: { sha: string; commit: { message: string } }[];
+}
+
+interface PullNode {
+  number: number;
+  merged: boolean;
+  mergedAt: string | null;
+  mergeCommit: { oid: string } | null;
+  author: { login: string } | null;
+  labels: { pageInfo: { hasNextPage: boolean }; nodes: { name: string }[] };
+}
+
+interface Looked {
+  data: { repository: Record<string, { associatedPullRequests: { nodes: PullNode[] } } | null> };
+}
+
+const bodyOf = <T>(name: string) => loadFixture(name).body as T;
+
+const shasOf = (name: string) => bodyOf<Compared>(name).commits.map(({ sha }) => sha);
+
+/** A recorded response with some of its body's fields replaced. */
+function changed(name: string, fields: object): Fixture {
+  const fixture = loadFixture(name);
+  return { ...fixture, body: { ...(fixture.body as object), ...fields } };
+}
+
+/** A lookup answer giving each commit, in order, these pull requests. */
+function looked(...commits: PullNode[][]): Fixture {
+  const repository = Object.fromEntries(
+    commits.map((nodes, i) => [`c${i}`, { associatedPullRequests: { nodes } }]),
+  );
+  return changed('pulls/graphql-other-branch', { data: { repository } });
+}
+
+/** PR 12 as recorded. */
+function recordedPull(): PullNode {
+  const { data } = bodyOf<Looked>('pulls/graphql-merged');
+  const node = data.repository.c0?.associatedPullRequests.nodes[0];
+  if (!node) throw new Error('no recorded pull request');
+  return node;
+}
+
+describe('PRs between refs', () => {
+  it('Merged PRs in range', async () => {
+    const { client, sent, bodies } = await clientFor(
+      'pulls/compare-merged',
+      'pulls/graphql-merged',
+    );
+    const shas = shasOf('pulls/compare-merged');
+
+    const result = await listPullsBetween(client, REFS);
+
+    const url = (number: number) => `https://github.com/acme/api/pull/${number}`;
+    expect(result).toEqual({
+      pulls: [
+        {
+          number: 12,
+          title: 'Add invoices table',
+          url: url(12),
+          author: 'octocat',
+          labels: ['feature', 'db'],
+          mergeSha: shas[0],
+          mergedAt: '2026-12-02T09:00:00Z',
+        },
+        {
+          number: 14,
+          title: 'Billing page',
+          url: url(14),
+          author: 'hubot',
+          labels: ['feature'],
+          mergeSha: shas[2],
+          mergedAt: '2026-12-03T09:00:00Z',
+        },
+        {
+          number: 15,
+          title: 'Fix health check',
+          url: url(15),
+          author: 'octocat',
+          labels: [],
+          mergeSha: shas[4],
+          mergedAt: '2026-12-04T09:00:00Z',
+        },
+      ],
+      unlinkedCommits: [],
+    });
+    expect(sent()).toEqual([
+      expect.stringMatching(new RegExp(`^GET ${COMPARE_PATH}/.+\\.\\.\\.develop$`)),
+      'POST /graphql',
+    ]);
+    const { query, variables } = bodies[1] as { query: string; variables: object };
+    expect(variables).toEqual({ owner: 'acme', name: 'api' });
+    shas.forEach((sha, i) => expect(query).toContain(`c${i}: object(oid: "${sha}")`));
+  });
+
+  it('Commit with no PR', async () => {
+    const { client } = await clientFor('pulls/compare-direct-push', 'pulls/graphql-direct-push');
+
+    const result = await listPullsBetween(client, REFS);
+
+    expect(result.pulls.map(({ number }) => number)).toEqual([12]);
+    expect(result.unlinkedCommits).toEqual([
+      {
+        sha: shasOf('pulls/compare-direct-push')[1],
+        message: 'Bump timeout\n\nPushed straight to develop.',
+        author: null,
+      },
+    ]);
+  });
+
+  it('PR with several commits listed once', async () => {
+    const { client } = await clientFor('pulls/compare-merge-commit', 'pulls/graphql-merge-commit');
+
+    const result = await listPullsBetween(client, REFS);
+
+    expect(result.pulls.map(({ number }) => number)).toEqual([14]);
+    expect(result.unlinkedCommits).toEqual([]);
+  });
+
+  it('PR merged into another branch is ignored', async () => {
+    const { client } = await clientFor('pulls/compare-other-branch', 'pulls/graphql-other-branch');
+
+    const result = await listPullsBetween(client, REFS);
+
+    expect(result.pulls).toEqual([]);
+    expect(result.unlinkedCommits.map(({ sha }) => sha)).toEqual(
+      shasOf('pulls/compare-other-branch'),
+    );
+  });
+
+  it('PR merged into another branch is ignored: so is a PR that was never merged', async () => {
+    const open = { ...recordedPull(), merged: false, mergedAt: null, mergeCommit: null };
+    const { client } = await clientFor('pulls/compare-other-branch', looked([open]));
+
+    const result = await listPullsBetween(client, REFS);
+
+    expect(result.pulls).toEqual([]);
+    expect(result.unlinkedCommits).toHaveLength(1);
+  });
+
+  it('Empty range', async () => {
+    const { client, sent } = await clientFor('pulls/compare-identical');
+
+    const result = await listPullsBetween(client, REFS);
+
+    expect(result).toEqual({ pulls: [], unlinkedCommits: [] });
+    expect(sent()).toHaveLength(1);
+  });
+
+  it('Merged PRs in range: 120 commits take 3 queries of at most 50', async () => {
+    const [template] = bodyOf<Compared>('pulls/compare-merged').commits;
+    const shas = Array.from({ length: 120 }, (_, i) => `sha-${i + 1}`);
+    const page = (from: number, to: number) =>
+      changed('pulls/compare-merged', {
+        ahead_by: 120,
+        total_commits: 120,
+        commits: shas.slice(from, to).map((sha) => ({ ...template, sha })),
+      });
+    const batch = (size: number) => looked(...Array.from({ length: size }, () => [recordedPull()]));
+    const { client, bodies } = await clientFor(
+      page(0, 100),
+      page(100, 120),
+      batch(50),
+      batch(50),
+      batch(20),
+    );
+
+    const result = await listPullsBetween(client, REFS);
+
+    expect(client.calls.graphql).toBe(3);
+    const asked = bodies.slice(2).map((body) => {
+      const { query } = body as { query: string };
+      return [...query.matchAll(/object\(oid: "([^"]+)"\)/g)].map(([, sha]) => sha);
+    });
+    expect(asked).toEqual([shas.slice(0, 50), shas.slice(50, 100), shas.slice(100)]);
+    expect(result.pulls.map(({ number }) => number)).toEqual([12]);
+    expect(result.unlinkedCommits).toEqual([]);
+  });
+
+  it('Merged PRs in range: oldest merge first, whatever order the commits come in', async () => {
+    const at = (number: number, mergedAt: string) => ({ ...recordedPull(), number, mergedAt });
+    const { client } = await clientFor(
+      'pulls/compare-direct-push',
+      looked([at(20, '2026-12-05T09:00:00Z')], [at(21, '2026-12-02T09:00:00Z')]),
+    );
+
+    const { pulls } = await listPullsBetween(client, REFS);
+
+    expect(pulls.map(({ number }) => number)).toEqual([21, 20]);
+  });
+
+  it('Merged PRs in range: a deleted author is null and labels past 50 are logged', async () => {
+    const node = recordedPull();
+    const { client } = await clientFor(
+      'pulls/compare-other-branch',
+      looked([
+        { ...node, author: null, labels: { ...node.labels, pageInfo: { hasNextPage: true } } },
+      ]),
+    );
+    const { logger, lines } = captureLogger();
+
+    const { pulls } = await listPullsBetween(client, REFS, { logger });
+
+    expect(pulls[0]?.author).toBeNull();
+    expect(lines).toEqual([
+      { level: 'debug', message: 'acme/api#12 has more than 50 labels; only 50 are listed' },
+    ]);
+  });
+
+  it('Commit with no PR: a commit GitHub cannot find fails the call', async () => {
+    const { client } = await clientFor(
+      'pulls/compare-other-branch',
+      changed('pulls/graphql-other-branch', { data: { repository: { c0: null } } }),
+    );
+
+    const call = listPullsBetween(client, REFS);
+
+    await expect(call).rejects.toBeInstanceOf(GitHubApiError);
+    await expect(call).rejects.toThrow(/did not find the commit .+ in acme\/api/);
+  });
+});

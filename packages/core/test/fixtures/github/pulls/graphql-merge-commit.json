@@ -1,0 +1,163 @@
+{
+  "status": 200,
+  "headers": {
+    "content-type": "application/json; charset=utf-8",
+    "x-ratelimit-remaining": "4999"
+  },
+  "body": {
+    "data": {
+      "repository": {
+        "c0": {
+          "associatedPullRequests": {
+            "nodes": [
+              {
+                "number": 14,
+                "title": "Billing page",
+                "url": "https://github.com/acme/api/pull/14",
+                "author": {
+                  "login": "hubot"
+                },
+                "labels": {
+                  "pageInfo": {
+                    "hasNextPage": false
+                  },
+                  "nodes": [
+                    {
+                      "name": "feature"
+                    }
+                  ]
+                },
+                "mergeCommit": {
+                  "oid": "1de670ebb99b6b6c4e45a143800740d7c46cb5bd"
+                },
+                "mergedAt": "2026-12-03T09:00:00Z",
+                "baseRefName": "develop",
+                "merged": true
+              }
+            ]
+          }
+        },
+        "c1": {
+          "associatedPullRequests": {
+            "nodes": [
+              {
+                "number": 14,
+                "title": "Billing page",
+                "url": "https://github.com/acme/api/pull/14",
+                "author": {
+                  "login": "hubot"
+                },
+                "labels": {
+                  "pageInfo": {
+                    "hasNextPage": false
+                  },
+                  "nodes": [
+                    {
+                      "name": "feature"
+                    }
+                  ]
+                },
+                "mergeCommit": {
+                  "oid": "1de670ebb99b6b6c4e45a143800740d7c46cb5bd"
+                },
+                "mergedAt": "2026-12-03T09:00:00Z",
+                "baseRefName": "develop",
+                "merged": true
+              }
+            ]
+          }
+        },
+        "c2": {
+          "associatedPullRequests": {
+            "nodes": [
+              {
+                "number": 14,
+                "title": "Billing page",
+                "url": "https://github.com/acme/api/pull/14",
+                "author": {
+                  "login": "hubot"
+                },
+                "labels": {
+                  "pageInfo": {
+                    "hasNextPage": false
+                  },
+                  "nodes": [
+                    {
+                      "name": "feature"
+                    }
+                  ]
+                },
+                "mergeCommit": {
+                  "oid": "1de670ebb99b6b6c4e45a143800740d7c46cb5bd"
+                },
+                "mergedAt": "2026-12-03T09:00:00Z",
+                "baseRefName": "develop",
+                "merged": true
+              }
+            ]
+          }
+        },
+        "c3": {
+          "associatedPullRequests": {
+            "nodes": [
+              {
+                "number": 14,
+                "title": "Billing page",
+                "url": "https://github.com/acme/api/pull/14",
+                "author": {
+                  "login": "hubot"
+                },
+                "labels": {
+                  "pageInfo": {
+                    "hasNextPage": false
+                  },
+                  "nodes": [
+                    {
+                      "name": "feature"
+                    }
+                  ]
+                },
+                "mergeCommit": {
+                  "oid": "1de670ebb99b6b6c4e45a143800740d7c46cb5bd"
+                },
+                "mergedAt": "2026-12-03T09:00:00Z",
+                "baseRefName": "develop",
+                "merged": true
+              }
+            ]
+          }
+        },
+        "c4": {
+          "associatedPullRequests": {
+            "nodes": [
+              {
+                "number": 14,
+                "title": "Billing page",
+                "url": "https://github.com/acme/api/pull/14",
+                "author": {
+                  "login": "hubot"
+                },
+                "labels": {
+                  "pageInfo": {
+                    "hasNextPage": false
+                  },
+                  "nodes": [
+                    {
+                      "name": "feature"
+                    }
+                  ]
+                },
+                "mergeCommit": {
+                  "oid": "1de670ebb99b6b6c4e45a143800740d7c46cb5bd"
+                },
+                "mergedAt": "2026-12-03T09:00:00Z",
+                "baseRefName": "develop",
+                "merged": true
+              }
+            ]
+          }
+        }
+      }
+    }
+  }
+}
