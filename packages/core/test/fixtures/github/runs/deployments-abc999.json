@@ -1,0 +1,19 @@
+{
+  "status": 200,
+  "headers": {
+    "content-type": "application/json; charset=utf-8",
+    "x-ratelimit-remaining": "4999"
+  },
+  "body": [
+    {
+      "id": 803,
+      "sha": "abc9990000000000000000000000000000000000",
+      "ref": "main",
+      "task": "deploy",
+      "environment": "uat",
+      "created_at": "2026-12-03T11:00:10Z",
+      "updated_at": "2026-12-03T11:00:10Z",
+      "statuses_url": "https://api.github.com/repos/acme/api/deployments/803/statuses"
+    }
+  ]
+}

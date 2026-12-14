@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { createGitHubClient, listWorkflowRuns } from '../../src/index.js';
+import { createGitHubClient, listWorkflowRuns, listWorkflowRunsSince } from '../../src/index.js';
 import { fakeFetch, loadFixture, type Fixture } from '../helpers/fake-fetch.js';
 
 const REPO = 'acme/api';
@@ -95,5 +95,51 @@ describe('Workflow runs', () => {
 
     expect(runs).toHaveLength(4);
     expect(calls()).toEqual([listRuns(SHA), `GET ${next}`, listDeployments]);
+  });
+});
+
+describe('Runs since a time', () => {
+  it('Runs of several SHAs', async () => {
+    const { client, calls } = await clientFor(
+      'runs/runs-since',
+      'runs/deployments-abc999',
+      'runs/statuses-abc999',
+      'runs/deployments',
+      'runs/statuses-prod',
+      'runs/statuses-uat',
+    );
+
+    const runs = await listWorkflowRunsSince(client, {
+      repo: REPO,
+      workflow: 'deploy.yml',
+      since: '2026-12-01T09:00:00.500Z',
+    });
+
+    expect(runs.map(({ id, headSha, environment }) => ({ id, headSha, environment }))).toEqual([
+      { id: 5003, headSha: UNRUN_SHA, environment: 'uat' },
+      { id: 5001, headSha: SHA, environment: 'uat' },
+    ]);
+    expect(calls()[0]).toBe(
+      `GET ${API}/actions/workflows/deploy.yml/runs?created=%3E%3D2026-12-01T09%3A00%3A00Z&per_page=100`,
+    );
+    expect(calls()).toHaveLength(6);
+  });
+
+  it('looks up each commit once', async () => {
+    const { client, calls } = await clientFor(
+      'runs/runs',
+      'runs/deployments',
+      'runs/statuses-prod',
+      'runs/statuses-uat',
+    );
+
+    const runs = await listWorkflowRunsSince(client, {
+      repo: REPO,
+      workflow: 'deploy.yml',
+      since: '2026-12-01T00:00:00Z',
+    });
+
+    expect(runs.map(({ headSha }) => headSha)).toEqual([SHA, SHA]);
+    expect(calls()).toHaveLength(4);
   });
 });

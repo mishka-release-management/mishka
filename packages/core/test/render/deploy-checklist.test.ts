@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 
 import {
   buildDeployView,
+  mergeCheckboxState,
   parseCentralConfig,
   parseSections,
   readSection,
@@ -147,5 +148,53 @@ describe('deploy checklist', () => {
     expect(first!.content).toContain(apiLine(`\`note: x ${marker} y\``));
     expect(readSection(body, 'deploy:uat')).toBe(first!.content);
     expect(writeSection(body, 'deploy:uat', first!.content, { order: [] })).toBe(body);
+  });
+});
+
+describe('deploy checklist with recorded runs', () => {
+  const rendered = (
+    states: Parameters<typeof buildDeployView>[2],
+    release: Manifest = manifest(),
+  ) =>
+    renderSections('deploy', buildDeployView(config, release, states)).find(
+      ({ id }) => id === 'deploy:uat',
+    )!.content;
+  const warning = 'Deployed `abc9990`, not the manifest SHA';
+
+  it('ticks an item Mishka saw deployed, and no other', () => {
+    const content = rendered(new Map([['deploy:uat:api', { ticked: true }]]));
+
+    expect(content).toContain(`\n${box('api').replace('[ ]', '[x]')} ${link('api', 'deploy.yml')}`);
+    expect(content.match(/- \[x\]/g)).toHaveLength(1);
+    expect(content.match(/- \[ \]/g)).toHaveLength(2);
+  });
+
+  it('shows a warning after the item text', () => {
+    const content = rendered(new Map([['deploy:uat:worker', { warning }]]));
+
+    expect(content).toContain(
+      `${link('worker', 'deploy.yml')}: run \`deploy.yml\` — **Warning:** ${warning}\n`,
+    );
+    expect(content.match(/Warning/g)).toHaveLength(1);
+  });
+
+  it('shows a warning on an unchanged repo too', () => {
+    const content = rendered(new Map([['deploy:uat:worker', { warning }]]), manifest('worker'));
+
+    expect(content).toContain(`\n- worker: No changes, skipped — **Warning:** ${warning}\n`);
+  });
+
+  it('keeps a tick of a person when Mishka has seen no deploy', () => {
+    const old = rendered(new Map()).replace('- [ ]', '- [x]');
+
+    const { content } = mergeCheckboxState(old, rendered(new Map()));
+
+    expect(content).toBe(old);
+  });
+
+  it('escapes what a warning holds', () => {
+    const content = rendered(new Map([['deploy:uat:api', { warning: '<!-- @acme' }]]));
+
+    expect(content).toContain('**Warning:** &lt;!-- @&#8205;acme');
   });
 });
