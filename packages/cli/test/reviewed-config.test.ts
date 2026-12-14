@@ -1,3 +1,4 @@
+import { execFileSync } from 'node:child_process';
 import { existsSync } from 'node:fs';
 import {
   chmod,
@@ -401,6 +402,32 @@ describe('a checkout made to look reviewed', () => {
     await chmod(hook(), 0o755);
 
     await refuses(['refresh'], 'has changes that are not on main on GitHub');
+  });
+
+  it('refuses a directory where a file should be', async () => {
+    await rm(hook());
+    await mkdir(hook());
+
+    await refuses(['refresh'], differs('scripts/check.mjs'));
+  });
+
+  it('does not wait on a FIFO where a file should be', async () => {
+    await rm(hook());
+    execFileSync('mkfifo', [hook()]);
+
+    await refuses(['refresh'], differs('scripts/check.mjs'));
+  });
+
+  it('does not let git wait on a FIFO in place of .gitattributes', async () => {
+    const attributes = join(cwd, '.gitattributes');
+    await writeFile(attributes, '');
+    publish(cwd, github);
+    await rm(attributes);
+    execFileSync('mkfifo', [attributes]);
+    // A file for `hash-object` to convert, which reads the attributes.
+    await writeFile(hook(), evil);
+
+    await refuses(['refresh'], differs('.gitattributes'));
   });
 
   it('refuses a checked out submodule', async () => {

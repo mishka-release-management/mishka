@@ -4,8 +4,8 @@
  */
 import { execFile } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { existsSync } from 'node:fs';
-import { lstat, readdir, readFile, readlink } from 'node:fs/promises';
+import { constants, existsSync } from 'node:fs';
+import { open, readdir, readFile, readlink } from 'node:fs/promises';
 import { dirname, join, posix, resolve } from 'node:path';
 import type { TreeEntry } from '@mishka/core';
 
@@ -27,7 +27,7 @@ const SAFE = [
 const DIFF = ['diff', '--quiet', '--no-ext-diff', '--no-textconv', '--ignore-submodules=all'];
 
 /** Standard output of git in `directory`. Rejects when git fails, `code` being its exit code. */
-export function git(directory: string, args: string[]): Promise<string> {
+export function git(directory: string, args: string[], input?: Buffer): Promise<string> {
   const options = {
     cwd: directory,
     // A missing object of a partial clone is not fetched: that runs the remote's transport.
@@ -35,10 +35,13 @@ export function git(directory: string, args: string[]): Promise<string> {
     maxBuffer: 64 * 1024 * 1024,
   };
   return new Promise((done, fail) => {
-    execFile('git', [...SAFE, ...args], options, (error, stdout) => {
+    const child = execFile('git', [...SAFE, ...args], options, (error, stdout) => {
       if (error) fail(error);
       else done(stdout);
     });
+    // Git can stop before it has read all of it; its exit code says what went wrong.
+    child.stdin?.on('error', () => {});
+    child.stdin?.end(input);
   });
 }
 
@@ -68,12 +71,43 @@ async function unsafeSetting(directory: string): Promise<string | undefined> {
 const blobSha = (content: Buffer) =>
   createHash('sha1').update(`blob ${content.length}\0`).update(content).digest('hex');
 
-/** As `blobSha`, after the line ending and LFS conversions that apply to each path. */
-const convertedShas = async (directory: string, paths: string[]) =>
-  (await git(directory, ['hash-object', '--', ...paths])).split('\n');
+/**
+ * As `blobSha`, after the line ending and LFS conversions that apply to `path`. Git is handed
+ * the bytes, so it converts what was read here and does not open the file again.
+ */
+const convertedSha = async (directory: string, path: string, content: Buffer) =>
+  (await git(directory, ['hash-object', '--stdin', `--path=${path}`], content)).trim();
 
-/** How many paths one `hash-object` takes, to stay under the command line's length limit. */
-const BATCH = 100;
+// Neither is defined on Windows. Without the second, opening a FIFO waits for a writer.
+const NOFOLLOW = constants.O_NOFOLLOW ?? 0;
+const NONBLOCK = constants.O_NONBLOCK ?? 0;
+
+/**
+ * What is at `file`: a symlink's target, or a file's content, read through one handle so that
+ * it cannot be swapped in between. Undefined for anything else, such as a directory or a FIFO.
+ */
+async function readEntry(
+  file: string,
+): Promise<{ link: Buffer } | { content: Buffer } | undefined> {
+  // Without O_NOFOLLOW `open` would follow a link; `readlink` fails on anything else.
+  if (!NOFOLLOW) {
+    const link = await readlink(file, 'buffer').catch(() => undefined);
+    if (link) return { link };
+  }
+  let handle;
+  try {
+    handle = await open(file, constants.O_RDONLY | NOFOLLOW | NONBLOCK);
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code !== 'ELOOP') throw error;
+    return { link: await readlink(file, 'buffer') };
+  }
+  try {
+    if (!(await handle.stat()).isFile()) return undefined;
+    return { content: await handle.readFile() };
+  } finally {
+    await handle.close();
+  }
+}
 
 /**
  * The entries whose file on disk is not the one in the tree. This does not rely on the index,
@@ -81,32 +115,30 @@ const BATCH = 100;
  */
 async function changedFiles(directory: string, tree: TreeEntry[]): Promise<string[]> {
   const changed: string[] = [];
-  const converted: TreeEntry[] = [];
+  const converted: (TreeEntry & { content: Buffer })[] = [];
+  let special = false;
   // One at a time: opening every file at once can run out of file descriptors.
   for (const entry of tree) {
     const { path, mode, sha } = entry;
-    const file = join(directory, path);
     if (mode === '160000') continue;
     try {
-      const stats = await lstat(file);
-      if (stats.isSymbolicLink()) {
-        const target = await readlink(file, 'buffer');
-        if (mode !== '120000' || blobSha(target) !== sha) changed.push(path);
-      } else if (!stats.isFile()) changed.push(path);
-      else if (blobSha(await readFile(file)) !== sha) converted.push(entry);
+      const found = await readEntry(join(directory, path));
+      if (!found) {
+        special = true;
+        changed.push(path);
+      } else if ('link' in found) {
+        if (mode !== '120000' || blobSha(found.link) !== sha) changed.push(path);
+      } else if (blobSha(found.content) !== sha) {
+        converted.push({ ...entry, content: found.content });
+      }
     } catch {
       changed.push(path);
     }
   }
-  for (let start = 0; start < converted.length; start += BATCH) {
-    const batch = converted.slice(start, start + BATCH);
-    const shas = await convertedShas(
-      directory,
-      batch.map(({ path }) => path),
-    );
-    batch.forEach(({ path, sha }, index) => {
-      if (shas[index] !== sha) changed.push(path);
-    });
+  // Git reads `.gitattributes` to convert, and would wait for good on one that is a FIFO.
+  if (special) return changed;
+  for (const { path, sha, content } of converted) {
+    if ((await convertedSha(directory, path, content)) !== sha) changed.push(path);
   }
   return changed;
 }
