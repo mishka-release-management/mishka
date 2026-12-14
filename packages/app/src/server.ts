@@ -30,6 +30,11 @@ const UNSHARED_BODY_BYTES = MEBIBYTE;
 /** What all the bodies being read may hold beyond that, between them. */
 const SHARED_BODY_BYTES = 100 * MEBIBYTE;
 const MAX_CONNECTIONS = 128;
+/** How many requests one address may have in flight. */
+export const DEFAULT_MAX_CLIENT_REQUESTS = 16;
+/** What a client is told to wait while the server shuts down, or while it has too many. */
+const DRAINING_RETRY_SECONDS = 10;
+const LIMITED_RETRY_SECONDS = 1;
 const HEADERS_TIMEOUT_MS = 10_000;
 const REQUEST_TIMEOUT_MS = 30_000;
 const KEEP_ALIVE_TIMEOUT_MS = 5_000;
@@ -57,7 +62,18 @@ export interface ServerOptions {
   keyOfTimeoutMs?: number;
   /** Replaces the shared body budget, for tests. */
   sharedBodyBytes?: number;
+  /** How many requests one address may have in flight; 16 by default. */
+  maxClientRequests?: number;
 }
+
+export type AppServer = Server & {
+  /**
+   * From now on, webhooks and the health check are answered 503. Resolves once every webhook
+   * request that arrived before has been answered, or dropped by its sender. The server still
+   * listens, so that what arrives meanwhile is told to come back; closing it is the caller's.
+   */
+  drain(): Promise<void>;
+};
 
 /** A request that is answered with a status and nothing else. */
 class Rejected extends Error {
@@ -69,7 +85,7 @@ class Rejected extends Error {
   }
 }
 
-export function createServer(options: ServerOptions): Server {
+export function createServer(options: ServerOptions): AppServer {
   const {
     secret,
     handlers,
@@ -78,11 +94,15 @@ export function createServer(options: ServerOptions): Server {
     handlerTimeoutMs = HANDLER_TIMEOUT_MS,
     keyOfTimeoutMs = KEY_OF_TIMEOUT_MS,
     sharedBodyBytes = SHARED_BODY_BYTES,
+    maxClientRequests = DEFAULT_MAX_CLIENT_REQUESTS,
   } = options;
   // Anyone can sign with an empty secret.
   if (!secret) throw new Error('The webhook secret is empty.');
   for (const ms of [handlerTimeoutMs, keyOfTimeoutMs]) {
     if (!(ms >= 1 && ms <= MAX_TIMEOUT_MS)) throw new Error(`Not a usable timeout: ${ms} ms.`);
+  }
+  if (!(Number.isSafeInteger(maxClientRequests) && maxClientRequests >= 1)) {
+    throw new Error(`Not a usable request limit: ${maxClientRequests}.`);
   }
 
   const deliveries = new DeliveryLog(options.now ? { now: options.now } : {});
@@ -90,6 +110,40 @@ export function createServer(options: ServerOptions): Server {
   let sharedInUse = 0;
   /** Settles once every event so far is queued, and never rejects. */
   let queued: Promise<void> = Promise.resolve();
+  let draining = false;
+  /** The webhook requests that are not answered yet, and who waits for there to be none. */
+  let receiving = 0;
+  const received: (() => void)[] = [];
+  const inFlight = new Map<string, number>();
+
+  function checkReceived(): void {
+    if (receiving > 0) return;
+    for (const resolve of received.splice(0)) resolve();
+  }
+
+  /**
+   * Counts a request against its sender's address until it is answered or its connection
+   * closes, or refuses it with 429. The address is the connection's own: what a proxy says in
+   * `X-Forwarded-For` can be written by anyone.
+   */
+  function admit(request: IncomingMessage, response: ServerResponse): void {
+    const address = request.socket.remoteAddress ?? '';
+    const count = inFlight.get(address) ?? 0;
+    if (count >= maxClientRequests) {
+      throw new Rejected(429, { 'retry-after': String(LIMITED_RETRY_SECONDS) });
+    }
+    inFlight.set(address, count + 1);
+    receiving += 1;
+    // A response closes once it is sent, or once its connection has gone.
+    const release = () => {
+      const left = inFlight.get(address)! - 1;
+      if (left > 0) inFlight.set(address, left);
+      else inFlight.delete(address);
+      receiving -= 1;
+      checkReceived();
+    };
+    response.once('close', release);
+  }
 
   async function readBody(request: IncomingMessage): Promise<Buffer> {
     const chunks: Buffer[] = [];
@@ -151,6 +205,8 @@ export function createServer(options: ServerOptions): Server {
       }
     };
 
+    // Held until the releases are known and queued, so that a shutdown waits for this too.
+    const release = queue.hold(`delivery ${deliveryId}`);
     // The releases are looked up at once, but queued only after those of every earlier event:
     // until those are known, any of them might be the same release as one of these.
     const found = Promise.all(matched.map(find));
@@ -169,7 +225,7 @@ export function createServer(options: ServerOptions): Server {
         }
       }
     });
-    queued = queued.catch(failed('queueing'));
+    queued = queued.catch(failed('queueing')).finally(release);
   }
 
   async function webhook(request: IncomingMessage, response: ServerResponse): Promise<void> {
@@ -210,8 +266,16 @@ export function createServer(options: ServerOptions): Server {
     const method = path === '/webhooks' ? 'POST' : path === '/healthz' ? 'GET' : undefined;
     if (!method) throw new Rejected(404);
     if (request.method !== method) throw new Rejected(405, { allow: method });
+    if (draining) {
+      throw new Rejected(503, { 'retry-after': String(DRAINING_RETRY_SECONDS) });
+    }
+    // The health check is not limited: it reads nothing, and behind a proxy on the same host it
+    // would share its address with every delivery.
     if (method === 'GET') send(response, 200, { ok: true });
-    else await webhook(request, response);
+    else {
+      admit(request, response);
+      await webhook(request, response);
+    }
   }
 
   const server = createHttpServer(
@@ -237,7 +301,15 @@ export function createServer(options: ServerOptions): Server {
     },
   );
   server.maxConnections = MAX_CONNECTIONS;
-  return server;
+  return Object.assign(server, {
+    drain(): Promise<void> {
+      draining = true;
+      return new Promise<void>((resolve) => {
+        received.push(resolve);
+        checkReceived();
+      });
+    },
+  });
 }
 
 function send(response: ServerResponse, status: number, body?: object): void {

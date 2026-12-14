@@ -52,7 +52,16 @@ const { privateKey } = generateKeyPairSync('rsa', {
 
 const folders: string[] = [];
 
+const SIGNALS = ['SIGTERM', 'SIGINT'] as const;
+/** The signal listeners there were before any `main.ts` added its own. */
+const listening = SIGNALS.map((signal) => process.listeners(signal));
+
 afterEach(async () => {
+  SIGNALS.forEach((signal, i) => {
+    for (const listener of process.listeners(signal)) {
+      if (!listening[i]!.includes(listener)) process.off(signal, listener);
+    }
+  });
   await Promise.all(servers.splice(0).map(stopServer));
   concurrencies.length = 0;
   await Promise.all(folders.splice(0).map((path) => rm(path, { recursive: true, force: true })));
@@ -76,6 +85,80 @@ vi.mock('../src/reconcile.js', async (importOriginal) => {
       return real.startReconcile(...args);
     },
   };
+});
+
+/** Starts `main.ts` with these variables over three usable secrets and an ephemeral port. */
+async function startWith(variables: Record<string, string | undefined> = {}) {
+  const real = globalThis.fetch;
+  vi.stubGlobal('fetch', async (input: string | URL, init?: RequestInit) => {
+    const url = new URL(String(input));
+    if (url.hostname !== 'api.github.com') return real(input, init);
+    return Object.defineProperty(json(200, []), 'url', { value: String(input) });
+  });
+  const env = {
+    MISHKA_APP_ID: '1',
+    MISHKA_PRIVATE_KEY: privateKey,
+    MISHKA_WEBHOOK_SECRET: SECRET,
+    PORT: '0',
+    ...variables,
+  };
+  for (const [name, value] of Object.entries(env)) vi.stubEnv(name, value);
+  for (const level of ['debug', 'info', 'warn'] as const) {
+    vi.spyOn(console, level).mockImplementation(() => {});
+  }
+  const error = vi.spyOn(console, 'error').mockImplementation(() => {});
+  vi.resetModules();
+  await import('../src/main.js');
+  return { error };
+}
+
+describe('App packaging', () => {
+  it('Start with three secrets', async () => {
+    const { error } = await startWith();
+
+    await vi.waitFor(() => expect(servers[0]?.listening).toBe(true));
+    const { port } = servers[0]!.address() as AddressInfo;
+    expect((await fetch(`http://127.0.0.1:${port}/healthz`)).status).toBe(200);
+    expect(error).not.toHaveBeenCalled();
+  }, 10_000);
+
+  it.each(['MISHKA_APP_ID', 'MISHKA_PRIVATE_KEY', 'MISHKA_WEBHOOK_SECRET'])(
+    'Missing secret: exits 1 naming %s',
+    async (name) => {
+      const { error } = await startWith({ [name]: undefined });
+
+      await vi.waitFor(() => expect(error).toHaveBeenCalledWith(`Set ${name}.`));
+      expect(process.exitCode).toBe(1);
+      process.exitCode = 0;
+      expect(servers.some((server) => server.listening)).toBe(false);
+    },
+  );
+
+  it.each([
+    ['MISHKA_SHUTDOWN_SECONDS', '0', 'from 1 to 2147483'],
+    ['MISHKA_SHUTDOWN_SECONDS', '2.5', 'from 1 to 2147483'],
+    ['MISHKA_SHUTDOWN_SECONDS', '2147484', 'from 1 to 2147483'],
+    ['MISHKA_MAX_CLIENT_REQUESTS', '0', 'of at least 1'],
+    ['MISHKA_MAX_CLIENT_REQUESTS', 'many', 'of at least 1'],
+  ])('fails at startup when %s is "%s"', async (name, value, range) => {
+    const { error } = await startWith({ [name]: value });
+
+    await vi.waitFor(() =>
+      expect(error).toHaveBeenCalledWith(`${name} is not a whole number ${range}.`),
+    );
+    expect(process.exitCode).toBe(1);
+    process.exitCode = 0;
+    expect(servers).toEqual([]);
+  });
+
+  it('listens for SIGTERM and SIGINT', async () => {
+    await startWith();
+
+    await vi.waitFor(() => expect(servers[0]?.listening).toBe(true));
+    SIGNALS.forEach((signal, i) =>
+      expect(process.listenerCount(signal)).toBe(listening[i]!.length + 1),
+    );
+  });
 });
 
 /**

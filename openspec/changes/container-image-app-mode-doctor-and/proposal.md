@@ -10,10 +10,10 @@ Teams should be able to run the App anywhere from one image and three secrets, s
 
 - Add a `Dockerfile` that builds `mishka-app` on Node 24 (Alpine) and runs it as a non-root user, with a health check on `/healthz`. CI builds the image and smoke-tests it on every PR.
 - Add graceful shutdown. On SIGTERM or SIGINT the service:
-  1. stops accepting connections (new deliveries get 503),
+  1. answers new deliveries with 503,
   2. stops reconcile,
   3. waits for the release queues to drain within `MISHKA_SHUTDOWN_SECONDS` (default 25),
-  4. exits 0.
+  4. closes the server and exits 0.
 - Add a per-client limit: at most 16 requests in flight from one address, after which a request gets 429.
 - Add `mishka doctor --app`, which checks with the App's credentials that the App is installed on the meta repo and every service repo, and that each installation granted the permissions and events the App needs.
 - Add `docs/app.md`, which covers:

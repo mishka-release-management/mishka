@@ -30,5 +30,6 @@ export {
   type HandlerContext,
   type WebhookPayload,
 } from './registry.js';
-export { createServer, MAX_BODY_BYTES, type ServerOptions } from './server.js';
+export { createServer, MAX_BODY_BYTES, type AppServer, type ServerOptions } from './server.js';
+export { installShutdown, type ShutdownOptions } from './shutdown.js';
 export { verifySignature } from './verify.js';

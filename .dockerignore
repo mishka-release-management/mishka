@@ -1,0 +1,19 @@
+# Only what the image is built from is let in, so that .env files, keys, .git, worktrees and
+# whatever else is in a checkout never reach the build context.
+**
+
+!package.json
+!pnpm-lock.yaml
+!pnpm-workspace.yaml
+!tsconfig.base.json
+!packages/*/package.json
+!packages/*/tsconfig.json
+!packages/*/tsup.config.ts
+!packages/*/src
+
+# Even inside a source folder.
+**/node_modules
+**/.env*
+**/.git
+**/*.pem
+**/*.key

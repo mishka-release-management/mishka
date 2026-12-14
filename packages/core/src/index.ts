@@ -259,3 +259,9 @@ export {
   type RecordedManifest,
   type RecordedRepo,
 } from './release/protection.js';
+export {
+  checkAppInstallations,
+  type AppInstallationReport,
+  type AppRepoInstallation,
+  type MissingAppPermission,
+} from './app/installations.js';
