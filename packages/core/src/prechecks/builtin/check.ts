@@ -11,6 +11,10 @@ export interface PrecheckContext {
   sha: string;
   /** compareRefs with base = repo.target and head = sha. */
   comparison: Comparison;
+  /** The run's time, for the check's own events. */
+  at: string;
+  /** Login of who triggered the run, for the check's own events. */
+  actor?: string;
 }
 
 export interface PrecheckItem {

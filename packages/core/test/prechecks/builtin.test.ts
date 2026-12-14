@@ -123,6 +123,39 @@ describe('built-in precheck engine', () => {
     expect(items.map(({ check }) => check)).toEqual(['broken', 'second']);
   });
 
+  it('reports a check that breaks its contract as failed, and gives checks the run time', async () => {
+    const { client } = await clientFor(AHEAD);
+    const seen: { at: string; actor?: string }[] = [];
+    const blank = {
+      check: 'blank',
+      runsWhenUnchanged: true,
+      run: async ({ at, actor }: { at: string; actor?: string }) => {
+        seen.push({ at, ...(actor !== undefined && { actor }) });
+        return {
+          items: [{ check: 'blank', label: 'Blank', status: 'pass' as const, summary: ' ' }],
+        };
+      },
+    };
+    const noFact = {
+      check: 'nofact',
+      runsWhenUnchanged: true,
+      run: async () => ({
+        items: [{ check: 'nofact', label: 'No fact', status: 'manual' as const, summary: 'x' }],
+      }),
+    };
+
+    const { items } = await runBuiltinPrechecks(client, repo('demo-api'), SHA, [blank, noFact], {
+      at: AT,
+      actor: 'dana',
+    });
+
+    expect(seen).toEqual([{ at: AT, actor: 'dana' }]);
+    expect(items.map(({ status, summary }) => [status, summary])).toEqual([
+      ['fail', 'Could not run: it returned an item with a blank summary'],
+      ['fail', 'Could not run: it returned a manual item with no fact'],
+    ]);
+  });
+
   it('keeps tokens out of the reason a check could not run', async () => {
     const { client } = await clientFor(AHEAD);
     const message =

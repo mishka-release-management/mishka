@@ -41,7 +41,15 @@ async function runCheck(
   context: Parameters<BuiltinPrecheck['run']>[0],
 ): Promise<PrecheckOutput> {
   try {
-    return await check.run(context);
+    const output = await check.run(context);
+    // A check that breaks its contract is a failed check, not a failed run.
+    for (const { status, summary, fact } of output.items) {
+      if (!/\S/.test(summary)) throw new Error('it returned an item with a blank summary');
+      if (status === 'manual' && fact === undefined) {
+        throw new Error('it returned a manual item with no fact');
+      }
+    }
+    return { ...output, events: (output.events ?? []).map((event) => AuditEventV1.parse(event)) };
   } catch (error) {
     const summary = `Could not run: ${reason(error)}`;
     return { items: [{ check: check.check, label: check.check, status: 'fail', summary }] };
@@ -68,7 +76,14 @@ export async function runBuiltinPrechecks(
   const events: AuditEvent[] = [];
   for (const check of checks) {
     if (status === 'unchanged' && !check.runsWhenUnchanged) continue;
-    const output = await runCheck(check, { client, repo, sha, comparison });
+    const output = await runCheck(check, {
+      client,
+      repo,
+      sha,
+      comparison,
+      at,
+      ...(actor !== undefined && { actor }),
+    });
     for (const item of output.items) {
       items.push(item);
       events.push(
