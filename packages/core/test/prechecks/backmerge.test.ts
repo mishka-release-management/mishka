@@ -91,6 +91,24 @@ describe('backmerge detection', () => {
     expect(calls).toEqual([compareUrl(`main...${SHA}`)]);
   });
 
+  it('Only merge commits on the target', async () => {
+    const { results, calls } = await run(
+      'compare/demo-worker-behind',
+      'compare/demo-worker-merge-hotfix',
+    );
+
+    expect(results.items).toEqual([
+      {
+        check: 'backmerge',
+        label: 'Backmerge',
+        status: 'pass',
+        summary: 'Only merge commits on main; nothing to merge back',
+      },
+    ]);
+    expect(results.events.map(({ type }) => type)).toEqual(['precheck.result']);
+    expect(calls).toHaveLength(2);
+  });
+
   it('names 10 commits and counts the rest, with every SHA in the fact and the event', async () => {
     const { results } = await run(
       'compare/demo-worker-many-behind',

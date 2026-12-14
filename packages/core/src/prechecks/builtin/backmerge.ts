@@ -14,26 +14,24 @@ export const backmergePrecheck: BuiltinPrecheck = {
   // A hotfix matters even when the repo deploys nothing.
   runsWhenUnchanged: true,
   async run({ client, repo, sha, comparison, at, actor }) {
-    const passed = {
-      items: [
-        {
-          check: 'backmerge',
-          label: 'Backmerge',
-          status: 'pass' as const,
-          summary: `Nothing to merge back from ${repo.target}`,
-        },
-      ],
-    };
-    if (comparison.behindBy === 0) return passed;
+    const passed = (summary: string) => ({
+      items: [{ check: 'backmerge', label: 'Backmerge', status: 'pass' as const, summary }],
+    });
+    const nothing = `Nothing to merge back from ${repo.target}`;
+    if (comparison.behindBy === 0) return passed(nothing);
 
     // The other way round: the commits of the target that the frozen SHA lacks, oldest first.
-    const { commits } = await compareRefs(client, {
+    const { commits, files } = await compareRefs(client, {
       repo: repo.repo,
       base: sha,
       head: repo.target,
     });
     // The target can move between the two calls, and no longer be ahead.
-    if (commits.length === 0) return passed;
+    if (commits.length === 0) return passed(nothing);
+    // Merging the source into the target leaves commits that change nothing the source lacks.
+    if (files.length === 0) {
+      return passed(`Only merge commits on ${repo.target}; nothing to merge back`);
+    }
 
     const shas = commits.map((commit) => commit.sha);
     const count = `${commits.length} ${commits.length === 1 ? 'commit' : 'commits'}`;
