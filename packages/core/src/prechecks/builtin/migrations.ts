@@ -23,6 +23,9 @@ const code = (path: string) => {
   return `\`${safe}\``;
 };
 
+/** A trailing `/` means everything under it, and a leading `./` the root they already start at. */
+const normalise = (glob: string) => glob.replace(/\/+$/, '/**').replace(/^(\.\/)+/, '');
+
 function listed({ path, status, previousPath }: ChangedFile): string {
   if (status === 'removed') return `${code(path)} (removed)`;
   if (previousPath !== undefined) return `${code(path)} (renamed from ${code(previousPath)})`;
@@ -40,7 +43,18 @@ export const migrationsPrecheck: BuiltinPrecheck = {
       return { items: [{ ...item, status: 'manual', summary, fact: 'unconfigured' }] };
     }
 
-    const isMigration = (path: string) => globs.some((glob) => posix.matchesGlob(path, glob));
+    // Paths in a comparison have no leading slash, so such a glob would never match anything.
+    const rooted = globs.filter((glob) => normalise(glob).startsWith('/'));
+    if (rooted.length > 0) {
+      const item = { check: 'migrations', label: 'Migrations' };
+      const summary =
+        'Globs in hooks.migrations are relative to the repo root; remove the leading / from ' +
+        rooted.map(code).join(', ');
+      return { items: [{ ...item, status: 'fail', summary }] };
+    }
+
+    const patterns = globs.map(normalise);
+    const isMigration = (path: string) => patterns.some((glob) => posix.matchesGlob(path, glob));
     // A rename counts from either side, so that a migration moved away is still seen.
     const matches = files
       .filter(

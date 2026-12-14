@@ -108,6 +108,27 @@ describe('migrations precheck', () => {
     });
   });
 
+  it('Glob written with a leading ./ or a trailing slash', async () => {
+    const files = [file('db/migrations/0001.sql'), file('schema/a/b.sql'), file('seed/c.sql')];
+
+    const { item } = await run(files, repo('demo-api', ['./db/migrations/**', './schema/']));
+
+    expect(item.status).toBe('manual');
+    expect(item.summary).toBe('2 files: `db/migrations/0001.sql`, `schema/a/b.sql`');
+  });
+
+  it('Glob written with a leading slash', async () => {
+    const globs = ['db/migrations/**', '/schema/**'];
+
+    const { item, content } = await run([file('db/migrations/0001.sql')], repo('demo-api', globs));
+
+    const summary =
+      'Globs in hooks.migrations are relative to the repo root; ' +
+      'remove the leading / from `/schema/**`';
+    expect(item).toEqual({ check: 'migrations', label: 'Migrations', status: 'fail', summary });
+    expect(content).toContain(`- **Fail:** Migrations: ${summary}\n`);
+  });
+
   it('counts removed and renamed files, whichever side of the rename matches', async () => {
     const { item } = await run([
       {

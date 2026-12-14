@@ -4,7 +4,7 @@
 
 ### Requirement: Migrations precheck
 
-Prechecks SHALL list changed migration files, or render a manual item when no migrations path is configured.
+Prechecks SHALL list changed migration files, or render a manual item when no migrations path is configured. Migration globs are relative to the repo root: a leading `./` SHALL be ignored, a trailing `/` SHALL cover everything under the directory, and a leading `/` SHALL fail the check.
 
 #### Scenario: Migration added
 - **GIVEN** demo-api has migrations path "db/migrations/**"
@@ -22,3 +22,14 @@ Prechecks SHALL list changed migration files, or render a manual item when no mi
 - **AND** develop changes no file under it
 - **WHEN** prechecks run
 - **THEN** the migrations check passes for demo-api
+
+#### Scenario: Glob written with a leading ./ or a trailing slash
+- **GIVEN** demo-api has migrations paths "./db/migrations/**" and "./schema/"
+- **AND** develop adds a file under each
+- **WHEN** prechecks run
+- **THEN** both files are listed
+
+#### Scenario: Glob written with a leading slash
+- **GIVEN** demo-api has migrations path "/schema/**"
+- **WHEN** prechecks run
+- **THEN** the migrations check fails, saying globs are relative to the repo root
