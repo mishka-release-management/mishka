@@ -128,7 +128,8 @@ export { listWorkflowRuns, listWorkflowRunsSince } from './github/adapters/runs.
 export type { WorkflowRun } from './github/adapters/runs.js';
 export { compareRefs } from './github/adapters/compare.js';
 export type { ChangedFile, ComparedCommit, Comparison } from './github/adapters/compare.js';
-export { listOpenIssues } from './github/adapters/issues.js';
+export { closeIssue, listOpenIssues } from './github/adapters/issues.js';
+export type { CloseReason } from './github/adapters/issues.js';
 export { AUDIT_EVENT_TYPES, eventText } from './state/events.js';
 export { findOpenRelease, NoOpenReleaseError, type OpenRelease } from './release/find.js';
 export {
@@ -172,15 +173,12 @@ export {
   type ReleasePlan,
 } from './release/open.js';
 export { ReleaseUsageError, type GateReport } from './release/record.js';
-export {
-  GatesOpenError,
-  promoteRelease,
-  type PromotedRelease,
-  type PromoteOptions,
-} from './release/promote.js';
+export { GatesOpenError } from './release/gate-check.js';
+export { promoteRelease, type PromotedRelease, type PromoteOptions } from './release/promote.js';
 export { waiveGate, type WaivedGate, type WaiveOptions } from './release/waive.js';
 export {
   syncDeploys,
+  type PendingRun,
   type SyncDeploysOptions,
   type SyncedDeploys,
   type SyncedRun,
@@ -204,3 +202,22 @@ export {
   type RefreshedRepos,
   type RefreshReposOptions,
 } from './release/refresh-repos.js';
+export {
+  CLOSE_OPERATIONS,
+  CloseFailedError,
+  closeRelease,
+  DeployInProgressError,
+  DeployNotVerifiedError,
+  type CloseOperationName,
+  type CloseOperationResult,
+  type ClosedRelease,
+  type CloseOptions,
+  type UnverifiedDeploy,
+} from './release/close.js';
+export {
+  CANCEL_OPERATIONS,
+  cancelRelease,
+  type CancelledRelease,
+  type CancelOperationName,
+  type CancelOptions,
+} from './release/cancel.js';

@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import * as adapter from '../../src/github/adapters/issues.js';
 import {
   addSubIssue,
+  closeIssue,
   createGitHubClient,
   createIssue,
   getIssue,
@@ -304,6 +305,7 @@ describe('Comments', () => {
     // The whole surface of the adapter: adding to it has to be a deliberate change here.
     expect(Object.keys(adapter).sort()).toEqual([
       'addSubIssue',
+      'closeIssue',
       'createIssue',
       'getIssue',
       'listComments',
@@ -312,5 +314,32 @@ describe('Comments', () => {
       'postComment',
       'updateIssueBody',
     ]);
+  });
+});
+
+describe('closeIssue', () => {
+  const closed = changed('issues/get', { state: 'closed', state_reason: 'not_planned' });
+
+  it('closes an open issue with the reason', async () => {
+    const { client, calls, sent } = await clientFor('issues/get', closed);
+
+    const changedIt = await settle(
+      closeIssue(client, { repo: REPO, number: 1, reason: 'not_planned' }),
+    );
+
+    expect(changedIt).toBe(true);
+    expect(calls()).toEqual([`GET ${API}/issues/1`, `PATCH ${API}/issues/1`]);
+    expect(sent[1]).toEqual({ state: 'closed', state_reason: 'not_planned' });
+  });
+
+  it('leaves an issue already closed with the reason alone', async () => {
+    const { client, calls } = await clientFor(closed);
+
+    const changedIt = await settle(
+      closeIssue(client, { repo: REPO, number: 1, reason: 'not_planned' }),
+    );
+
+    expect(changedIt).toBe(false);
+    expect(calls()).toEqual([`GET ${API}/issues/1`]);
   });
 });

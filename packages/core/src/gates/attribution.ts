@@ -1,13 +1,17 @@
 /**
- * Who ticked a sign-off box. GitHub does not record that, but it keeps every saved version of
- * an issue body with its editor. This decides who counts as an approver, so anything the
- * history does not show for certain is answered with nobody.
+ * Who ticked a box that lets a release go on: a sign-off, or a deploy that only a person can
+ * vouch for. GitHub does not record that, but it keeps every saved version of an issue body
+ * with its editor. This decides whose tick counts, so anything the history does not show for
+ * certain is answered with nobody.
  */
 import type { IssueRef } from '../github/adapters/issues.js';
 import type { GitHubClient } from '../github/client.js';
 import { readItems } from '../render/checkboxes.js';
 import { DamagedSectionError, readSection } from '../render/sections.js';
 import { gatesSectionId } from './model.js';
+
+/** The section that holds the items of an environment. */
+export type SectionOf = (environment: string) => string;
 
 /**
  * The login of who ticked a sign-off item for the fact with this fingerprint, or `undefined`
@@ -78,13 +82,18 @@ async function readVersions(client: GitHubClient, issue: IssueRef): Promise<Vers
 
 type State = 'ticked' | 'unticked' | 'unknown';
 
-function stateIn(version: Version, itemId: string, fingerprint: string): State {
+function stateIn(
+  version: Version,
+  itemId: string,
+  fingerprint: string,
+  sectionOf: SectionOf,
+): State {
   if (version.deletedAt !== null || version.diff === null) return 'unknown';
-  // `gate:<environment>:<gate-id>`: only the environment's name could hold a colon.
+  // `gate:<environment>:<gate-id>` or `deploy:<environment>:<repo>`: only the environment's name could hold a colon.
   const environment = itemId.slice(itemId.indexOf(':') + 1, itemId.lastIndexOf(':'));
   let content: string | null;
   try {
-    content = readSection(version.diff, gatesSectionId(environment));
+    content = readSection(version.diff, sectionOf(environment));
   } catch (error) {
     if (!(error instanceof DamagedSectionError)) throw error;
     return 'unknown';
@@ -98,10 +107,15 @@ function stateIn(version: Version, itemId: string, fingerprint: string): State {
  * the next one. So does a box ticked in the oldest version, which has no unticked one before
  * it.
  */
-function tickerIn(versions: Version[], itemId: string, fingerprint: string): string | undefined {
+function tickerIn(
+  versions: Version[],
+  itemId: string,
+  fingerprint: string,
+  sectionOf: SectionOf,
+): string | undefined {
   let ticker: string | undefined;
   for (const version of versions) {
-    const state = stateIn(version, itemId, fingerprint);
+    const state = stateIn(version, itemId, fingerprint, sectionOf);
     if (state === 'unknown') return undefined;
     if (state === 'unticked') return ticker;
     ticker = version.editor?.login;
@@ -109,11 +123,15 @@ function tickerIn(versions: Version[], itemId: string, fingerprint: string): str
   return undefined;
 }
 
-/** Reads the issue's edit history once, then answers from it. */
+/**
+ * Reads the issue's edit history once, then answers from it. `sectionOf` is for an issue whose
+ * boxes are not gates.
+ */
 export async function tickersFromEditHistory(
   client: GitHubClient,
   issue: IssueRef,
+  sectionOf: SectionOf = gatesSectionId,
 ): Promise<TickerOf> {
   const versions = await readVersions(client, issue);
-  return (itemId, fingerprint) => tickerIn(versions, itemId, fingerprint);
+  return (itemId, fingerprint) => tickerIn(versions, itemId, fingerprint, sectionOf);
 }

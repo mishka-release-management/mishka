@@ -9,7 +9,7 @@ import {
 import type { Command } from 'commander';
 import { readCentralConfig } from '../central-config.js';
 import type { CliContext } from '../context.js';
-import { InterruptedError } from '../errors.js';
+import { interruptible } from '../interrupt.js';
 import { requireMetaRepo } from '../meta-repo.js';
 import { printableJson, printableLine } from '../output.js';
 import type { Execute } from '../program.js';
@@ -30,33 +30,6 @@ const promotedLines = ({ version, from, to, gates, deploy }: PromotedRelease): s
     : [`  ${from} has no gates`]),
   `Deploy checklist: ${deploy.url}`,
 ];
-
-/** Runs the promotion, passing Ctrl-C on to any hook and saying how to carry on. */
-async function interruptible(
-  { signals }: CliContext,
-  again: string,
-  promote: (signal: AbortSignal) => Promise<PromotedRelease>,
-): Promise<PromotedRelease> {
-  const controller = new AbortController();
-  const stop = () => controller.abort();
-  signals.on('SIGINT', stop);
-  signals.on('SIGTERM', stop);
-  signals.on('SIGHUP', stop);
-  try {
-    return await promote(controller.signal);
-  } catch (error) {
-    if (controller.signal.aborted) throw new InterruptedError(`Stopped. ${again}`);
-    // A GitHub error may have left the promotion partly written.
-    if ((error as { exitCode?: number }).exitCode === 2) {
-      (error as Error).message += `\n${again}`;
-    }
-    throw error;
-  } finally {
-    signals.off('SIGINT', stop);
-    signals.off('SIGTERM', stop);
-    signals.off('SIGHUP', stop);
-  }
-}
 
 export async function promote(
   environment: string,

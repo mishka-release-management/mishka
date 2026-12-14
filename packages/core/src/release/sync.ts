@@ -75,16 +75,31 @@ const mismatchKey = (repo: string, environment: string, sha: string) =>
   JSON.stringify([repo, environment, sha]);
 
 /**
+ * A deploy run that has not completed. `environment` is null while no deployment says where it
+ * goes, as during the jobs before the deploy job.
+ */
+export interface PendingRun {
+  repo: string;
+  environment: string | null;
+  runUrl: string;
+}
+
+/** The environment as `mishka.yml` writes it: GitHub does not tell names apart by case. */
+const configured = (config: ResolvedConfig, environment: string) =>
+  config.environments.find(({ name }) => name.toLowerCase() === environment.toLowerCase())?.name;
+
+/**
  * The completed deploy runs since `since` that can be placed in one of `environments`, oldest
- * first, and a warning for each completed run that cannot.
+ * first, a warning for each completed run that cannot, and the runs still going.
  */
 async function findRuns(
   client: GitHubClient,
   config: ResolvedConfig,
   { manifest, version }: OpenRelease,
   { since, environments }: { since: string; environments: string[] },
-): Promise<{ found: Found[]; warnings: string[] }> {
+): Promise<{ found: Found[]; warnings: string[]; pending: PendingRun[] }> {
   const found: Found[] = [];
+  const pending: PendingRun[] = [];
   const warnings: string[] = [];
 
   for (const { name, repo, deploy } of config.repos) {
@@ -96,7 +111,12 @@ async function findRuns(
     }
     const runs = await listWorkflowRunsSince(client, { repo, workflow: deploy.workflow, since });
     for (const run of runs) {
-      if (run.status !== 'completed') continue;
+      if (run.status !== 'completed') {
+        const goes = run.environment;
+        const environment = goes === null ? null : (configured(config, goes) ?? goes);
+        pending.push({ repo: name, environment, runUrl: run.url });
+        continue;
+      }
       const where = `${name}: run ${run.id}`;
       if (run.environment === null) {
         warnings.push(
@@ -105,9 +125,7 @@ async function findRuns(
         );
         continue;
       }
-      // GitHub does not tell environment names apart by case.
-      const named = run.environment.toLowerCase();
-      const known = config.environments.find((other) => other.name.toLowerCase() === named)?.name;
+      const known = configured(config, run.environment);
       if (known === undefined || !environments.includes(known)) {
         const why =
           known === undefined ? 'mishka.yml does not list' : 'the release has not reached';
@@ -121,7 +139,7 @@ async function findRuns(
   }
 
   found.sort((a, b) => a.run.updatedAt.localeCompare(b.run.updatedAt) || a.run.id - b.run.id);
-  return { found, warnings };
+  return { found, warnings, pending };
 }
 
 /**
@@ -197,6 +215,21 @@ function newEvents(
 }
 
 /**
+ * The last record of each run, in the order the runs finished, which is not the order they were
+ * recorded in when a long run outlasts a later one. For a run that is not listed as completed
+ * now, such as one being run again, when it was recorded stands in.
+ */
+function inFinishOrder(recorded: AuditEvent[], found: Found[]): DeployRun[] {
+  const latest = new Map<string, DeployRun>();
+  for (const event of recorded) {
+    if (event.type === 'deploy.run') latest.set(runKey(event.repo, event.run_id), event);
+  }
+  const finished = new Map(found.map(({ repo, run }) => [runKey(repo, run.id), run.updatedAt]));
+  const when = ([key, event]: [string, DeployRun]) => Date.parse(finished.get(key) ?? event.at);
+  return [...latest].sort((a, b) => when(a) - when(b)).map(([, event]) => event);
+}
+
+/**
  * What this sync shows on each Deploy item. It is ticked when a run recorded just now deployed
  * the manifest SHA successfully. It is warned about from a run of another SHA until a later run
  * of the manifest SHA succeeds: a failed one leaves the other SHA deployed.
@@ -207,20 +240,8 @@ function itemStates(
   found: Found[],
   newRuns: SyncedRun[],
 ): Map<string, DeployItemState> {
-  // The last record of each run.
-  const latest = new Map<string, DeployRun>();
-  for (const event of recorded) {
-    if (event.type === 'deploy.run') latest.set(runKey(event.repo, event.run_id), event);
-  }
-  const finished = new Map(found.map(({ repo, run }) => [runKey(repo, run.id), run.updatedAt]));
-  // In the order the runs finished, which is not the order they were recorded in when a long
-  // run outlasts a later one. For a run that is not listed as completed now, such as one being
-  // run again, when it was recorded stands in.
-  const when = ([key, event]: [string, DeployRun]) => Date.parse(finished.get(key) ?? event.at);
-  const ordered = [...latest].sort((a, b) => when(a) - when(b)).map(([, event]) => event);
-
   const warnings = new Map<string, string>();
-  for (const { repo, environment, sha, conclusion } of ordered) {
+  for (const { repo, environment, sha, conclusion } of inFinishOrder(recorded, found)) {
     const released = manifest.repos[repo]?.sha;
     if (released === undefined) continue;
     const id = `deploy:${environment}:${repo}`;
@@ -254,6 +275,19 @@ export async function syncDeploys(
   release: OpenRelease,
   options: SyncDeploysOptions,
 ): Promise<SyncedDeploys> {
+  return (await recordDeploys(client, config, release, options)).synced;
+}
+
+/**
+ * `syncDeploys`, also returning every recorded run as it now stands, the last to finish last,
+ * and the runs still going, for `close` to judge what is deployed.
+ */
+export async function recordDeploys(
+  client: GitHubClient,
+  config: ResolvedConfig,
+  release: OpenRelease,
+  options: SyncDeploysOptions,
+): Promise<{ synced: SyncedDeploys; deploys: DeployRun[]; pending: PendingRun[] }> {
   const { repo, issue, manifest, version } = release;
   const { at, actor, bot } = options;
   const parent = { repo, number: issue.number };
@@ -280,7 +314,7 @@ export async function syncDeploys(
     throw new ReleaseUsageError(`Release ${version} has no release.opened event; ${resume}`);
   }
 
-  const { found, warnings } = await findRuns(client, config, release, {
+  const { found, warnings, pending } = await findRuns(client, config, release, {
     since: opened.at,
     environments,
   });
@@ -319,7 +353,7 @@ export async function syncDeploys(
     }
   }
 
-  return {
+  const synced: SyncedDeploys = {
     version,
     issue: { number: issue.number, url: issue.url },
     deploy: { number: deploy.number, url: deploy.url },
@@ -328,4 +362,5 @@ export async function syncDeploys(
     warnings,
     ignored: read.ignored,
   };
+  return { synced, deploys: inFinishOrder([...recorded, ...events], found), pending };
 }

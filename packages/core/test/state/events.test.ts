@@ -115,6 +115,31 @@ const EXAMPLES: [AuditEvent, string][] = [
     'Tagged **api** `def4567` as `rel/1.4.0`.',
   ],
   [
+    {
+      v: 1,
+      type: 'release.closed',
+      version: '1.4.0',
+      tags: [
+        { repo: 'api', tag: 'rel/1.4.0', sha: SHA },
+        { repo: 'web', tag: 'rel/1.4.0', sha: OLD_SHA },
+      ],
+      at,
+      actor: 'alice',
+    },
+    'Release **1.4.0** closed. Tagged **api** `def4567` as `rel/1.4.0` and **web** `abc1234` as `rel/1.4.0`.',
+  ],
+  [
+    {
+      v: 1,
+      type: 'release.cancelled',
+      version: '1.4.0',
+      reason: 'Blocking bug in payments',
+      at,
+      actor: 'alice',
+    },
+    'Release **1.4.0** cancelled: Blocking bug in payments.',
+  ],
+  [
     { v: 1, type: 'backmerge.required', repo: 'api', commits: [SHA, OLD_SHA, SHA], at },
     '**api** needs a backmerge: 3 commits are missing from the source branch.',
   ],
@@ -311,6 +336,20 @@ describe('Audit events', () => {
   });
 
   // The stored format: comments already posted must stay readable.
+  it('Closed event', () => {
+    const tags = [{ repo: 'demo-api', tag: 'rel/1.4.0', sha: SHA }];
+    const event = { v: 1 as const, type: 'release.closed' as const, version: '1.4.0', tags, at };
+
+    expect(read(renderEventComment(event))).toMatchObject({ type: 'release.closed', tags });
+  });
+
+  it('Cancelled event', () => {
+    const [cancelled] = example('release.cancelled');
+    const event = { ...cancelled, reason: 'Blocking bug in payments' };
+
+    expect(read(renderEventComment(event))).toMatchObject({ reason: 'Blocking bug in payments' });
+  });
+
   it('reads a version 1 header as it was written', () => {
     const body =
       '<!-- mishka:event {"v":1,"type":"deploy.run","repo":"api","environment":"uat",' +
