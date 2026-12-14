@@ -2,6 +2,7 @@
 import type { ResolvedRepo } from '../../config/loader.js';
 import { compareRefs } from '../../github/adapters/compare.js';
 import type { GitHubClient } from '../../github/client.js';
+import { literal } from '../../render/inline.js';
 import type { PrechecksView } from '../../render/render.js';
 import { AuditEventV1, type AuditEvent } from '../../state/events.js';
 import type { BuiltinPrecheck, PrecheckItem, PrecheckOutput } from './check.js';
@@ -49,7 +50,7 @@ async function runCheck(
     }
     return { ...output, events: (output.events ?? []).map((event) => AuditEventV1.parse(event)) };
   } catch (error) {
-    const summary = `Could not run: ${reason(error)}`;
+    const summary = `Could not run: ${literal(reason(error))}`;
     return { items: [{ check: check.check, label: check.check, status: 'fail', summary }] };
   }
 }

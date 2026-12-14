@@ -10,7 +10,7 @@ import type { CentralConfig } from '../config/schema/v1.js';
 import { publishedJsonSchemas } from '../config/json-schema.js';
 import { listComments, type IssueComment, type IssueRef } from '../github/adapters/issues.js';
 import type { GitHubClient } from '../github/client.js';
-import { inline } from '../render/inline.js';
+import { escapeProse, escapeText, inline, linkDestination, plainText } from '../render/inline.js';
 import { FullSha } from './sha.js';
 
 const text = z.string().min(1);
@@ -222,11 +222,29 @@ const URL_OR_AT = /(https?:\/\/[^\s<>`"]+)|@/g;
 const noMentions = (value: string) =>
   value.replace(URL_OR_AT, (_, url: string | undefined) => url ?? '@&#8205;');
 
+/** How the prose takes each field. A field not listed is plain text. */
+const FIELDS: Record<string, (value: string) => string> = {
+  run_url: linkDestination,
+  compare_url: linkDestination,
+  // Shown in a code span, which mentions nobody and would show an escape as text.
+  tag: inline,
+  conclusion: inline,
+  summary: escapeProse,
+  // A checklist item's line as the issue body holds it: markdown, and escaped already. A `<`
+  // that is not escaped must not open a tag or a comment.
+  text: (value) =>
+    noMentions(
+      value.replace(/(\\*)</g, (found, slashes: string) =>
+        slashes.length % 2 ? found : `${slashes}&lt;`,
+      ),
+    ),
+};
+
 function describe(value: AuditEvent): string {
   const safe = JSON.parse(JSON.stringify(value), (key, field: unknown) => {
     if (typeof field !== 'string') return field;
-    // A tag is shown in a code span, which mentions nobody and would show the entity as text.
-    return inline(key === 'tag' ? field : noMentions(field));
+    const flat = field.replace(/\s+/g, ' ').trim();
+    return Object.hasOwn(FIELDS, key) ? FIELDS[key]!(flat) : escapeText(flat);
   }) as AuditEvent;
   return (PROSE[safe.type] as (event: AuditEvent) => string)(safe);
 }
@@ -236,12 +254,7 @@ export const AUDIT_EVENT_TYPES = Object.keys(PROSE) as AuditEvent['type'][];
 
 /** An event's readable prose as plain text, with its markdown emphasis and links reduced. */
 export function eventText(event: AuditEvent): string {
-  return describe(AuditEventV1.parse(event))
-    .replace(/\[([^\]]*)\]\([^)\s]*\)/g, '$1')
-    .replace(/\*\*(.+?)\*\*/g, '$1')
-    .replace(/`([^`]*)`/g, '$1')
-    .replaceAll('&#8205;', '')
-    .replaceAll('&lt;', '<');
+  return plainText(describe(AuditEventV1.parse(event)));
 }
 
 /** GitHub rejects a comment over 65,536 characters. */

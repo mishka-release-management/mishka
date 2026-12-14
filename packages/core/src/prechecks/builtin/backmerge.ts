@@ -1,5 +1,6 @@
 /** Backmerge detection: what is on the target branch that the release would undo. */
 import { compareRefs, type ComparedCommit } from '../../github/adapters/compare.js';
+import { literal } from '../../render/inline.js';
 import type { BuiltinPrecheck } from './check.js';
 import { refPath } from './commits.js';
 
@@ -7,7 +8,7 @@ import { refPath } from './commits.js';
 const LISTED = 10;
 
 const describe = ({ sha, message }: ComparedCommit) =>
-  `\`${sha.slice(0, 7)}\` ${message.split(/[\r\n]/, 1)[0]!.trim()}`.trim();
+  `\`${sha.slice(0, 7)}\` ${literal(message.split(/[\r\n]/, 1)[0]!.trim())}`.trim();
 
 export const backmergePrecheck: BuiltinPrecheck = {
   check: 'backmerge',
@@ -17,7 +18,7 @@ export const backmergePrecheck: BuiltinPrecheck = {
     const passed = (summary: string) => ({
       items: [{ check: 'backmerge', label: 'Backmerge', status: 'pass' as const, summary }],
     });
-    const nothing = `Nothing to merge back from ${repo.target}`;
+    const nothing = `Nothing to merge back from ${literal(repo.target)}`;
     if (comparison.behindBy === 0) return passed(nothing);
 
     // The other way round: the commits of the target that the frozen SHA lacks, oldest first.
@@ -30,7 +31,7 @@ export const backmergePrecheck: BuiltinPrecheck = {
     if (commits.length === 0) return passed(nothing);
     // Merging the source into the target leaves commits that change nothing the source lacks.
     if (files.length === 0) {
-      return passed(`Only merge commits on ${repo.target}; nothing to merge back`);
+      return passed(`Only merge commits on ${literal(repo.target)}; nothing to merge back`);
     }
 
     const shas = commits.map((commit) => commit.sha);
@@ -43,7 +44,7 @@ export const backmergePrecheck: BuiltinPrecheck = {
           check: 'backmerge',
           label: 'Backmerge required',
           status: 'manual',
-          summary: `${count} on ${repo.target} missing from ${repo.source}: ${listed}${rest}`,
+          summary: `${count} on ${literal(repo.target)} missing from ${literal(repo.source)}: ${listed}${rest}`,
           // A new hotfix changes the fact, which unticks the box.
           fact: [...shas].sort().join(','),
           url: `https://github.com/${repo.repo}/compare/${sha}...${refPath(repo.target)}`,

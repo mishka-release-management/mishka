@@ -13,14 +13,14 @@ _Unlocks when the {{previous}} gates pass._
 {{^locked}}
 {{#steps}}
 
-**{{label}}**
+**Step {{number}}{{#parallel}} (parallel){{/parallel}}**
 
 {{#repos}}
 {{#skipped}}
 - {{name}}: No changes, skipped{{#warning}} — **Warning:** {{.}}{{/warning}}
 {{/skipped}}
 {{^skipped}}
-- [{{#ticked}}x{{/ticked}}{{^ticked}} {{/ticked}}] <!-- mishka:item {{id}} {{fingerprint}} --> {{#workflowUrl}}[{{name}}]({{.}}){{/workflowUrl}}{{#workflow}}: run {{.}}{{#inputs}}{{lead}} {{input}}{{/inputs}}{{/workflow}}{{^workflowUrl}}{{name}}: no deploy workflow configured{{/workflowUrl}}{{#warning}} — **Warning:** {{.}}{{/warning}}
+- [{{#ticked}}x{{/ticked}}{{^ticked}} {{/ticked}}] <!-- mishka:item {{{id}}} {{fingerprint}} --> {{#workflowUrl}}[{{name}}]({{.}}){{/workflowUrl}}{{#workflow}}: run {{.}}{{#inputs}}{{lead}} {{input}}{{/inputs}}{{/workflow}}{{^workflowUrl}}{{name}}: no deploy workflow configured{{/workflowUrl}}{{#warning}} — **Warning:** {{.}}{{/warning}}
 {{/skipped}}
 {{/repos}}
 {{/steps}}

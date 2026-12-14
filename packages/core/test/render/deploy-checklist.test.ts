@@ -195,6 +195,6 @@ describe('deploy checklist with recorded runs', () => {
   it('escapes what a warning holds', () => {
     const content = rendered(new Map([['deploy:uat:api', { warning: '<!-- @acme' }]]));
 
-    expect(content).toContain('**Warning:** &lt;!-- @&#8205;acme');
+    expect(content).toContain('**Warning:** \\<\\!-- @&#8205;acme');
   });
 });

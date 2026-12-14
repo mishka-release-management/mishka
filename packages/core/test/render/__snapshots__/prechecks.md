@@ -12,7 +12,7 @@ The checks for each repository. Tick a manual item once you have verified it.
 ### web
 
 - **Fail:** Backmerge: 1 commit on main is missing
-- **Warning:** Env keys: PAYMENTS_URL is new
+- **Warning:** Env keys: PAYMENTS\_URL is new
 <!-- mishka:end precheck:web -->
 <!-- mishka:begin precheck:worker -->
 ### worker

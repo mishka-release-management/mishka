@@ -84,20 +84,20 @@ describe('checkbox state', () => {
     const result = rerender(body, renderSections('prechecks', after));
 
     expect(result.body).toContain('- [ ] <!-- mishka:item precheck:api:migrations ');
-    expect(result.body).toContain('0007_add_retries.sql, 0008_index_orders.sql');
+    expect(result.body).toContain('0007\\_add\\_retries.sql, 0008\\_index\\_orders.sql');
     expect(result.event).toEqual({
       v: 1,
       type: 'checklist.changed',
       section: 'precheck:api',
       reset: [
-        { item: 'precheck:api:migrations', text: 'Migrations reviewed: 0007_add_retries.sql' },
+        { item: 'precheck:api:migrations', text: 'Migrations reviewed: 0007\\_add\\_retries.sql' },
       ],
       removed: [],
       at,
       actor: 'ada',
     });
     expect(renderEventComment(result.event!)).toContain(
-      'was reset because what it checks changed: Migrations reviewed: 0007_add_retries.sql.',
+      'was reset because what it checks changed: Migrations reviewed: 0007\\_add\\_retries.sql.',
     );
     // Running it again records nothing and writes nothing.
     expect(rerender(result.body, renderSections('prechecks', after))).toEqual({
@@ -196,6 +196,9 @@ describe('checkbox state', () => {
   it.each([
     ['plain text', 'y'.repeat(400), /y…$/],
     ['a code span cut open', `${'y'.repeat(150)} \`@acme/web ${'z'.repeat(100)}\``, /y…$/],
+    ['an escaped backtick', `\\\`${'y'.repeat(400)}`, /y…$/],
+    ['an escape cut in half', `${'y'.repeat(198)}\\_${'z'.repeat(10)}`, /y…$/],
+    ['an entity cut in half', `${'y'.repeat(195)}#&#8288;1${'z'.repeat(10)}`, /y#…$/],
     ['no text', '', /^a$/],
   ])('records %s as a short excerpt', (_name, text, expected) => {
     const body = `<!-- mishka:begin s -->\n- [x] <!-- mishka:item a 0123456789ab --> ${text}\n<!-- mishka:end s -->`;
@@ -205,7 +208,7 @@ describe('checkbox state', () => {
     const [removed] = (event as Extract<typeof event, { type: 'checklist.changed' }>)!.removed;
     expect(removed!.text).toMatch(expected);
     expect(removed!.text.length).toBeLessThanOrEqual(200);
-    expect(removed!.text).not.toContain('`');
+    expect(removed!.text.replaceAll('\\`', '')).not.toContain('`');
   });
 
   it('Property test', () => {

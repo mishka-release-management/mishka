@@ -295,7 +295,7 @@ describe('Audit events', () => {
     expect(header!.indexOf('-->')).toBe(header!.length - 3);
     expect(header!.slice(4)).not.toContain('<');
     expect(visible).toBe(
-      '@alice waived gate **cr-approved** in prod: uat --> prod &lt;!-- skip second line.',
+      '@alice waived gate **cr-approved** in prod: uat --\\> prod \\<\\!-- skip second line.',
     );
     expect(read(body)).toEqual(event);
   });
@@ -316,10 +316,33 @@ describe('Audit events', () => {
 
     expect(body.split('\n')[1]).toBe(
       'Precheck **backmerge** for **api** needs a manual check: ' +
-        `bump @&#8205;types/node for @&#8205;alice, see ${url}.`,
+        'bump @&#8205;types/node for @&#8205;alice, see ' +
+        'https:&#8288;//github.com/mishka-demo/api/tree/@&#8205;scope/pkg.',
     );
     expect(read(body)).toEqual(event);
     expect(eventText(event)).toContain('bump @types/node for @alice');
+  });
+
+  it('escapes the markdown in text a person or GitHub wrote, once', () => {
+    const [waived] = example('gate.waived');
+    const event = { ...waived, reason: 'see [x](https://evil.example) for #12, *now*' };
+
+    const body = renderEventComment(event);
+
+    expect(body.split('\n')[1]).toContain(
+      'see \\[x\\]\\(https:&#8288;//evil.example\\) for #&#8288;12, \\*now\\*.',
+    );
+    expect(read(body)).toEqual(event);
+    expect(eventText(event)).toContain(event.reason);
+  });
+
+  it('does not escape a checklist line a second time', () => {
+    const [changed] = example('checklist.changed');
+    const item = { item: 'a', text: '\\<b\\> \\*x\\* <!-- y' };
+    const event = { ...changed, reset: [item], removed: [] };
+
+    expect(renderEventComment(event).split('\n')[1]).toContain('\\<b\\> \\*x\\* &lt;!-- y.');
+    expect(eventText(event)).toContain('<b> *x* <!-- y');
   });
 
   it('keeps a tag with an @ as it is, since a code span mentions nobody', () => {
