@@ -1,29 +1,35 @@
 /**
  * Closing a release. Every check comes before the first write that ends it: the release is in
- * its last environment, every gate there has passed, each changed repo's last deploy there is a
- * successful run of its manifest SHA, and no release tag is on another commit. Then come named
+ * its last environment, every gate there has passed, no changed repo is being deployed, each
+ * one's last deploy there is a successful run of its manifest SHA (or, with no deploy workflow,
+ * a release owner has ticked its Deploy item), and no release tag is on another commit. Then come named
  * operations, each of which can tell it has happened, so that running it again after a failure
  * finishes the job without posting or tagging anything twice.
  *
  * The release issue is closed last: until then `findOpenRelease` still finds the release.
  */
 import type { ResolvedConfig } from '../config/loader.js';
+import { isTicked, tickersFromEditHistory } from '../gates/attribution.js';
 import {
   closeIssue,
   getIssue,
   listOpenIssues,
   listSubIssues,
   postComment,
+  type IssueRef,
 } from '../github/adapters/issues.js';
 import { TagConflictError, taggedCommit } from '../github/adapters/tags.js';
 import type { GitHubClient } from '../github/client.js';
 import type { runHook } from '../prechecks/hooks.js';
+import { fingerprintOf } from '../render/render.js';
+import { readSection } from '../render/sections.js';
 import {
   isOwner,
   readIssueEvents,
   renderEventComment,
   trustFrom,
   type AuditEvent,
+  type EventTrust,
   type IgnoredComment,
 } from '../state/events.js';
 import type { OpenRelease } from './find.js';
@@ -31,7 +37,7 @@ import { GatesOpenError, gateChecker, recordGates } from './gate-check.js';
 import { PART_LABEL, partMarker } from './open.js';
 import { postReleaseBackmerge, type MissingBackmerge } from './post-release.js';
 import { ReleaseUsageError, unchangedManifest, type GateReport } from './record.js';
-import { recordDeploys } from './sync.js';
+import { recordDeploys, type PendingRun } from './sync.js';
 import { changedRepos, releaseTagName, tagShipped, type CreatedTag } from './tags.js';
 
 export const CLOSE_OPERATIONS = [
@@ -105,29 +111,32 @@ export async function releaseParts(
   ];
 }
 
-/** A changed repo whose last deploy in the last environment does not show the manifest SHA. */
+/** A changed repo that nothing shows to be deployed at its manifest SHA. */
 export interface UnverifiedDeploy {
   /** The repo's `name` in `mishka.yml`. */
   repo: string;
   manifestSha: string;
   /** What the last recorded run deployed, and how it ended; absent when there is none. */
   deployed?: { sha: string; conclusion: string; runUrl: string };
-  /** False when `mishka.yml` gives the repo no deploy workflow, so none can be recorded. */
+  /** False when `mishka.yml` gives the repo no deploy workflow, so a person vouches for it. */
   workflow: boolean;
+  /** Who ticked its Deploy item without being a release owner. */
+  tickedBy?: string;
 }
 
-function deployLine(
-  environment: string,
-  { repo, manifestSha, deployed, workflow }: UnverifiedDeploy,
-) {
+function deployLine(environment: string, unverified: UnverifiedDeploy) {
+  const { repo, manifestSha, deployed, workflow, tickedBy } = unverified;
   let found = `no successful ${environment} deploy recorded`;
-  if (deployed) {
+  if (!workflow) {
+    found = `tick the ${environment} deploy item for ${repo} once it is deployed`;
+    if (tickedBy !== undefined) {
+      found += ` (ticked by ${tickedBy}, who is not a release owner; only an owner's tick counts)`;
+    }
+  } else if (deployed) {
     found =
       deployed.conclusion === 'success'
         ? `deployed ${deployed.sha}`
         : `last deploy, of ${deployed.sha}, concluded ${deployed.conclusion}`;
-  } else if (!workflow) {
-    found += ' (mishka.yml gives it no deploy workflow)';
   }
   return `  ✗ ${repo}  ${found}  manifest ${manifestSha}`;
 }
@@ -140,7 +149,7 @@ export class DeployNotVerifiedError extends Error {
   constructor(environment: string, repos: UnverifiedDeploy[], warnings: readonly string[] = []) {
     super(
       [
-        `Cannot close the release: the last ${environment} deploy does not match the manifest.`,
+        `Cannot close the release: the ${environment} deploys do not show the manifest's SHAs.`,
         ...repos.map((repo) => deployLine(environment, repo)),
         // Environment names in them come from GitHub, so none may start a line of its own.
         ...warnings.map((warning) => `Warning: ${warning.replace(/\s+/g, ' ')}`),
@@ -148,6 +157,52 @@ export class DeployNotVerifiedError extends Error {
     );
     this.repos = repos;
   }
+}
+
+/** A changed repo is being deployed, so what is deployed is not settled. */
+export class DeployInProgressError extends Error {
+  override readonly name = 'DeployInProgressError';
+  readonly runs: PendingRun[];
+
+  constructor(runs: PendingRun[]) {
+    super(
+      runs
+        .map(
+          ({ repo, environment, runUrl }) =>
+            `${repo} has a deploy in progress (${runUrl}); run close when it finishes` +
+            (environment === null ? ' (GitHub does not say yet where it deploys)' : ''),
+        )
+        .join('\n'),
+    );
+    this.runs = runs;
+  }
+}
+
+/**
+ * Whether the Deploy item of each repo is ticked for its manifest SHA by a release owner. Only
+ * for a repo with no deploy workflow, which no run can vouch for.
+ */
+async function tickedDeploys(
+  client: GitHubClient,
+  deploy: IssueRef,
+  environment: string,
+  repos: { name: string; sha: string }[],
+  trust: EventTrust,
+): Promise<Map<string, { counts: boolean; by?: string }>> {
+  const section = `deploy:${environment}`;
+  const { body } = await getIssue(client, deploy);
+  const content = readSection(body, section) ?? '';
+  const tickerOf = await tickersFromEditHistory(client, deploy, (name) => `deploy:${name}`);
+  return new Map(
+    repos.map(({ name, sha }) => {
+      const item = `${section}:${name}`;
+      // The item's fact is the SHA, so a tick made for an earlier one does not count.
+      const fingerprint = fingerprintOf(sha);
+      if (!isTicked(content, item, fingerprint)) return [name, { counts: false }];
+      const by = tickerOf(item, fingerprint);
+      return [name, { counts: by !== undefined && isOwner(by, trust), ...(by && { by }) }];
+    }),
+  );
 }
 
 export interface CloseOptions {
@@ -200,7 +255,8 @@ const sameTags = (a: CreatedTag[], b: CreatedTag[]) => {
  * @throws ReleaseUsageError when the actor is not a release owner, the release was cancelled or
  * is not in its last environment.
  * @throws GatesOpenError when a gate of the last environment is open.
- * @throws DeployNotVerifiedError when a changed repo's last deploy does not show its SHA.
+ * @throws DeployInProgressError when a changed repo has a deploy run that has not completed.
+ * @throws DeployNotVerifiedError when nothing shows a changed repo to be deployed at its SHA.
  * @throws TagConflictError when a release tag is on another commit; nothing was tagged.
  * @throws CloseFailedError naming the operation that failed or was stopped.
  */
@@ -266,7 +322,7 @@ export async function closeRelease(
     signal?.throwIfAborted();
 
     // 1. Record the deploy runs, so that what is judged is current.
-    const { synced, deploys } = await recordDeploys(client, config, release, {
+    const { synced, deploys, pending } = await recordDeploys(client, config, release, {
       at,
       actor,
       ...(bot !== undefined && { bot }),
@@ -280,21 +336,31 @@ export async function closeRelease(
     unchangedManifest(current, release);
     await checker.passed(last, current.body);
 
-    // 3. What is deployed.
+    // 3. What is deployed. A run whose environment is not known yet may be headed for the last.
+    const running = pending.filter(
+      ({ repo: name, environment }) =>
+        (environment === null || environment === last) &&
+        shipped.some((other) => other.name === name),
+    );
+    if (running.length) throw new DeployInProgressError(running);
+
+    const hasWorkflow = (name: string) =>
+      config.repos.some((other) => other.name === name && other.deploy);
+    const manual = shipped.filter(({ name }) => !hasWorkflow(name));
+    const ticks = manual.length
+      ? await tickedDeploys(client, { repo, number: synced.deploy.number }, last, manual, trust)
+      : new Map<string, { counts: boolean; by?: string }>();
     const unverified = shipped.flatMap(({ name, sha }): UnverifiedDeploy[] => {
+      const missing = { repo: name, manifestSha: sha };
+      if (!hasWorkflow(name)) {
+        const { counts, by } = ticks.get(name)!;
+        if (counts) return [];
+        return [{ ...missing, workflow: false, ...(by !== undefined && { tickedBy: by }) }];
+      }
       const run = deploys.findLast((other) => other.repo === name && other.environment === last);
       if (run?.conclusion === 'success' && run.sha === sha) return [];
-      const workflow = config.repos.some((other) => other.name === name && other.deploy);
-      return [
-        {
-          repo: name,
-          manifestSha: sha,
-          workflow,
-          ...(run && {
-            deployed: { sha: run.sha, conclusion: run.conclusion, runUrl: run.run_url },
-          }),
-        },
-      ];
+      const deployed = run && { sha: run.sha, conclusion: run.conclusion, runUrl: run.run_url };
+      return [{ ...missing, workflow: true, ...(deployed && { deployed }) }];
     });
     if (unverified.length) throw new DeployNotVerifiedError(last, unverified, warnings);
 
@@ -307,17 +373,19 @@ export async function closeRelease(
           tag: tagName,
           existingSha,
           requestedSha: sha,
-          advice: 'Nothing was tagged. Delete the stray tag on purpose, or cancel the release',
+          advice: recorded.some((event) => event.type === 'tag.created' && event.tag === tagName)
+            ? 'Nothing new was tagged. Delete the tag on purpose, then run "mishka close" again'
+            : 'Nothing was tagged. Delete the stray tag on purpose, or cancel the release',
         });
       }
     }
   }
 
-  /** Read again just before a step that cannot be taken back. */
+  /** Read again just before a step that cannot be taken back, the release issue last. */
   async function stillClosable(): Promise<AuditEvent[]> {
-    unchangedManifest(await getIssue(client, ref), release);
     const now = await events();
     notCancelled(now);
+    unchangedManifest(await getIssue(client, ref), release);
     return now;
   }
 

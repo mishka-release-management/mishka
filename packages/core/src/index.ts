@@ -178,6 +178,7 @@ export { promoteRelease, type PromotedRelease, type PromoteOptions } from './rel
 export { waiveGate, type WaivedGate, type WaiveOptions } from './release/waive.js';
 export {
   syncDeploys,
+  type PendingRun,
   type SyncDeploysOptions,
   type SyncedDeploys,
   type SyncedRun,
@@ -205,6 +206,7 @@ export {
   CLOSE_OPERATIONS,
   CloseFailedError,
   closeRelease,
+  DeployInProgressError,
   DeployNotVerifiedError,
   type CloseOperationName,
   type CloseOperationResult,

@@ -21,6 +21,13 @@
 
 - [x] 5.1 Export them, add changesets for core and cli, and run `pnpm lint`, `pnpm typecheck`, `pnpm test`, `pnpm schemas` (no diff) and `openspec validate close-and-cancel --strict`; verify all pass
 
+## 6. Review changes
+
+- [x] 6.1 Verify a repo with no deploy workflow by an owner's tick; test "Close a repo with no deploy workflow"
+- [x] 6.2 Refuse while a deploy is running; test "Close while a deploy is running"
+- [x] 6.3 Refuse to cancel once release tags exist; test "Cancel after tagging"
+- [x] 6.4 Stop before tagging when the manifest was revised; test "Manifest revised before tagging"
+
 ## Workflow follow-up
 
 - Archive after merge. #42's idempotency harness covers close.

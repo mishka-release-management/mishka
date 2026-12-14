@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { cancelRelease, closeRelease, type CancelOptions } from '../../src/index.js';
+import { SHAS } from '../helpers/fake-github.js';
 import { NOW, openedRelease, type Opened } from '../helpers/releases.js';
 
 const REASON = 'Blocking bug in payments';
@@ -50,6 +51,41 @@ describe('cancelRelease', () => {
 
     await expect(cancel(opened)).rejects.toThrow('already closed');
     expect(opened.github.writes).toEqual([]);
+  });
+
+  const tagged = 'release tags already exist; finish with mishka close';
+
+  it('Cancel after tagging', async () => {
+    const opened = await openedRelease();
+    opened.comment({
+      v: 1,
+      type: 'tag.created',
+      repo: 'api',
+      tag: 'rel/1.4.0',
+      sha: SHAS['api']!,
+      at: NOW,
+      actor: 'octocat',
+    });
+
+    await expect(cancel(opened)).rejects.toThrow(tagged);
+    expect(opened.github.writes).toEqual([]);
+  });
+
+  it('refuses for a tag whose tag.created was never posted', async () => {
+    const opened = await openedRelease();
+    opened.github.tags['worker'] = { 'rel/1.4.0': SHAS['worker']! };
+
+    await expect(cancel(opened)).rejects.toThrow(tagged);
+    expect(opened.github.writes).toEqual([]);
+  });
+
+  it('is not blocked by a stray tag on a commit the release never held', async () => {
+    const opened = await openedRelease();
+    opened.github.tags['api'] = { 'rel/1.4.0': 'e'.repeat(40) };
+
+    await cancel(opened);
+
+    expect(closedIssues(opened)).toEqual(NOT_PLANNED);
   });
 
   it('keeps the first reason and posts it once when run again', async () => {

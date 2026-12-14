@@ -62,3 +62,16 @@ The reason must be non-blank (the CLI asks for `--reason`). Operations: `post-ca
 ## Risks / Trade-offs
 
 - [Close writes sync records before it may refuse] → They're accurate records of deploys either way.
+
+## As built
+
+Where this differs from the sections above, this section holds.
+
+- **Repos with no deploy workflow.** No run can show what such a repo has deployed. A tick on its `deploy:<env>:<repo>` item in the last environment counts instead, when the item's fingerprint is of the manifest SHA and the edit history shows that a release owner ticked it, as only owners can vouch for something a permanent tag depends on. Otherwise close says to tick it.
+- **Deploys still running.** Close refuses with `DeployInProgressError` while a changed repo has a run, created since the release opened, that has not completed and deploys to the last environment or to none GitHub can name yet (the jobs before the deploy job).
+- **Cancel after tagging.** Cancel refuses once the release has its final tag: a trusted `tag.created` names it, or it is on a changed repo at a SHA the manifest has held, which covers a close that stopped before posting. A stray tag on any other commit does not block cancel. A cancellation already recorded is still finished.
+- **Revision during close.** The release issue is read again right before the `tag` operation, and before `post-closed`. A change stops close with exit code 1.
+- **Tag conflicts** are checked for every changed repo before any write. After a revision that left tags on earlier SHAs, they have to be deleted on purpose before close can finish.
+- Close refuses a release recorded as cancelled. Once `release.closed` is recorded, running it again only closes the issues, and refuses if the manifest no longer matches the listed tags.
+- The "latest" deploy run is the one that finished last. A rerun posts any `tag.created` that an interrupted run left out. Cancel also closes a sub-issue that `open` made but did not link.
+

@@ -4,7 +4,7 @@
 
 ### Requirement: Close and cancel
 
-`mishka close` SHALL finish a release only when gates pass and deployed SHAs match the manifest; `mishka cancel` SHALL end it without tags and record why.
+`mishka close` SHALL finish a release only when gates pass, no deploy of a changed repo is running in the last environment and deployed SHAs match the manifest, where a release owner's tick on the Deploy item stands for a repo with no deploy workflow; `mishka cancel` SHALL end it without tags and record why, and SHALL refuse once release tags exist.
 
 #### Scenario: Close a completed release
 - **GIVEN** every prod gate has passed
@@ -37,3 +37,23 @@
 - **GIVEN** close stopped after creating the tags
 - **WHEN** I run "mishka close" again
 - **THEN** it finishes without creating or posting anything twice
+
+#### Scenario: Close a repo with no deploy workflow
+- **GIVEN** demo-worker has no deploy workflow
+- **WHEN** I run "mishka close"
+- **THEN** it exits with code 1 and says to tick the prod deploy item for demo-worker until a release owner has ticked it for the manifest SHA
+
+#### Scenario: Close while a deploy is running
+- **GIVEN** a prod deploy run of demo-api has not completed
+- **WHEN** I run "mishka close"
+- **THEN** it exits with code 1, names the run URL and creates no tags
+
+#### Scenario: Cancel after tagging
+- **GIVEN** the release tag exists on a changed repo
+- **WHEN** I run "mishka cancel"
+- **THEN** it exits with code 1 and says to finish with "mishka close"
+
+#### Scenario: Manifest revised before tagging
+- **GIVEN** the manifest revision changes after close's checks
+- **WHEN** close reaches tagging
+- **THEN** it exits with code 1, creates no tags and says to run close again

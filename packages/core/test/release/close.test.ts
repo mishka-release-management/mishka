@@ -2,8 +2,10 @@ import { describe, expect, it } from 'vitest';
 import {
   CloseFailedError,
   closeRelease,
+  DeployInProgressError,
   DeployNotVerifiedError,
   GatesOpenError,
+  parseManifest,
   promoteRelease,
   readItems,
   readSection,
@@ -12,9 +14,10 @@ import {
   reviseManifest,
   TagConflictError,
   waiveGate,
+  writeManifest,
   type CloseOptions,
 } from '../../src/index.js';
-import { SHAS, type FakeRun } from '../helpers/fake-github.js';
+import { META, SHAS, type FakeRun } from '../helpers/fake-github.js';
 import { NOW, openedRelease, type Opened } from '../helpers/releases.js';
 
 const LATER = '2026-12-13T15:00:00.000Z';
@@ -262,12 +265,108 @@ describe('closeRelease', () => {
     expectNotEnded(opened);
   });
 
-  it('says so when a changed repo has no deploy workflow', async () => {
-    const opened = await ready(
-      CONFIG.replace('main, deploy: { workflow: deploy.yml } }\ndeploy', 'main }\ndeploy'),
+  /** `worker` has no deploy workflow. */
+  const BY_HAND = CONFIG.replace(
+    'main, deploy: { workflow: deploy.yml } }\ndeploy',
+    'main }\ndeploy',
+  );
+  /** Ticks `worker`'s prod Deploy item in the browser. */
+  const tickDeploy = ({ github }: Opened, by: string) =>
+    github.edit(3, by, (body) =>
+      body.replace('- [ ] <!-- mishka:item deploy:prod:worker', (line) =>
+        line.replace('[ ]', '[x]'),
+      ),
+    );
+  const TICK_IT = '✗ worker  tick the prod deploy item for worker once it is deployed';
+
+  it('Close a repo with no deploy workflow', async () => {
+    const opened = await ready(BY_HAND);
+    await expect(close(opened)).rejects.toThrow(DeployNotVerifiedError);
+    await expect(close(opened)).rejects.toThrow(TICK_IT);
+    expectNotEnded(opened);
+    tickDeploy(opened, 'octocat');
+
+    await close(opened);
+
+    expect(opened.github.tags['worker']).toEqual({ [TAG]: SHAS['worker'] });
+    expect(closedIssues(opened)).toEqual(COMPLETED);
+  });
+
+  it('does not count a deploy tick by someone who is not a release owner', async () => {
+    const opened = await ready(BY_HAND);
+    tickDeploy(opened, 'mallory');
+
+    await expect(close(opened)).rejects.toThrow(
+      `${TICK_IT} (ticked by mallory, who is not a release owner; only an owner's tick counts)`,
+    );
+    expectNotEnded(opened);
+  });
+
+  it('does not count a deploy tick made for an earlier SHA', async () => {
+    const opened = await ready(BY_HAND);
+    tickDeploy(opened, 'octocat');
+    opened.github.heads['worker'] = OTHER;
+    await reviseManifest(opened.client, opened.config, await opened.release(), { at: LATER });
+    await waiveGate(opened.client, opened.config, await opened.release(), {
+      gate: 'signoff',
+      reason: 'signed off again by phone',
+      at: LATER,
+      actor: 'octocat',
+    });
+
+    await expect(close(opened)).rejects.toThrow(TICK_IT);
+    expectNotEnded(opened);
+  });
+
+  it.each([
+    ['in prod', 'prod'],
+    ['with no environment yet', null],
+  ])('Close while a deploy is running %s', async (_, environment) => {
+    const opened = await ready();
+    opened.github.runs.push(
+      deployed('api', 3, { environment, status: 'in_progress', conclusion: null }),
     );
 
-    await expect(close(opened)).rejects.toThrow('mishka.yml gives it no deploy workflow');
+    const failed = close(opened);
+
+    await expect(failed).rejects.toThrow(DeployInProgressError);
+    await expect(failed).rejects.toThrow(
+      'api has a deploy in progress (https://github.com/acme/api/actions/runs/3); ' +
+        'run close when it finishes',
+    );
+    expectNotEnded(opened);
+  });
+
+  it('closes while another environment is being deployed', async () => {
+    const opened = await ready();
+    opened.github.runs.push(
+      deployed('api', 3, { environment: 'uat', status: 'queued', conclusion: null }),
+    );
+
+    await close(opened);
+
+    expect(closedIssues(opened)).toEqual(COMPLETED);
+  });
+
+  it('Manifest revised before tagging', async () => {
+    const opened = await ready();
+    let posted = 0;
+    opened.github.failures.when = (method, path, body) => {
+      // With the gates' last record, another run writes the next revision.
+      if (posting('gate.passed')(method, path, body) && ++posted === 2) {
+        opened.github.edit(1, 'ada', (text) => {
+          const ref = { repo: META, number: 1 };
+          return writeManifest(text, { ...parseManifest(text, ref)!, rev: 2 }, ref);
+        });
+      }
+      return false;
+    };
+
+    const failed = close(opened);
+
+    await expect(failed).rejects.toMatchObject({ operation: 'tag', exitCode: undefined });
+    await expect(failed).rejects.toThrow('manifest rev 2); run it again');
+    expect(posted).toBe(2);
     expectNotEnded(opened);
   });
 

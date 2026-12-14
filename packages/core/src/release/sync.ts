@@ -75,16 +75,31 @@ const mismatchKey = (repo: string, environment: string, sha: string) =>
   JSON.stringify([repo, environment, sha]);
 
 /**
+ * A deploy run that has not completed. `environment` is null while no deployment says where it
+ * goes, as during the jobs before the deploy job.
+ */
+export interface PendingRun {
+  repo: string;
+  environment: string | null;
+  runUrl: string;
+}
+
+/** The environment as `mishka.yml` writes it: GitHub does not tell names apart by case. */
+const configured = (config: ResolvedConfig, environment: string) =>
+  config.environments.find(({ name }) => name.toLowerCase() === environment.toLowerCase())?.name;
+
+/**
  * The completed deploy runs since `since` that can be placed in one of `environments`, oldest
- * first, and a warning for each completed run that cannot.
+ * first, a warning for each completed run that cannot, and the runs still going.
  */
 async function findRuns(
   client: GitHubClient,
   config: ResolvedConfig,
   { manifest, version }: OpenRelease,
   { since, environments }: { since: string; environments: string[] },
-): Promise<{ found: Found[]; warnings: string[] }> {
+): Promise<{ found: Found[]; warnings: string[]; pending: PendingRun[] }> {
   const found: Found[] = [];
+  const pending: PendingRun[] = [];
   const warnings: string[] = [];
 
   for (const { name, repo, deploy } of config.repos) {
@@ -96,7 +111,12 @@ async function findRuns(
     }
     const runs = await listWorkflowRunsSince(client, { repo, workflow: deploy.workflow, since });
     for (const run of runs) {
-      if (run.status !== 'completed') continue;
+      if (run.status !== 'completed') {
+        const goes = run.environment;
+        const environment = goes === null ? null : (configured(config, goes) ?? goes);
+        pending.push({ repo: name, environment, runUrl: run.url });
+        continue;
+      }
       const where = `${name}: run ${run.id}`;
       if (run.environment === null) {
         warnings.push(
@@ -105,9 +125,7 @@ async function findRuns(
         );
         continue;
       }
-      // GitHub does not tell environment names apart by case.
-      const named = run.environment.toLowerCase();
-      const known = config.environments.find((other) => other.name.toLowerCase() === named)?.name;
+      const known = configured(config, run.environment);
       if (known === undefined || !environments.includes(known)) {
         const why =
           known === undefined ? 'mishka.yml does not list' : 'the release has not reached';
@@ -121,7 +139,7 @@ async function findRuns(
   }
 
   found.sort((a, b) => a.run.updatedAt.localeCompare(b.run.updatedAt) || a.run.id - b.run.id);
-  return { found, warnings };
+  return { found, warnings, pending };
 }
 
 /**
@@ -262,14 +280,14 @@ export async function syncDeploys(
 
 /**
  * `syncDeploys`, also returning every recorded run as it now stands, the last to finish last,
- * for `close` to judge what is deployed.
+ * and the runs still going, for `close` to judge what is deployed.
  */
 export async function recordDeploys(
   client: GitHubClient,
   config: ResolvedConfig,
   release: OpenRelease,
   options: SyncDeploysOptions,
-): Promise<{ synced: SyncedDeploys; deploys: DeployRun[] }> {
+): Promise<{ synced: SyncedDeploys; deploys: DeployRun[]; pending: PendingRun[] }> {
   const { repo, issue, manifest, version } = release;
   const { at, actor, bot } = options;
   const parent = { repo, number: issue.number };
@@ -296,7 +314,7 @@ export async function recordDeploys(
     throw new ReleaseUsageError(`Release ${version} has no release.opened event; ${resume}`);
   }
 
-  const { found, warnings } = await findRuns(client, config, release, {
+  const { found, warnings, pending } = await findRuns(client, config, release, {
     since: opened.at,
     environments,
   });
@@ -344,5 +362,5 @@ export async function recordDeploys(
     warnings,
     ignored: read.ignored,
   };
-  return { synced, deploys: inFinishOrder([...recorded, ...events], found) };
+  return { synced, deploys: inFinishOrder([...recorded, ...events], found), pending };
 }
