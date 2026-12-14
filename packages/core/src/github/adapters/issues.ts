@@ -111,17 +111,29 @@ export async function getIssue(client: GitHubClient, issue: IssueRef): Promise<I
  * Replaces the body if the issue is unchanged since the caller read it, and returns the issue's
  * `updatedAt` afterwards. A body that already matches is not sent again.
  *
+ * With `expectedBody`, the body text the caller read, "unchanged" means the body still is that
+ * text: a comment or label moves `updatedAt` without refusing the write, and an edit made in the
+ * same second as the read is still caught. Without it, only `updatedAt` is compared.
+ *
  * GitHub has no conditional write for issues, so the guard is checked by reading first: an edit
  * made between that read and the write is not detected.
  *
- * @throws GitHubConflictError when `guard` is not the issue's current `updatedAt`.
+ * @throws GitHubConflictError when the issue changed, as judged above.
  */
 export async function updateIssueBody(
   client: GitHubClient,
-  { repo, number, body, guard }: IssueRef & { body: string; guard: string },
+  {
+    repo,
+    number,
+    body,
+    guard,
+    expectedBody,
+  }: IssueRef & { body: string; guard: string; expectedBody?: string },
 ): Promise<string> {
   const current = await getIssue(client, { repo, number });
-  if (current.updatedAt !== guard) {
+  const stale =
+    expectedBody === undefined ? current.updatedAt !== guard : current.body !== expectedBody;
+  if (stale) {
     throw new GitHubConflictError(
       `${repo}#${number} changed after it was read (read at ${guard}, ` +
         `now ${current.updatedAt}); the body was not updated`,

@@ -84,3 +84,5 @@ export type { HookCommand, HookOutcome, RunHookOptions } from './prechecks/hooks
 export { buildDeployView } from './render/deploy-checklist.js';
 export { parseHookInput } from './prechecks/contract.js';
 export { sampleHookInput, type SampleHookOptions } from './prechecks/sample.js';
+export { IssueConflictError, UnpostedEventsError, updateIssueGuarded } from './release/guard.js';
+export type { IssueChange } from './release/guard.js';
