@@ -6,6 +6,7 @@ import { createHash } from 'node:crypto';
 import Mustache from 'mustache';
 
 import { gatesSectionId } from '../gates/model.js';
+import { escapeProse, escapeText, linkDestination } from './inline.js';
 import { ID, writeSection } from './sections.js';
 import { deploy } from './templates/deploy.js';
 import { prechecks } from './templates/prechecks.js';
@@ -116,6 +117,8 @@ export interface TestingView {
     note?: string;
     /** Said after the list, when it does not hold every pull request. */
     more?: string;
+    /** https only. Follows `more`, as a link. */
+    moreUrl?: string;
     prs: ({
       number: number;
       title: string;
@@ -166,17 +169,22 @@ export function withShas<View extends { repos: { name: string }[] }>(
 export const fingerprintOf = (fact: string) =>
   createHash('sha256').update(fact).digest('hex').slice(0, 12);
 
-/**
- * A URL as a markdown link destination: nothing in it can end the link early or start more
- * markdown. Only https is linked.
- */
-function linkTo(url: string): string {
-  if (!url.startsWith('https://')) throw new Error(`Invalid item URL "${url}"`);
-  return url.replace(
-    /[\s()<>\\`]/g,
-    (character) => `%${character.charCodeAt(0).toString(16).padStart(2, '0').toUpperCase()}`,
-  );
+/** A link destination. Only https is linked. */
+class LinkTarget {
+  readonly #url: string;
+
+  constructor(url: string) {
+    if (!url.startsWith('https://')) throw new Error(`Invalid item URL "${url}"`);
+    this.#url = linkDestination(url);
+  }
+
+  toString(): string {
+    // GitHub decodes entities in a destination, so the link still points where it did.
+    return this.#url.replaceAll('&', '&amp;').replaceAll('|', '&#124;');
+  }
 }
+
+const linkTo = (url: string | undefined) => (url === undefined ? undefined : new LinkTarget(url));
 
 /** The item with what its marker shows. An ID the reader cannot match would lose ticks. */
 function marked<Item extends CheckboxItem>(item: Item): Item & { fingerprint: string } {
@@ -202,7 +210,13 @@ const layouts: { [Kind in IssueKind]: Layout<IssueViews[Kind]> } = {
       {
         id: 'release:repos',
         template: release.repos,
-        data: { repos: repos.map((repo) => ({ ...repo, shortSha: repo.sha.slice(0, 7) })) },
+        data: {
+          repos: repos.map((repo) => ({
+            ...repo,
+            compareUrl: linkTo(repo.compareUrl),
+            shortSha: repo.sha.slice(0, 7),
+          })),
+        },
       },
       ...gates.environments.map(({ name, gates }) => ({
         id: gatesSectionId(name),
@@ -235,7 +249,12 @@ const layouts: { [Kind in IssueKind]: Layout<IssueViews[Kind]> } = {
             {
               id: 'release:backmerge',
               template: release.backmerge,
-              data: { items: backmerge.items.map(marked) },
+              data: {
+                items: backmerge.items.map((item) => ({
+                  ...marked(item),
+                  text: prose(item.text),
+                })),
+              },
             },
           ]
         : []),
@@ -252,7 +271,8 @@ const layouts: { [Kind in IssueKind]: Layout<IssueViews[Kind]> } = {
           sha,
           items: items.map((item) => ({
             ...(item.status === 'manual' ? marked(item) : item),
-            url: item.url === undefined ? undefined : linkTo(item.url),
+            url: linkTo(item.url),
+            summary: prose(item.summary),
             manual: item.status === 'manual',
             result: RESULTS[item.status],
           })),
@@ -270,9 +290,12 @@ const layouts: { [Kind in IssueKind]: Layout<IssueViews[Kind]> } = {
           locked,
           previous: environments[index - 1]?.name,
           steps: steps.map(({ number, repos }) => ({
-            label: `Step ${number}${repos.length > 1 ? ' (parallel)' : ''}`,
+            number,
+            parallel: repos.length > 1,
             repos: repos.map((repo) => ({
               ...(repo.skipped ? repo : marked(repo)),
+              workflowUrl: linkTo(repo.workflowUrl),
+              warning: prose(repo.warning),
               workflow: repo.workflow && new CodeSpan(repo.workflow),
               // `lead` is what joins an input to the text before it.
               inputs: repo.inputs?.map(({ name, value }, index) => ({
@@ -290,7 +313,12 @@ const layouts: { [Kind in IssueKind]: Layout<IssueViews[Kind]> } = {
       repos.map((repo) => ({
         id: `testing:${repo.name}`,
         template: testing.repo,
-        data: { ...repo, prs: repo.prs.map(marked) },
+        data: {
+          ...repo,
+          note: prose(repo.note),
+          moreUrl: linkTo(repo.moreUrl),
+          prs: repo.prs.map((pr) => ({ ...marked(pr), url: linkTo(pr.url) })),
+        },
       })),
   },
 };
@@ -305,7 +333,7 @@ function oneLine(value: unknown): unknown {
 
 /**
  * A value to show exactly as it is, such as something to copy. GitHub decodes no entity in a
- * code span and mentions nobody from one, so `escapeMarkdown` leaves it alone.
+ * code span and links or mentions nothing from one, so `escapeMarkdown` leaves it alone.
  */
 class CodeSpan {
   readonly #text: string;
@@ -323,6 +351,22 @@ class CodeSpan {
     return `${fence}${pad}${this.#text}${pad}${fence}`;
   }
 }
+
+/** A sentence that Mishka wrote, which may hold code spans: see `escapeProse`. */
+class Prose {
+  readonly #text: string;
+
+  constructor(text: string) {
+    this.#text = joinLines(text);
+  }
+
+  toString(): string {
+    return escapeProse(this.#text);
+  }
+}
+
+/** Nothing for no text, so that a template's `{{#…}}` stays shut. */
+const prose = (text: string | undefined) => (text ? new Prose(text) : undefined);
 
 function hasOwn(value: unknown, key: string): value is Record<string, unknown> {
   return value !== null && value !== undefined && Object.hasOwn(value as object, key);
@@ -348,28 +392,22 @@ class DataContext extends Mustache.Context {
   }
 }
 
-const ENTITIES: Record<string, string> = {
-  '&': '&amp;',
-  '<': '&lt;',
-  '>': '&gt;',
-  '|': '&#124;',
-  // A zero-width joiner after the `@` stops GitHub from notifying anyone.
-  '@': '@&#8205;',
-};
-
 /**
- * Escapes a value for markdown: it cannot form a marker or an HTML tag, end a table cell or
- * mention anyone. A value that is only a URL keeps its `@`, which the joiner would break.
- * A `CodeSpan` is already inert.
+ * Escapes a value for markdown, so that it shows as written (see `escapeText`): it cannot form
+ * a marker, markup, a link or a reference, end a table cell or mention anyone. A value of one
+ * of the classes above knows how it is written.
  */
 function escapeMarkdown(value: unknown): string {
-  if (value instanceof CodeSpan) return value.toString();
-  const text = String(value);
-  const special = /^https?:\/\/\S+$/.test(text) ? /[&<>|]/g : /[&<>|@]/g;
-  return text.replace(special, (character) => ENTITIES[character]!);
+  if (value instanceof CodeSpan || value instanceof Prose || value instanceof LinkTarget) {
+    return value.toString();
+  }
+  return escapeText(String(value));
 }
 
-/** One template with its data. Every `{{value}}` goes through `escapeMarkdown`. */
+/**
+ * One template with its data. Every `{{value}}` goes through `escapeMarkdown`. `{{{value}}}` is
+ * only for what a marker comment holds, which is checked against its grammar and read back raw.
+ */
 export function renderTemplate(template: string, data: object): string {
   return Mustache.render(template, new DataContext(data), undefined, { escape: escapeMarkdown });
 }

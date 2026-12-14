@@ -7,6 +7,7 @@ import { gatesSectionId } from '../gates/model.js';
 import { compareRefs } from '../github/adapters/compare.js';
 import type { GitHubClient } from '../github/client.js';
 import { rerenderSection } from '../render/checkboxes.js';
+import { literal } from '../render/inline.js';
 import { renderSections } from '../render/render.js';
 import {
   AuditEventV1,
@@ -109,13 +110,13 @@ export async function postReleaseBackmerge(
     const count = `${commits.length} commit${commits.length === 1 ? '' : 's'}`;
     // Merging the target may not bring this one back, so it is named.
     const lost = lacked.shipped.length
-      ? `; shipped \`${sha.slice(0, 7)}\` is not on ${source}`
+      ? `; shipped \`${sha.slice(0, 7)}\` is not on ${literal(source)}`
       : '';
     items.push({
       id: `backmerge:${name}`,
       // Another missing commit unticks the box.
       fact: [...commits].sort().join(','),
-      text: `Post-release backmerge for ${name}: merge ${target} into ${source} (${count})${lost}`,
+      text: `Post-release backmerge for ${name}: merge ${literal(target)} into ${literal(source)} (${count})${lost}`,
     });
   }
   if (!missing.length) return { missing, ignored: [] };

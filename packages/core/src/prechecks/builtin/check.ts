@@ -23,6 +23,8 @@ export interface PrecheckItem {
   label: string;
   status: 'pass' | 'fail' | 'warn' | 'manual';
   summary: string;
+  /** The summary as its section renders it, when text in it has to be marked: see `worded`. */
+  markdown?: string;
   /** Required when status is "manual": the fact whose change unticks the box. */
   fact?: string;
   /** https only. */

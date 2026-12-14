@@ -8,6 +8,7 @@ import {
   readSection,
   renderIssueBody,
   renderSections,
+  rerenderSection,
   sectionOrder,
   writeSection,
   type DeployView,
@@ -15,6 +16,8 @@ import {
   type ReleaseView,
   type TestingView,
 } from '../../src/index.js';
+import { MAX_BODY, testingBody } from '../../src/release/fit.js';
+import { literal } from '../../src/render/inline.js';
 import { fingerprintOf, renderTemplate } from '../../src/render/render.js';
 
 const compare = (repo: string) => `https://github.com/acme/${repo}/compare/main...develop`;
@@ -262,7 +265,7 @@ describe('templates', () => {
     expect(last.content).toBe(
       '### Post-release backmerge\n\n' +
         `- [ ] <!-- mishka:item backmerge:api ${fingerprintOf('sha')} --> ` +
-        'merge `abc` into &lt;!-- @&#8205;dev\n',
+        'merge `abc` into \\<\\!-- @&#8205;dev\n',
     );
   });
 
@@ -300,7 +303,7 @@ describe('templates', () => {
 
     const body = renderIssueBody('testing', view);
 
-    expect(body).toContain('&lt;!-- mishka:end testing:api --&gt;');
+    expect(body).toContain('\\<\\!-- mishka:end testing:api --\\>');
     expect(body.match(/<!-- mishka:(begin|end) [^ ]+ -->/g)).toEqual([
       '<!-- mishka:begin testing:api -->',
       '<!-- mishka:end testing:api -->',
@@ -317,14 +320,16 @@ describe('templates', () => {
       repos: [{ name: 'api', prs: [pr('api', 12, title, 'ada', url)] }],
     });
 
-    expect(body).toContain('Fix login for @&#8205;alice and @&#8205;acme/web, see #12 (by ada)');
+    expect(body).toContain(
+      'Fix login for @&#8205;alice and @&#8205;acme/web, see #&#8288;12 (by ada)',
+    );
     // The link still points where it did.
     expect(body).toContain(`[#12](${url})`);
   });
 
   it('escapes only what markdown needs', () => {
     expect(renderTemplate('{{#a}}{{b}}{{/a}}', { a: { b: `a|b & <i> /='\`"` } })).toBe(
-      `a&#124;b &amp; &lt;i&gt; /='\`"`,
+      `a&#124;b &amp; \\<i\\> /='\\\`"`,
     );
     // The escape is per render, so other users of Mustache keep theirs.
     expect(Mustache.render('{{a}}', { a: '/' })).toBe('&#x2F;');
@@ -418,5 +423,88 @@ describe('templates', () => {
     expect(() => renderIssueBody('testing', { repos: [{ name: 'my api', prs: [] }] })).toThrow(
       'Invalid section ID "testing:my api"',
     );
+  });
+});
+
+describe('Inline markdown is escaped', () => {
+  const linkTitle = 'Fix [login](https://evil.example) for #12';
+  const codeTitle = 'Use *fast* path in `parse_v2`';
+  const escapedCodeTitle = 'Use \\*fast\\* path in \\`parse\\_v2\\`';
+
+  it('Title with a link', () => {
+    const view: TestingView = { repos: [{ name: 'api', prs: [pr('api', 7, linkTitle, 'ada')] }] };
+
+    const [section] = renderSections('testing', view);
+
+    expect(section!.content).toContain(
+      `[#7](${pull(7)}) Fix \\[login\\]\\(https:&#8288;//evil.example\\) for #&#8288;12 (by ada)`,
+    );
+  });
+
+  it('Title with emphasis and code', () => {
+    // As a commit message reaches a section: through the backmerge precheck's summary.
+    const [checks] = renderSections('prechecks', {
+      repos: [
+        {
+          name: 'api',
+          items: [
+            { label: 'Backmerge', status: 'fail', summary: `\`abc1234\` ${literal(codeTitle)}` },
+          ],
+        },
+      ],
+    });
+    const [testing] = renderSections('testing', {
+      repos: [{ name: 'api', prs: [pr('api', 7, codeTitle, 'ada')] }],
+    });
+
+    expect(checks!.content).toContain(`- **Fail:** Backmerge: \`abc1234\` ${escapedCodeTitle}\n`);
+    expect(testing!.content).toContain(` ${escapedCodeTitle} (by ada)`);
+  });
+
+  it('Title with a link, in a title that is only a URL', () => {
+    const [section] = renderSections('testing', {
+      repos: [{ name: 'api', prs: [pr('api', 7, 'https://x/[a](https://evil.example)', 'ada')] }],
+    });
+
+    expect(section!.content).toContain(
+      ' https:&#8288;//x/\\[a\\]\\(https:&#8288;//evil.example\\) (by ada)',
+    );
+  });
+
+  it('keeps item IDs and links that Mishka builds as they are', () => {
+    const url = 'https://github.com/acme/my_app/pull/7';
+    const body = renderIssueBody('testing', {
+      repos: [{ name: 'my_app', prs: [pr('my_app', 7, '_x_', 'dependabot[bot]', url)] }],
+    });
+
+    expect([...readItems(readSection(body, 'testing:my_app')!).keys()]).toEqual([
+      'testing:my_app:pr-7',
+    ]);
+    expect(body).toContain(`[#7](${url}) \\_x\\_ (by dependabot\\[bot\\])`);
+  });
+
+  it('writes a section the same way each time', () => {
+    const view: TestingView = {
+      repos: [{ name: 'api', prs: [pr('api', 7, `${linkTitle} ${codeTitle} \\ & @a`, 'ada')] }],
+    };
+    const body = renderIssueBody('testing', view);
+    const [section] = renderSections('testing', view);
+
+    expect(
+      rerenderSection(body, 'testing:api', section!.content, {
+        order: sectionOrder('testing', view),
+        at: '2026-01-01T00:00:00Z',
+      }),
+    ).toEqual({ body });
+  });
+
+  it('counts the escapes against the body limit', () => {
+    const title = '_#1@'.repeat(64);
+    const prs = Array.from({ length: 400 }, (_, index) => pr('api', index + 1, title, 'ada'));
+
+    const body = testingBody({ repos: [{ name: 'api', prs }] }, { api: compare('api') });
+
+    expect(body.length).toBeLessThanOrEqual(MAX_BODY);
+    expect(body).toContain(`see the compare link: ${compare('api')}_`);
   });
 });

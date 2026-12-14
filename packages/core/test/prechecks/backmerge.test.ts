@@ -91,6 +91,22 @@ describe('backmerge detection', () => {
     expect(calls).toEqual([compareUrl(`main...${SHA}`)]);
   });
 
+  it('Title with emphasis and code', async () => {
+    const title = 'Use *fast* path in `parse_v2`';
+    const hotfix = loadFixture('compare/demo-worker-hotfix');
+    const body = structuredClone(hotfix.body) as { commits: { commit: { message: string } }[] };
+    body.commits[0]!.commit.message = title;
+
+    const { results } = await run('compare/demo-worker-behind', { ...hotfix, body });
+
+    // The record holds the message as it is; only the section escapes it.
+    expect(results.items[0]!.summary).toMatch(/` Use \*fast\* path in `parse_v2`$/);
+    expect(results.events[0]).toMatchObject({ summary: results.items[0]!.summary });
+    expect(renderEventComment(results.events[0]!).split('\n')[0]).toContain(title);
+    const [section] = renderSections('prechecks', toPrechecksView([results]));
+    expect(section!.content).toContain('` Use \\*fast\\* path in \\`parse\\_v2\\`\n');
+  });
+
   it('Only merge commits on the target', async () => {
     const { results, calls } = await run(
       'compare/demo-worker-behind',

@@ -9,7 +9,7 @@ import { join } from 'node:path';
 import type { Readable } from 'node:stream';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { z } from 'zod';
-import { inline } from '../render/inline.js';
+import { escapeText } from '../render/inline.js';
 import { AuditEventV1, type AuditEvent } from '../state/events.js';
 import { redact } from './redact.js';
 import { HookInputV1, HookResultV1, type HookInput, type HookResult } from './contract.js';
@@ -296,8 +296,9 @@ const LINE_OUTCOME = { pass: 'passed', warn: 'warning', fail: 'failed' };
 
 /** One markdown list line. A `manual` result is an unticked checkbox for a person to resolve. */
 export function hookChecklistLine({ status, label, summary }: HookOutcome): string {
-  const name = `**${inline(label)}**`;
+  const flat = (value: string) => escapeText(value.replace(/\s+/g, ' ').trim());
+  const name = `**${flat(label)}**`;
   return status === 'manual'
-    ? `- [ ] ${name}: ${inline(summary)}`
-    : `- ${name}: ${LINE_OUTCOME[status]}: ${inline(summary)}`;
+    ? `- [ ] ${name}: ${flat(summary)}`
+    : `- ${name}: ${LINE_OUTCOME[status]}: ${flat(summary)}`;
 }

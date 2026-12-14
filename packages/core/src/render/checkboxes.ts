@@ -82,11 +82,17 @@ function excerpt({ id, text }: ChecklistItem): string {
   const characters = [...text];
   if (characters.length <= MAX_TEXT) return text || id;
 
-  const cut = characters.slice(0, MAX_TEXT - 1).join('');
+  const cut = characters
+    .slice(0, MAX_TEXT - 1)
+    .join('')
+    // Half of an escape or of an entity would show as it is.
+    .replace(/&#?[0-9a-z]*$|(?<!\\)(?:\\\\)*\\$/, '');
   let open: RegExpExecArray | undefined;
-  for (const run of cut.matchAll(/`+/g)) {
-    if (!open) open = run;
-    else if (run[0].length === open[0].length) open = undefined;
+  // Outside a code span, a backslashed backtick opens none.
+  for (const run of cut.matchAll(/\\[^]|`+/g)) {
+    if (!open) {
+      if (run[0].startsWith('`')) open = run;
+    } else if (run[0].replace(/^\\/, '').length === open[0].length) open = undefined;
   }
   return `${cut.slice(0, open?.index).trimEnd()}…`;
 }
