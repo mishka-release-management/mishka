@@ -209,6 +209,17 @@ function recordedRepos(
 }
 
 /**
+ * The manifest as trusted events have it. Undefined without `release.opened` and a
+ * `manifest.revised`.
+ */
+export function recordedManifest(events: readonly AuditEvent[]): RecordedManifest | undefined {
+  const revisions = events.flatMap((event) => (event.type === 'manifest.revised' ? [event] : []));
+  const latest = revisions.at(-1);
+  if (!latest || !events.some(({ type }) => type === 'release.opened')) return undefined;
+  return { rev: latest.rev, repos: recordedRepos(revisions) };
+}
+
+/**
  * Reads what a decision is taken from: the gates of every environment, evaluated as `status`
  * evaluates them, from trusted events and ticks for the manifest's revision. No hook is run, so
  * a command gate has passed only when its pass is recorded.
@@ -250,15 +261,7 @@ export async function protectionRecord(
   const ending = events.find(
     ({ event }) => event.type === 'release.closed' || event.type === 'release.cancelled',
   )?.event.type;
-  const revisions = events.flatMap(({ event }) =>
-    event.type === 'manifest.revised' ? [event] : [],
-  );
-  const latest = revisions.at(-1);
-  const recorded = latest &&
-    events.some(({ event }) => event.type === 'release.opened') && {
-      rev: latest.rev,
-      repos: recordedRepos(revisions),
-    };
+  const recorded = recordedManifest(events.map(({ event }) => event));
 
   return {
     gates,

@@ -170,9 +170,15 @@ async function setup({
   const ticked = (count = 1) => until(() => finished().length >= count);
 
   const listed = () => sent.filter((line) => line === 'GET /app/installations').length;
-  /** Requests that change something; asking for an installation token changes nothing. */
+  /**
+   * Requests that change something. Asking for an installation token changes nothing, and nor
+   * does a GraphQL query; a mutation would still show in `github.writes`.
+   */
   const changes = () =>
-    sent.filter((line) => !line.startsWith('GET ') && !line.endsWith('/access_tokens'));
+    sent.filter(
+      (line) =>
+        !line.startsWith('GET ') && !line.endsWith('/access_tokens') && line !== 'POST /graphql',
+    );
   const events = () =>
     opened.parent.comments.map(({ author, body }) => ({
       author,
@@ -268,6 +274,46 @@ describe('Reconcile', () => {
     expect(app.errors()).toEqual([]);
     expect(app.changes()).toEqual([]);
     expect(app.github.writes).toEqual([]);
+  });
+
+  it('Reconcile records a missed tick', async () => {
+    fakeTimers();
+    const app = await setup();
+    // Ticked while the service was down: no webhook ever says so.
+    app.tick('uat');
+
+    app.start();
+    await app.ticked();
+
+    expect(app.errors()).toEqual([]);
+    const [posted, ...others] = app.ofType('gate.passed');
+    expect(others).toEqual([]);
+    expect(posted!.author).toBe(BOT);
+    expect(posted!.event).toMatchObject({ gate: 'signoff', environment: 'uat', actor: 'blaise' });
+  });
+
+  it('a failure to record gates is logged after the deploy run is recorded', async () => {
+    fakeTimers();
+    const app = await setup();
+    app.tick('uat');
+    app.run();
+    app.github.failures.when = (method, path, body) =>
+      method === 'POST' &&
+      path.endsWith('/issues/1/comments') &&
+      JSON.stringify(body).includes('gate.passed');
+
+    app.start();
+    await app.ticked();
+
+    expect(app.errors()).toHaveLength(1);
+    expect(app.errors()[0]).toContain(`Reconcile: ${KEY} gates failed:`);
+    expect(app.ofType('deploy.run')).toHaveLength(1);
+
+    // The next tick posts what was lost.
+    app.github.failures.when = undefined;
+    await vi.advanceTimersByTimeAsync(INTERVAL);
+    await app.ticked(2);
+    expect(app.ofType('gate.passed')).toHaveLength(1);
   });
 
   it('Missed deploy run', async () => {

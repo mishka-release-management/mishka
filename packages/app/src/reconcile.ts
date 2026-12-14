@@ -1,12 +1,13 @@
 /**
- * The scheduled reconcile (#59): webhooks get missed, so while a release is open it is refreshed
- * and its deploy runs are synced at startup and then once every interval, as the bot. Both are
- * idempotent, so a current record gets no writes. It keeps no state: what is open is read from
- * GitHub each time.
+ * The scheduled reconcile (#59): webhooks get missed, so while a release is open it is refreshed,
+ * its deploy runs are synced and its passed gates recorded (#55), at startup and then once every
+ * interval, as the bot. All are idempotent, so a current record gets no writes. It keeps no
+ * state: what is open is read from GitHub each time.
  */
 import { findOpenRelease, NoOpenReleaseError, type GitHubClient, type Logger } from '@mishka/core';
 import { withDeadline } from './deadline.js';
 import { describeError } from './describe.js';
+import { recordGatesAsBot } from './handlers/issues.js';
 import { refreshAsBot } from './handlers/push.js';
 import { syncAsBot } from './handlers/workflow-run.js';
 import type { ReleaseQueue } from './queue.js';
@@ -63,6 +64,17 @@ export async function reconcileRelease(
   if (!current) return gone();
   signal.throwIfAborted();
   await syncAsBot(runtime, { client, key, loaded: current, signal });
+  signal.throwIfAborted();
+  // A missed issue edit: the last tick may never have been looked at (#55).
+  try {
+    const latest = await runtime.load(client, key);
+    if (!latest) return gone();
+    signal.throwIfAborted();
+    await recordGatesAsBot(runtime, { client, key, loaded: latest, signal });
+  } catch (error) {
+    if (signal.aborted) throw error;
+    runtime.logger.error(`Reconcile: ${key} gates failed: ${describeError(error)}`);
+  }
 }
 
 /** Runs what it is given, at most `max` at a time, in the order given. */
