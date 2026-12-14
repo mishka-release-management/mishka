@@ -76,6 +76,7 @@ export const AuditEventV1 = z.discriminatedUnion('type', [
   }),
   event('gate.passed', { gate: text, environment: text, reason: prose.optional() }),
   event('gate.waived', { gate: text, environment: text, reason: prose }),
+  event('signoff.ignored', { gate: text, environment: text, by: text }),
   event('tag.created', { repo: text, tag: text, sha: FullSha }),
   event('backmerge.required', {
     repo: text,
@@ -173,6 +174,9 @@ const PROSE: Prose = {
       : `Gate **${gate}** was waived in ${environment}`;
     return `${waived}: ${sentence(reason)}`;
   },
+  'signoff.ignored': ({ gate, environment, by }) =>
+    // The zero-width joiner stops the `@` from notifying.
+    `@&#8205;${by} ticked the **${gate}** box for ${environment}, but is not an approver; the gate stays open.`,
   'tag.created': ({ repo, tag, sha }) => `Tagged **${repo}** ${shortSha(sha)} as \`${tag}\`.`,
   'checklist.changed': ({ section, reset, removed }) => {
     const ticked = (count: number) =>
