@@ -21,4 +21,18 @@ The record of this release. Mishka rewrites only its own sections, so notes adde
 | {{name}} ({{fullName}}) | \`{{shortSha}}\` | {{status}} | {{#compareUrl}}[compare]({{.}}){{/compareUrl}}{{^compareUrl}}—{{/compareUrl}} |
 {{/repos}}
 `,
+  gates: `### Gates: {{name}}
+
+{{#gates}}
+{{#signoff}}
+- [ ] <!-- mishka:item {{id}} {{fingerprint}} --> Sign-off by {{#approvers}}{{lead}}{{login}}{{/approvers}}
+{{/signoff}}
+{{^signoff}}
+- **{{label}}:** {{outcome}}{{#summary}}: {{.}}{{/summary}}
+{{/signoff}}
+{{/gates}}
+{{^gates}}
+No gates.
+{{/gates}}
+`,
 };
