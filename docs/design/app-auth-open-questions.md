@@ -22,13 +22,7 @@ These handlers are merged into develop, not main. Each writes to GitHub as the b
 | Protection rule (#58) | A deploy job waits on a protected environment | Approves or rejects the job |
 | Reconcile (#59) | Hourly | Whatever the three handlers above would have written |
 
-**Question 0: does "no write access at first" cover these?** There are three options:
-
-- **(a)** It covers only person-initiated release actions (slash commands). The bookkeeping above stays.
-- **(b)** It covers everything. The App would ship in an observe-only mode that reads and logs what it would do, plus the protection rule, which only answers GitHub.
-- **(c)** It covers everything, including the protection rule.
-
-Until this is answered, no App work goes to main.
+**Question 0: answered (Blaise, 2026-12-14).** The bookkeeping above is allowed, and Blaise called it essential. The App may refresh, sync, record gates, post audit comments and answer the protection rule. "No write access at first" means the App does not create tags, merge, promote, waive, close, cancel or run hooks. Those stay with owners in the CLI until the questions below are settled.
 
 ## Auth levels to decide
 
