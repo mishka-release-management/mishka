@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 /** `mishka-app`: reads the environment and serves the App's webhooks. */
 import { appJwtAuth, createGitHubClient, type Logger } from '@mishka/core';
+import { pushHandler } from './handlers/push.js';
 import { workflowRunHandler } from './handlers/workflow-run.js';
 import { HandlerRegistry, installationClients } from './registry.js';
 import { createRuntime } from './runtime.js';
@@ -41,7 +42,10 @@ async function main(): Promise<void> {
   const server = createServer({
     secret: required('MISHKA_WEBHOOK_SECRET'),
     // The handlers register here (#54-#58).
-    handlers: new HandlerRegistry().on('workflow_run', 'completed', workflowRunHandler(runtime)),
+    handlers: new HandlerRegistry()
+      .on('workflow_run', 'completed', workflowRunHandler(runtime))
+      // A push has no action.
+      .on('push', '*', pushHandler(runtime)),
     clientFor,
     logger,
   });

@@ -1,7 +1,15 @@
 export { withDeadline } from './deadline.js';
 export { DeliveryLog, type DeliveryLogOptions } from './deliveries.js';
 export { releaseKey, ReleaseQueue } from './queue.js';
+export { pushHandler } from './handlers/push.js';
 export { workflowRunHandler } from './handlers/workflow-run.js';
+export {
+  createHookWorkspaces,
+  type HookWorkspace,
+  type HookWorkspaces,
+  type HookWorkspacesOptions,
+  type SnapshotLimits,
+} from './workspace.js';
 export {
   createRuntime,
   keyFor,

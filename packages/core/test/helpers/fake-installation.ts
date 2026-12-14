@@ -67,6 +67,7 @@ export function fakeInstallation(repos: Record<string, FakeRepo>) {
       const content = Buffer.from(text).toString('base64');
       return [200, { type: 'file', encoding: 'base64', content }];
     }
+    if (route === '') return [200, { default_branch: 'main' }];
     if (route.startsWith('branches/')) return [200, { commit: { sha: 'a'.repeat(40) } }];
     if (route === 'issues') {
       if (repo.issuesStatus) return [repo.issuesStatus, { message: 'Failed' }];

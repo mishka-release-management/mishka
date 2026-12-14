@@ -33,8 +33,13 @@ export interface HookCommand {
 export interface RunHookOptions {
   /** Defaults to `process.cwd()`. */
   cwd?: string;
-  /** Added to `process.env`. */
+  /** Added to `baseEnv`. */
   env?: NodeJS.ProcessEnv;
+  /**
+   * What the hook's environment starts from. Defaults to `process.env`, all of it: pass this
+   * wherever the process holds secrets that a hook must not see.
+   */
+  baseEnv?: NodeJS.ProcessEnv;
   /**
    * Sent to the hook instead of `input` serialised, byte for byte as UTF-8. The caller has
    * checked that it holds `input`.
@@ -215,7 +220,7 @@ export async function runHook(
     const started = performance.now();
     const execution = await execute(hook.run, {
       cwd: options.cwd ?? process.cwd(),
-      env: { ...process.env, ...options.env, MISHKA_HOOK_INPUT: file },
+      env: { ...(options.baseEnv ?? process.env), ...options.env, MISHKA_HOOK_INPUT: file },
       stdin,
       timeoutMs: Math.min(timeoutSeconds * 1000, MAX_TIMER_MS),
       abort: options.signal,
