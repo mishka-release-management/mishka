@@ -126,3 +126,48 @@ export async function listWorkflowRunsSince(
     headSha: run.head_sha,
   }));
 }
+
+/** A run that is held, such as for a deployment protection rule or a reviewer. */
+export interface WaitingRun {
+  id: number;
+  /** The commit the run is on. */
+  headSha: string;
+}
+
+/** The runs of a repo whose status is `waiting`, newest first. */
+export async function listWaitingRuns(client: GitHubClient, repo: string): Promise<WaitingRun[]> {
+  const runs = await client.paginate(client.rest.actions.listWorkflowRunsForRepo, {
+    ...repoParams(repo),
+    status: 'waiting',
+    per_page: PAGE_SIZE,
+  });
+  return runs.map((run) => ({ id: Number(run.id), headSha: run.head_sha }));
+}
+
+/** The environments a run's jobs are held for. */
+export async function listPendingEnvironments(
+  client: GitHubClient,
+  repo: string,
+  run: number,
+): Promise<string[]> {
+  const { data } = await client.rest.actions.getPendingDeploymentsForRun({
+    ...repoParams(repo),
+    run_id: run,
+  });
+  return data.map(({ environment }) => environment.name).filter((name) => name !== undefined);
+}
+
+/** The slugs of the Apps whose custom deployment protection rule an environment has enabled. */
+export async function listCustomRuleApps(
+  client: GitHubClient,
+  repo: string,
+  environment: string,
+): Promise<string[]> {
+  const { data } = await client.rest.repos.getAllDeploymentProtectionRules({
+    ...repoParams(repo),
+    environment_name: environment,
+  });
+  return (data.custom_deployment_protection_rules ?? []).flatMap((rule) =>
+    rule.enabled === false || !rule.app?.slug ? [] : [rule.app.slug],
+  );
+}

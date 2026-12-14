@@ -12,7 +12,7 @@ import {
   readSection,
 } from '@mishka/core';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { META } from '../../core/test/helpers/fake-github.js';
+import { META, SHAS } from '../../core/test/helpers/fake-github.js';
 import { openedRelease } from '../../core/test/helpers/releases.js';
 import { pushHandler } from '../src/handlers/push.js';
 import { ReleaseQueue } from '../src/queue.js';
@@ -28,6 +28,8 @@ const OTHER_META = 'acme/broken-1-meta';
 const BROKEN_LOAD = /^GET \/repos\/acme\/broken-\d-meta$/;
 const FIX = '1'.repeat(40);
 const RUN_SHA = 'e'.repeat(40);
+const API_SHA = SHAS['demo-api']!;
+const WAITING_RUN = 77;
 const INTERVAL = 60 * 60 * 1000;
 const TIMEOUT = 5 * 60 * 1000;
 
@@ -98,6 +100,17 @@ async function setup({
   const sent: string[] = [];
   /** Set to make listing the installations fail. */
   const outage = { listing: false };
+  /** The deploy jobs held on a protection rule, in demo-api. */
+  const waiting: { run: number; sha: string; environment: string }[] = [];
+  /** The slugs of the Apps whose rule gates each environment; Mishka's gates uat. */
+  const rules: Record<string, string[]> = { uat: ['mishka'] };
+  /** Every answer the App sent to a protection rule. */
+  const answers: {
+    path: string;
+    body: { environment_name: string; state: string; comment: string };
+  }[] = [];
+  /** What GitHub says to an answer. */
+  const answering = { status: 204 };
   /** A request whose line matches waits for its gate. */
   const gates: { line: RegExp; open: Promise<void> }[] = [];
   const hold = (line: RegExp) => {
@@ -121,6 +134,37 @@ async function setup({
       response = json(201, { token: 'ghs_REDACTED', expires_at: '2099-01-01T00:00:00Z' });
     } else if (path === '/app') {
       response = json(200, { slug: 'mishka' });
+    } else if (method === 'GET' && /^\/repos\/acme\/demo-[a-z]+\/actions\/runs$/.test(path)) {
+      const held = (path.includes('demo-api') ? waiting : []).map(({ run, sha }) => ({
+        id: run,
+        head_sha: sha,
+        status: 'waiting',
+      }));
+      response = json(200, { total_count: held.length, workflow_runs: held });
+    } else if (method === 'GET' && path.endsWith('/pending_deployments')) {
+      const run = Number(path.split('/').at(-2));
+      const held = waiting.filter((job) => job.run === run);
+      response = json(
+        200,
+        held.map(({ environment }) => ({ environment: { id: 1, name: environment } })),
+      );
+    } else if (method === 'GET' && path.endsWith('/deployment_protection_rules')) {
+      const environment = path.split('/').at(-2)!;
+      const apps = (rules[environment] ?? []).map((slug) => ({
+        id: 1,
+        enabled: true,
+        app: { slug },
+      }));
+      response = json(200, {
+        total_count: apps.length,
+        custom_deployment_protection_rules: apps,
+      });
+    } else if (method === 'POST' && path.endsWith('/deployment_protection_rule')) {
+      answers.push({ path, body: JSON.parse(init?.body as string) as never });
+      response =
+        answering.status === 204
+          ? new Response(null, { status: 204 })
+          : json(answering.status, { message: 'Unprocessable Entity' });
     } else if (path === '/app/installations') {
       response = outage.listing ? json(500, { message: 'Server Error' }) : json(200, installations);
     } else if (path === '/installation/repositories') {
@@ -201,6 +245,10 @@ async function setup({
     ...opened,
     sent,
     lines,
+    waiting,
+    rules,
+    answers,
+    answering,
     hold,
     outage,
     queue,
@@ -314,6 +362,107 @@ describe('Reconcile', () => {
     await vi.advanceTimersByTimeAsync(INTERVAL);
     await app.ticked(2);
     expect(app.ofType('gate.passed')).toHaveLength(1);
+  });
+
+  describe('waiting deploys', () => {
+    const waitingJob = (app: Awaited<ReturnType<typeof setup>>, environment = 'uat') =>
+      app.waiting.push({ run: WAITING_RUN, sha: API_SHA, environment });
+
+    it('Request missed during a restart', async () => {
+      fakeTimers();
+      const app = await setup();
+      // Asked while the service was down, and never asked again.
+      waitingJob(app);
+
+      app.start();
+      await app.ticked();
+
+      expect(app.errors()).toEqual([]);
+      expect(app.answers).toEqual([
+        {
+          path: `/repos/acme/demo-api/actions/runs/${WAITING_RUN}/deployment_protection_rule`,
+          body: {
+            environment_name: 'uat',
+            state: 'approved',
+            comment: `release 1.4.0, acme/demo-api at ${API_SHA.slice(0, 7)}`,
+          },
+        },
+      ]);
+    });
+
+    it('Request missed during a restart: a deploy of the wrong commit is rejected', async () => {
+      fakeTimers();
+      const app = await setup();
+      app.waiting.push({ run: WAITING_RUN, sha: FIX, environment: 'uat' });
+
+      app.start();
+      await app.ticked();
+
+      expect(app.errors()).toEqual([]);
+      const [answer, ...others] = app.answers;
+      expect(others).toEqual([]);
+      expect(answer!.body).toMatchObject({ state: 'rejected' });
+      expect(answer!.body.comment).toContain(`expected ${API_SHA}, got ${FIX}`);
+    });
+
+    it('Nothing waiting', async () => {
+      fakeTimers();
+      const app = await setup();
+
+      app.start();
+      await app.ticked();
+
+      expect(app.errors()).toEqual([]);
+      expect(app.sent.some((line) => line === 'GET /repos/acme/demo-api/actions/runs')).toBe(true);
+      expect(app.answers).toEqual([]);
+      expect(app.changes()).toEqual([]);
+      expect(app.github.writes).toEqual([]);
+    });
+
+    it('a job that another rule holds is left alone', async () => {
+      fakeTimers();
+      const app = await setup();
+      app.rules['uat'] = ['some-other-app'];
+      waitingJob(app);
+
+      app.start();
+      await app.ticked();
+
+      expect(app.errors()).toEqual([]);
+      expect(app.changes()).toEqual([]);
+    });
+
+    it('a job already answered is not an error, and is answered once a pass', async () => {
+      fakeTimers();
+      const app = await setup();
+      app.answering.status = 422;
+      waitingJob(app);
+
+      app.start();
+      await app.ticked();
+
+      expect(app.errors()).toEqual([]);
+      expect(app.answers).toHaveLength(1);
+    });
+
+    it('a failed answer is logged, and tried again by the next pass', async () => {
+      fakeTimers();
+      const app = await setup();
+      app.answering.status = 500;
+      waitingJob(app);
+
+      app.start();
+      await app.ticked();
+      expect(app.errors()).toHaveLength(1);
+      expect(app.errors()[0]).toContain(
+        `run ${WAITING_RUN} of acme/demo-api could not be answered`,
+      );
+
+      app.answering.status = 204;
+      await vi.advanceTimersByTimeAsync(INTERVAL);
+      await app.ticked(2);
+      expect(app.answers.at(-1)!.body.state).toBe('approved');
+    });
   });
 
   it('Missed deploy run', async () => {

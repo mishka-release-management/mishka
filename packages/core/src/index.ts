@@ -133,8 +133,14 @@ export {
 } from './github/adapters/apps.js';
 export { anonymousAuth } from './github/auth.js';
 export { createTag, TagConflictError } from './github/adapters/tags.js';
-export { listWorkflowRuns, listWorkflowRunsSince } from './github/adapters/runs.js';
-export type { WorkflowRun } from './github/adapters/runs.js';
+export {
+  listCustomRuleApps,
+  listPendingEnvironments,
+  listWaitingRuns,
+  listWorkflowRuns,
+  listWorkflowRunsSince,
+} from './github/adapters/runs.js';
+export type { WaitingRun, WorkflowRun } from './github/adapters/runs.js';
 export { compareRefs } from './github/adapters/compare.js';
 export type { ChangedFile, ComparedCommit, Comparison } from './github/adapters/compare.js';
 export { closeIssue, listOpenIssues } from './github/adapters/issues.js';
