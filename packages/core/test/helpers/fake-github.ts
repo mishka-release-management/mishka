@@ -39,6 +39,8 @@ export function fakeGitHub({ repoFiles = {}, unchanged = [], pulls = {} }: FakeG
     when?: ((method: string, path: string, body: unknown) => boolean) | undefined;
   } = {};
   const heads: Record<string, string> = { ...SHAS };
+  /** Each service repo's tags, by repo name and then tag name. */
+  const tags: Record<string, Record<string, string>> = {};
 
   const save = (issue: FakeIssue, editor: string, body: string) => {
     if (body === issue.body) return;
@@ -118,6 +120,18 @@ export function fakeGitHub({ repoFiles = {}, unchanged = [], pulls = {} }: FakeG
         return [200, { type: 'file', encoding: 'base64', content }];
       }
       if (route.startsWith('git/matching-refs/')) return [200, []];
+      if (route.startsWith('git/ref/tags/')) {
+        const sha = tags[repo]?.[route.slice('git/ref/tags/'.length)];
+        if (sha === undefined) return [404, { message: 'Not Found' }];
+        return [200, { object: { type: 'commit', sha } }];
+      }
+      if (route === 'git/refs' && method === 'POST') {
+        const name = (body['ref'] as string).slice('refs/tags/'.length);
+        const own = (tags[repo] ??= {});
+        if (own[name] !== undefined) return [422, { message: 'Reference already exists' }];
+        own[name] = body['sha'] as string;
+        return [201, { ref: body['ref'], object: { type: 'commit', sha: own[name] } }];
+      }
       if (route === 'pulls') {
         return [
           200,
@@ -207,5 +221,5 @@ export function fakeGitHub({ repoFiles = {}, unchanged = [], pulls = {} }: FakeG
 
   const titled = (title: string) => issues.filter((issue) => issue.title === title);
 
-  return { fetch, issues, writes, failures, heads, titled, edit };
+  return { fetch, issues, writes, failures, heads, tags, titled, edit };
 }
