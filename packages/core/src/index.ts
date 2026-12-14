@@ -254,3 +254,13 @@ export {
   type MetaRepoIndex,
   type MetaRepoIndexOptions,
 } from './app/meta-repos.js';
+export {
+  protectionDecision,
+  protectionRecord,
+  type EnvironmentGates,
+  type ProtectionDecision,
+  type ProtectionRecord,
+  type ProtectionRequest,
+  type RecordedManifest,
+  type RecordedRepo,
+} from './release/protection.js';

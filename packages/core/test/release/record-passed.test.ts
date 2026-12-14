@@ -12,7 +12,7 @@ import {
   type RecordPassedOptions,
 } from '../../src/index.js';
 import { META } from '../helpers/fake-github.js';
-import { NOW, openedRelease } from '../helpers/releases.js';
+import { CENTRAL, NOW, openedRelease } from '../helpers/releases.js';
 
 const BOT = 'mishka[bot]';
 const REF = { repo: META, number: 1 };
@@ -24,8 +24,17 @@ const passing: NonNullable<RecordPassedOptions['runHook']> = async (hook) => ({
   durationMs: 1,
 });
 
-async function setup(options: Parameters<typeof openedRelease>[1] = {}) {
-  const opened = await openedRelease(undefined, options);
+/** An environment that only a hook judges, so that nothing but the record check can stop it. */
+const COMMAND_ONLY = CENTRAL.replace(
+  / {6}- type: signoff\n {8}approvers: \['@blaise'\]\n(?= {6}- type: command)/,
+  '',
+);
+
+async function setup({
+  central,
+  ...options
+}: Parameters<typeof openedRelease>[1] & { central?: string } = {}) {
+  const opened = await openedRelease(central, options);
   const { github, config } = opened;
   github.writer.login = BOT;
   const runHook = vi.fn(passing);
@@ -116,26 +125,28 @@ describe('recordPassedGates', () => {
     ['a SHA', (app) => app.tamper((m) => (m.repos['worker']!.sha = '1'.repeat(40)))],
     ['the revision', (app) => app.tamper((m) => (m.rev = 2))],
     ['a removed repo', (app) => app.tamper((m) => delete m.repos['worker'])],
-    [
-      'a repo marked unchanged',
-      (app) => app.tamper((m) => (m.repos['worker']!.status = 'unchanged')),
-    ],
+    ['a status', (app) => app.tamper((m) => (m.repos['worker']!.status = 'unchanged'))],
     ['the version in the title', (app) => void (app.parent.title = 'Release 9.9.9')],
-    ['a repo mishka.yml lacks', (app) => app.tamper((m) => (m.repos['x'] = m.repos['api']!))],
+    ['an added repo', (app) => app.tamper((m) => (m.repos['x'] = m.repos['api']!))],
   ])('refuses a hand edit of %s, and runs no hook for it', async (_what, edit) => {
-    const app = await setup();
+    const app = await setup({ central: COMMAND_ONLY });
     edit(app);
-    // Ticked after the edit, so that the box is for the edited release.
-    app.tick('uat');
 
-    const result = await app.record();
+    await expect(app.record()).resolves.toMatchObject({ outcome: 'refused' });
 
-    expect(['refused', 'open']).toContain(result.outcome);
     expect(app.runHook).not.toHaveBeenCalled();
     expect(app.github.writes).toEqual([]);
   });
 
-  it('records a release with a repo that really is unchanged', async () => {
+  it('records a command gate on its own, of a release as its events have it', async () => {
+    const app = await setup({ central: COMMAND_ONLY });
+
+    await expect(app.record()).resolves.toMatchObject({ outcome: 'recorded' });
+
+    expect(app.passed()).toMatchObject([{ gate: 'cr-approved', actor: BOT }]);
+  });
+
+  it('records a release with a repo that had nothing to release', async () => {
     const app = await setup({ unchanged: ['worker'] });
     app.tick('uat');
 

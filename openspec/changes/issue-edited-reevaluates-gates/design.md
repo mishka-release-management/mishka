@@ -39,7 +39,7 @@ It opens the hook workspace and calls core's `recordPassedGates` (`release/recor
 - Evaluates without running anything. If a sign-off is open, it returns without writes, so that no hook runs for a half-ticked issue.
 - Returns early, with no writes, when every gate has passed or been waived and no pass is left to record. A gate added to `mishka.yml` later, or an event that could not be posted, is therefore still recorded.
 - Otherwise it calls `recordGates` with `environment: manifest.env`. If any gate is open, nothing is written.
-- Before each write it refuses a closed issue, and a release whose issue differs from its trusted events: closed or cancelled, another version than `release.opened`, a manifest revision or SHAs other than `manifest.revised` has, or a repo called unchanged that is ahead of its target. A hook asked about an edited manifest would otherwise leave a pass that still counts once the edit is undone.
+- Before each write it refuses a closed issue, and a release whose issue differs from its trusted events: closed or cancelled, another version than `release.opened`, or a manifest revision, repos, SHAs or changed/unchanged statuses other than the `manifest.revised` events have (`recordedManifest`, which the protection rule reads too). A hook asked about an edited manifest would otherwise leave a pass that still counts once the edit is undone.
 
 The actor is the bot. The recorded ticks already carry who approved.
 

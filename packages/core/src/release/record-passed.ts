@@ -4,13 +4,13 @@
  * recorded, and only for a release whose issue still says what its trusted events say.
  */
 import type { ResolvedConfig } from '../config/loader.js';
-import { compareRefs } from '../github/adapters/compare.js';
 import { getIssue, type Issue } from '../github/adapters/issues.js';
 import type { GitHubClient } from '../github/client.js';
 import type { runHook } from '../prechecks/hooks.js';
 import { readIssueEvents, trustFrom, type AuditEvent, type EventTrust } from '../state/events.js';
 import type { OpenRelease } from './find.js';
 import { gateChecker, GatesOpenError, recordGates } from './gate-check.js';
+import { recordedManifest } from './protection.js';
 import { notChecked, ReleaseUsageError, unchangedManifest } from './record.js';
 
 export interface RecordPassedOptions {
@@ -42,7 +42,6 @@ export type PassedGates = { environment: string } & (
  */
 async function distrusted(
   client: GitHubClient,
-  config: ResolvedConfig,
   { repo, issue, manifest, version }: OpenRelease,
   trust: EventTrust,
 ): Promise<string | undefined> {
@@ -54,29 +53,18 @@ async function distrusted(
   if (!events.some((event) => event.type === 'release.opened' && event.version === version)) {
     return `no trusted event says release ${version} was opened here`;
   }
-  const revisions = events.flatMap((event) => (event.type === 'manifest.revised' ? [event] : []));
-  // Each revision names the repos it moved, so the last to name a repo gives its SHA.
-  const shas = new Map(
-    revisions.flatMap(({ repos }) => repos.map(({ repo, new_sha }) => [repo, new_sha])),
-  );
+  const recorded = recordedManifest(events);
   const listed = Object.entries(manifest.repos);
+  // A command gate asks only about changed repos, so the status counts as much as the SHA.
   if (
-    revisions.at(-1)?.rev !== manifest.rev ||
-    listed.length !== shas.size ||
-    listed.some(([name, { sha }]) => shas.get(name) !== sha)
+    recorded?.rev !== manifest.rev ||
+    listed.length !== recorded.repos.size ||
+    listed.some(([name, { sha, status }]) => {
+      const known = recorded.repos.get(name);
+      return known?.sha !== sha || known.unchanged !== (status === 'unchanged');
+    })
   ) {
     return 'the manifest in the release issue is not the one its trusted events record';
-  }
-
-  // No event says which repos changed, and a command gate asks only about those.
-  for (const [name, { sha, status }] of listed) {
-    if (status !== 'unchanged') continue;
-    const found = config.repos.find((entry) => entry.name === name);
-    if (!found) return `mishka.yml no longer lists "${name}"`;
-    const { repo, target } = found;
-    const range = { repo, base: target, head: sha };
-    const { aheadBy } = await compareRefs(client, range, { files: false });
-    if (aheadBy !== 0) return `the manifest calls "${name}" unchanged, and it is not`;
   }
   return undefined;
 }
@@ -128,7 +116,7 @@ export async function recordPassedGates(
 
     const refuse = async (fresh: Issue) => {
       if (fresh.state === 'closed') throw new Refused('the release issue is closed');
-      const reason = await distrusted(client, config, release, trustFrom(config, { bot }));
+      const reason = await distrusted(client, release, trustFrom(config, { bot }));
       if (reason !== undefined) throw new Refused(reason);
       signal?.throwIfAborted();
     };

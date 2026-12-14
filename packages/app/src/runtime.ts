@@ -69,10 +69,12 @@ export interface Runtime {
   /**
    * The open release of each meta repo that lists `serviceRepo`, each with its queue key and
    * the meta repo's config as it is now. Which meta repos are asked comes from the index.
+   * `onSkip` names each of them whose release could not be read, which is left out.
    */
   releasesFor(
     installationId: number,
     serviceRepo: string,
+    onSkip?: (metaRepo: string) => void,
   ): Promise<(ListedRelease & { key: string })[]>;
   /**
    * The release a key names, with its config, both read now and never from the index. Call it in
@@ -136,12 +138,15 @@ export function createRuntime({
       }
       return bot;
     },
-    async releasesFor(installationId, serviceRepo) {
+    async releasesFor(installationId, serviceRepo, onSkip) {
       const [client, index] = await Promise.all([
         clientFor(installationId),
         indexFor(installationId),
       ]);
-      const releases = await releasesForRepo(client, index, serviceRepo, { logger });
+      const releases = await releasesForRepo(client, index, serviceRepo, {
+        logger,
+        ...(onSkip && { onSkip }),
+      });
       return releases.map((listed) => ({
         ...listed,
         key: keyFor(listed.metaRepo, listed.release.issue.number),
