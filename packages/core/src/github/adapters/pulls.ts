@@ -1,6 +1,6 @@
 /**
- * The pull requests that brought the commits between two refs into a branch, and the commits
- * that no such pull request accounts for.
+ * The pull requests merged into a branch: those that brought the commits between two refs, with
+ * the commits that no such pull request accounts for, or those merged since a moment.
  */
 import { noopLogger, type Logger } from '../../logger.js';
 import type { GitHubClient } from '../client.js';
@@ -36,6 +36,8 @@ const BATCH_SIZE = 50;
  */
 const PULL_PAGE_SIZE = 25;
 const LABEL_LIMIT = 20;
+/** Closed pull requests read per REST page. */
+const CLOSED_PAGE_SIZE = 100;
 
 interface PullNode {
   number: number;
@@ -78,6 +80,9 @@ const PULL_FIELDS = `
     }
   }
 `;
+
+/** Oldest merge first. */
+const byMerge = (a: Pull, b: Pull) => a.mergedAt.localeCompare(b.mergedAt) || a.number - b.number;
 
 /** One query for a batch of commits, each under the alias `c<position>`. */
 function lookupQuery(shas: string[]): string {
@@ -196,10 +201,46 @@ export async function listPullsBetween(
     });
   }
 
-  return {
-    pulls: [...pulls.values()].sort(
-      (a, b) => a.mergedAt.localeCompare(b.mergedAt) || a.number - b.number,
-    ),
-    unlinkedCommits,
-  };
+  return { pulls: [...pulls.values()].sort(byMerge), unlinkedCommits };
+}
+
+/**
+ * Lists the pull requests merged into `branch` at or after `since`, oldest merge first. It reads
+ * closed pull requests newest update first and stops at the first page that reaches back past
+ * `since`: a merge is an update, so no later page can hold one.
+ *
+ * @throws GitHubApiError when a page cannot be read.
+ */
+export async function listPullsMergedSince(
+  client: GitHubClient,
+  { repo, branch, since }: { repo: string; branch: string; since: Date },
+): Promise<Pull[]> {
+  const cutoff = since.getTime();
+  const pulls = new Map<number, Pull>();
+  const pages = client.paginate.iterator(client.rest.pulls.list, {
+    ...repoParams(repo),
+    state: 'closed',
+    base: branch,
+    sort: 'updated',
+    direction: 'desc',
+    per_page: CLOSED_PAGE_SIZE,
+  });
+
+  for await (const { data } of pages) {
+    for (const pull of data) {
+      if (pull.merged_at === null || Date.parse(pull.merged_at) < cutoff) continue;
+      pulls.set(pull.number, {
+        number: pull.number,
+        title: pull.title,
+        url: pull.html_url,
+        author: pull.user?.login ?? null,
+        labels: pull.labels.slice(0, LABEL_LIMIT).map(({ name }) => name),
+        mergeSha: pull.merge_commit_sha,
+        mergedAt: pull.merged_at,
+      });
+    }
+    const oldest = data.at(-1);
+    if (oldest && Date.parse(oldest.updated_at) < cutoff) break;
+  }
+  return [...pulls.values()].sort(byMerge);
 }

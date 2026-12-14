@@ -1,0 +1,29 @@
+{
+  "status": 200,
+  "headers": {
+    "content-type": "application/json; charset=utf-8",
+    "x-ratelimit-remaining": "4999"
+  },
+  "body": [
+    {
+      "ref": "refs/tags/rel/1.2.0",
+      "node_id": "REF_kwDOAAAAAQ",
+      "url": "https://api.github.com/repos/acme/api/git/refs/tags/rel/1.2.0",
+      "object": {
+        "type": "commit",
+        "sha": "1200000000000000000000000000000000000000",
+        "url": "https://api.github.com/repos/acme/api/git/commits/1200000000000000000000000000000000000000"
+      }
+    },
+    {
+      "ref": "refs/tags/rel/1.4.0",
+      "node_id": "REF_kwDOAAAAAQ",
+      "url": "https://api.github.com/repos/acme/api/git/refs/tags/rel/1.4.0",
+      "object": {
+        "type": "tag",
+        "sha": "7a90000000000000000000000000000000000000",
+        "url": "https://api.github.com/repos/acme/api/git/tags/7a90000000000000000000000000000000000000"
+      }
+    }
+  ]
+}
