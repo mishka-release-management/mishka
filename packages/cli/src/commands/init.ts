@@ -19,7 +19,7 @@ import type { Command } from 'commander';
 import type { CliContext } from '../context.js';
 import { UsageError } from '../errors.js';
 import type { Execute } from '../program.js';
-import type { Prompter } from '../prompts.js';
+import { ask, type Prompter } from '../prompts.js';
 
 const FILE = 'mishka.yml';
 const EXISTS = `${FILE} already exists. Use --force to overwrite it.`;
@@ -44,23 +44,6 @@ const required = (answer: string) => (answer ? undefined : 'An answer is require
 
 const githubName = (answer: string) =>
   GITHUB_NAME.test(answer) ? undefined : 'Use letters, digits, ".", "_" and "-"';
-
-/** The flag's value, else the answer to a question, else a failure that names the flag. */
-async function ask(
-  prompter: Prompter | undefined,
-  value: string | undefined,
-  flag: string,
-  question: Parameters<Prompter['text']>[0],
-): Promise<string> {
-  if (value !== undefined) {
-    const problem = question.validate?.(value);
-    if (problem) throw new UsageError(`Invalid ${flag} "${value}": ${problem}`);
-    return value;
-  }
-  if (prompter) return prompter.text(question);
-  if (question.defaultValue !== undefined) return question.defaultValue;
-  throw new UsageError(`Missing ${flag}: it is required when there is no terminal to ask in.`);
-}
 
 function parseRepoFlag(value: string): Pick<Repo, 'name' | 'repo'> {
   const split = value.indexOf('=');

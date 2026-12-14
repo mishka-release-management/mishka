@@ -60,7 +60,9 @@ export async function createGitHubClient(options: GitHubClientOptions = {}): Pro
   // loop: it runs, and counts, once for every attempt.
   function authAndCount(octokit: Octokit): void {
     octokit.hook.wrap('request', async (request, requestOptions) => {
-      requestOptions.headers.authorization = `token ${await currentToken()}`;
+      const token = await currentToken();
+      // An empty token is `anonymousAuth`: the request is sent without credentials.
+      if (token) requestOptions.headers.authorization = `token ${token}`;
       const isGraphql = requestOptions.method === 'POST' && requestOptions.url === '/graphql';
       calls[isGraphql ? 'graphql' : 'rest'] += 1;
       return request(requestOptions);
