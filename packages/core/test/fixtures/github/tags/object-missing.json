@@ -1,0 +1,12 @@
+{
+  "status": 422,
+  "headers": {
+    "content-type": "application/json; charset=utf-8",
+    "x-ratelimit-remaining": "4999"
+  },
+  "body": {
+    "message": "Object does not exist",
+    "documentation_url": "https://docs.github.com/rest/git/refs#create-a-reference",
+    "status": "422"
+  }
+}

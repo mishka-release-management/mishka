@@ -10,6 +10,9 @@
       "default": "./dist/index.js"
     }
   },
+  "bin": {
+    "mishka": "./dist/main.js"
+  },
   "files": [
     "dist"
   ],
@@ -20,6 +23,11 @@
     "build": "tsup"
   },
   "dependencies": {
-    "@mishka/core": "workspace:*"
+    "@clack/prompts": "^1.9.0",
+    "@mishka/core": "workspace:*",
+    "commander": "^15.1.0"
+  },
+  "devDependencies": {
+    "ajv": "^8.20.0"
   }
 }

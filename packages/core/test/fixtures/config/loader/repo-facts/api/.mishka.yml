@@ -1,0 +1,7 @@
+version: 1
+hooks:
+  migrations: ['db/migrations/**']
+prechecks:
+  - type: command
+    run: ./scripts/check_flags.sh
+    label: Feature flags configured

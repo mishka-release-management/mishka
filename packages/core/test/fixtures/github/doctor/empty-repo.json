@@ -1,0 +1,11 @@
+{
+  "status": 404,
+  "headers": {
+    "content-type": "application/json; charset=utf-8",
+    "x-ratelimit-remaining": "4999"
+  },
+  "body": {
+    "message": "This repository is empty.",
+    "status": "404"
+  }
+}

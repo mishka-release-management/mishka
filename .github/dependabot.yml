@@ -1,0 +1,43 @@
+version: 2
+updates:
+  # Version updates go to develop; main only receives promotions.
+  - package-ecosystem: npm
+    directory: /
+    target-branch: develop
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 3 # longer than pnpm's one-day release-age policy
+    groups:
+      # First match wins, so lockstep packages come before the per-type groups.
+      typescript-eslint:
+        patterns: ['typescript-eslint', '@typescript-eslint/*']
+      production:
+        dependency-type: production
+        update-types: [minor, patch]
+      development:
+        dependency-type: development
+        update-types: [minor, patch]
+
+  # Security updates skip entries that set target-branch, so they need their own.
+  # They open against main, the default branch.
+  - package-ecosystem: npm
+    directory: /
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 0 # security updates only
+    groups:
+      security:
+        applies-to: security-updates
+        patterns: ['*']
+
+  - package-ecosystem: github-actions
+    directory: /
+    target-branch: develop
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 3
+    groups:
+      actions:
+        patterns: ['*']

@@ -1,0 +1,269 @@
+/**
+ * Audit events: the append-only comments on a release issue that record every state change.
+ * A published contract: change it with care.
+ *
+ * Each comment is one hidden `<!-- mishka:event {json} -->` header line, then readable prose.
+ * There is deliberately nothing here that edits a comment: a correction is a new event.
+ */
+import { z } from 'zod';
+import { publishedJsonSchemas } from '../config/json-schema.js';
+import { listComments, type IssueComment, type IssueRef } from '../github/adapters/issues.js';
+import type { GitHubClient } from '../github/client.js';
+import { inline } from '../render/inline.js';
+import { FullSha } from './sha.js';
+
+const text = z.string().min(1);
+/** Text that people read, so blank is as good as missing. */
+const prose = z.string().regex(/\S/, 'Must not be blank');
+const url = z.url({ protocol: /^https?$/ });
+
+/** An event of one type: the fields every event has, plus its own. */
+function event<Type extends string, Fields extends z.ZodRawShape>(type: Type, fields: Fields) {
+  return z.strictObject({
+    v: z.literal(1),
+    type: z.literal(type),
+    ...fields,
+    at: z.iso.datetime({ offset: true }),
+    /** Login of who triggered it; in App mode the bot posts, so this records the human. */
+    actor: text.optional(),
+  });
+}
+
+const changedItems = z.array(z.strictObject({ item: text, text }));
+/** JSON Schema for a list with something in it. */
+const notEmpty = { type: 'array', minItems: 1 };
+
+export const AuditEventV1 = z.discriminatedUnion('type', [
+  event('release.opened', {
+    version: text,
+    release_id: text,
+    environments: z.array(text).min(1),
+    repos: z.array(text).min(1),
+  }),
+  event('manifest.revised', {
+    rev: z.number().int().positive(),
+    repos: z
+      .array(
+        z.strictObject({
+          repo: text,
+          /** `null` in rev 1, where there is no earlier SHA. */
+          old_sha: FullSha.nullable(),
+          new_sha: FullSha,
+          compare_url: url.optional(),
+        }),
+      )
+      .min(1),
+  }),
+  event('precheck.result', {
+    repo: text,
+    check: text,
+    status: z.enum(['pass', 'fail', 'warn', 'manual']),
+    summary: prose,
+  }),
+  event('deploy.run', {
+    repo: text,
+    environment: text,
+    run_id: z.number().int().positive(),
+    run_url: url,
+    sha: FullSha,
+    conclusion: text,
+  }),
+  event('deploy.mismatch', {
+    repo: text,
+    environment: text,
+    deployed_sha: FullSha,
+    manifest_sha: FullSha,
+  }),
+  event('gate.passed', { gate: text, environment: text, reason: prose.optional() }),
+  event('gate.waived', { gate: text, environment: text, reason: prose }),
+  event('signoff.ignored', { gate: text, environment: text, by: text }),
+  event('tag.created', { repo: text, tag: text, sha: FullSha }),
+  event('backmerge.required', {
+    repo: text,
+    /** SHAs missing from the source branch. */
+    commits: z.array(FullSha).min(1),
+  }),
+  event('checklist.changed', {
+    section: text,
+    /** Ticked items left unticked because what they check changed. */
+    reset: changedItems,
+    /** Ticked items that are no longer listed. */
+    removed: changedItems,
+  })
+    .refine(({ reset, removed }) => reset.length + removed.length > 0, 'Must name an item')
+    // A refinement does not reach the published schema by itself.
+    .meta({ anyOf: [{ properties: { reset: notEmpty } }, { properties: { removed: notEmpty } }] }),
+]);
+
+export type AuditEvent = z.infer<typeof AuditEventV1>;
+
+/** A comment that starts like an audit event but cannot be read as one. */
+export class AuditEventCorruptError extends Error {
+  override readonly name = 'AuditEventCorruptError';
+  readonly url: string;
+
+  constructor(url: string, reason: string) {
+    super(`Damaged audit event header in ${url}: ${reason}`);
+    this.url = url;
+  }
+}
+
+const HEADER_START = '<!-- mishka:event ';
+const HEADER_END = ' -->';
+
+/** Escaping `<` and `>` keeps free text from ending the HTML comment early. */
+const header = (value: AuditEvent) =>
+  HEADER_START +
+  JSON.stringify(value).replaceAll('<', '\\u003c').replaceAll('>', '\\u003e') +
+  HEADER_END;
+
+const shortSha = (sha: string) => `\`${sha.slice(0, 7)}\``;
+
+const list = (items: string[]) =>
+  items.length < 2 ? items.join('') : `${items.slice(0, -1).join(', ')} and ${items.at(-1)}`;
+
+/** Ends free text with a full stop unless it brought its own punctuation. */
+const sentence = (value: string) => (/[.!?]$/.test(value) ? value : `${value}.`);
+
+const PRECHECK_OUTCOME = {
+  pass: 'passed',
+  fail: 'failed',
+  warn: 'raised a warning',
+  manual: 'needs a manual check',
+};
+
+/** GitHub's workflow run conclusions; any other is shown as it came. */
+const RUN_OUTCOME: Record<string, string> = {
+  success: 'succeeded',
+  failure: 'failed',
+  cancelled: 'was cancelled',
+  timed_out: 'timed out',
+  skipped: 'was skipped',
+};
+
+type Prose = {
+  [Type in AuditEvent['type']]: (event: Extract<AuditEvent, { type: Type }>) => string;
+};
+
+const PROSE: Prose = {
+  'release.opened': ({ version, repos, environments }) =>
+    `Release **${version}** opened for ${list(repos)}, going through ${list(environments)}.`,
+  'manifest.revised': ({ rev, repos }) => {
+    const changes = repos.map(({ repo, old_sha, new_sha, compare_url }) => {
+      const shas = old_sha
+        ? `${shortSha(old_sha)} → ${shortSha(new_sha)}`
+        : `at ${shortSha(new_sha)}`;
+      return `**${repo}** ${shas}${compare_url ? ` ([compare](${compare_url}))` : ''}`;
+    });
+    return `Manifest revision ${rev}: ${list(changes)}.`;
+  },
+  'precheck.result': ({ repo, check, status, summary }) =>
+    `Precheck **${check}** for **${repo}** ${PRECHECK_OUTCOME[status]}: ${sentence(summary)}`,
+  'deploy.run': ({ repo, environment, run_id, run_url, sha, conclusion }) => {
+    const action = conclusion === 'success' ? 'deployed' : 'deploy of';
+    const outcome = RUN_OUTCOME[conclusion] ?? `concluded \`${conclusion}\``;
+    return `**${repo}** ${action} ${shortSha(sha)} to ${environment}: [run ${run_id}](${run_url}) ${outcome}.`;
+  },
+  'deploy.mismatch': ({ repo, environment, deployed_sha, manifest_sha }) =>
+    `**${repo}** has ${shortSha(deployed_sha)} deployed in ${environment}, but the manifest has ${shortSha(manifest_sha)}.`,
+  'gate.passed': ({ gate, environment, reason }) =>
+    `Gate **${gate}** passed in ${environment}${reason ? `: ${sentence(reason)}` : '.'}`,
+  'gate.waived': ({ gate, environment, reason, actor }) => {
+    const waived = actor
+      ? `@${actor} waived gate **${gate}** in ${environment}`
+      : `Gate **${gate}** was waived in ${environment}`;
+    return `${waived}: ${sentence(reason)}`;
+  },
+  'signoff.ignored': ({ gate, environment, by }) =>
+    // The zero-width joiner stops the `@` from notifying.
+    `@&#8205;${by} ticked the **${gate}** box for ${environment}, but is not an approver; the gate stays open.`,
+  'tag.created': ({ repo, tag, sha }) => `Tagged **${repo}** ${shortSha(sha)} as \`${tag}\`.`,
+  'checklist.changed': ({ section, reset, removed }) => {
+    const ticked = (count: number) =>
+      count === 1 ? '1 ticked item was' : `${count} ticked items were`;
+    const named = (items: { text: string }[]) =>
+      sentence(items.map((item) => item.text).join('; '));
+    const sentences: string[] = [];
+    if (reset.length) {
+      const checks = reset.length === 1 ? 'it checks' : 'they check';
+      sentences.push(
+        `${ticked(reset.length)} reset because what ${checks} changed: ${named(reset)}`,
+      );
+    }
+    if (removed.length) sentences.push(`${ticked(removed.length)} removed: ${named(removed)}`);
+    return `In **${section}**, ${sentences.join(' ')}`;
+  },
+  'backmerge.required': ({ repo, commits }) => {
+    const missing = commits.length === 1 ? '1 commit is' : `${commits.length} commits are`;
+    return `**${repo}** needs a backmerge: ${missing} missing from the source branch.`;
+  },
+};
+
+function describe(value: AuditEvent): string {
+  const safe = JSON.parse(JSON.stringify(value), (_, field: unknown) =>
+    typeof field === 'string' ? inline(field) : field,
+  ) as AuditEvent;
+  return (PROSE[safe.type] as (event: AuditEvent) => string)(safe);
+}
+
+/** Every event type, for checking a type someone typed. */
+export const AUDIT_EVENT_TYPES = Object.keys(PROSE) as AuditEvent['type'][];
+
+/** An event's readable prose as plain text, with its markdown emphasis and links reduced. */
+export function eventText(event: AuditEvent): string {
+  return describe(AuditEventV1.parse(event))
+    .replace(/\[([^\]]*)\]\([^)\s]*\)/g, '$1')
+    .replace(/\*\*(.+?)\*\*/g, '$1')
+    .replace(/`([^`]*)`/g, '$1')
+    .replaceAll('&#8205;', '')
+    .replaceAll('&lt;', '<');
+}
+
+/** The body of the comment that records `event`. */
+export function renderEventComment(event: AuditEvent): string {
+  const valid = AuditEventV1.parse(event);
+  return `${header(valid)}\n${describe(valid)}`;
+}
+
+/**
+ * The event a comment records, or `null` for a comment that does not start with a header, so a
+ * human comment quoting one partway through is not an event.
+ *
+ * @throws AuditEventCorruptError when the header it starts with cannot be read.
+ */
+export function parseEventComment({ body, url }: IssueComment): AuditEvent | null {
+  if (!body.startsWith(HEADER_START)) return null;
+  // GitHub ends lines with CRLF once a comment has been through its web editor.
+  const [line = ''] = body.split('\n', 1);
+  const first = line.trimEnd();
+  if (!first.endsWith(HEADER_END)) {
+    throw new AuditEventCorruptError(url, 'the header is not closed on the first line');
+  }
+  let json: unknown;
+  try {
+    json = JSON.parse(first.slice(HEADER_START.length, -HEADER_END.length));
+  } catch {
+    throw new AuditEventCorruptError(url, 'the header is not valid JSON');
+  }
+  const result = AuditEventV1.safeParse(json);
+  if (!result.success) throw new AuditEventCorruptError(url, z.prettifyError(result.error));
+  return result.data;
+}
+
+/** The events among `comments`, in the order given. */
+export function readEvents(comments: IssueComment[]): AuditEvent[] {
+  return comments.flatMap((comment) => parseEventComment(comment) ?? []);
+}
+
+/** Every event on the issue, in posting order. */
+export async function readIssueEvents(
+  client: GitHubClient,
+  issue: IssueRef,
+): Promise<AuditEvent[]> {
+  return readEvents(await listComments(client, issue));
+}
+
+/** The published audit event JSON Schema, keyed by file name under `schemas/`. */
+export function auditEventJsonSchemas(): Record<string, string> {
+  return publishedJsonSchemas({ 'audit-event.schema.json': AuditEventV1 });
+}

@@ -1,2 +1,108 @@
 /** All release logic lives in this package; the CLI and the App only call it. */
 export const CORE_PACKAGE = '@mishka/core';
+export * from './config/index.js';
+export {
+  addSubIssue,
+  createIssue,
+  getIssue,
+  listComments,
+  listSubIssues,
+  postComment,
+  updateIssueBody,
+} from './github/adapters/issues.js';
+export type { Issue, IssueComment, IssueRef } from './github/adapters/issues.js';
+export { selfManagedTokenAuth } from './github/auth.js';
+export type { AuthStrategy, GhRunner, SelfManagedAuthOptions } from './github/auth.js';
+export { createGitHubClient } from './github/client.js';
+export type { CallCounts, GitHubClient, GitHubClientOptions } from './github/client.js';
+export { GitHubApiError, GitHubAuthError } from './github/errors.js';
+export type { RateLimit } from './github/errors.js';
+export { GitHubConflictError } from './github/errors.js';
+export { noopLogger } from './logger.js';
+export type { Logger } from './logger.js';
+export { suggestMetaRepoName, type MetaRepoNaming } from './config/naming.js';
+export {
+  isRepoFullName,
+  PLACEHOLDER_APPROVER,
+  renderCentralConfig,
+  type ScaffoldAnswers,
+} from './config/scaffold.js';
+export { addTopic, createRepo, hasTopic, META_REPO_TOPIC } from './github/adapters/repos.js';
+export type { EnsuredRepo, NewRepo } from './github/adapters/repos.js';
+export { viewerLogin } from './github/adapters/users.js';
+export { originRepo, parseGitHubRemote, type GitRunner } from './github/remote.js';
+export { checkPermissions, REQUIRED_PERMISSIONS } from './github/permissions.js';
+export type {
+  Permission,
+  PermissionCheck,
+  PermissionReport,
+  RepoPermissions,
+  TokenIdentity,
+} from './github/permissions.js';
+export {
+  DamagedSectionError,
+  parseSections,
+  readSection,
+  writeSection,
+} from './render/sections.js';
+export type { Section } from './render/sections.js';
+export { mergeCheckboxState, readItems, rerenderSection } from './render/checkboxes.js';
+export type { ChecklistItem } from './render/checkboxes.js';
+export {
+  AuditEventCorruptError,
+  auditEventJsonSchemas,
+  AuditEventV1,
+  parseEventComment,
+  readEvents,
+  readIssueEvents,
+  renderEventComment,
+} from './state/events.js';
+export type { AuditEvent } from './state/events.js';
+export {
+  ManifestCorruptError,
+  ManifestV1,
+  parseManifest,
+  serializeManifest,
+  writeManifest,
+  type Manifest,
+} from './state/manifest.js';
+export { renderIssueBody, renderSections, sectionOrder } from './render/render.js';
+export type {
+  CheckboxItem,
+  DeployView,
+  GatesView,
+  IssueKind,
+  IssueViews,
+  PrechecksView,
+  ReleaseView,
+  RenderedSection,
+  TestingView,
+} from './render/render.js';
+export { hookJsonSchemas, HookInputV1, HookResultV1 } from './prechecks/contract.js';
+export type { HookInput, HookResult } from './prechecks/contract.js';
+export { hookChecklistLine, hookEvent, runHook } from './prechecks/hooks.js';
+export type { HookCommand, HookOutcome, RunHookOptions } from './prechecks/hooks.js';
+export { buildDeployView } from './render/deploy-checklist.js';
+export { parseHookInput } from './prechecks/contract.js';
+export { sampleHookInput, type SampleHookOptions } from './prechecks/sample.js';
+export { gateId, gatesFor } from './gates/model.js';
+export type { CommandGate, Gate, SignoffGate } from './gates/model.js';
+export { tickersFromEditHistory, type TickerOf } from './gates/attribution.js';
+export { evaluateGates, type EvaluateGatesOptions, type GateState } from './gates/evaluate.js';
+export { buildGatesView } from './render/gates.js';
+export { IssueConflictError, UnpostedEventsError, updateIssueGuarded } from './release/guard.js';
+export type { IssueChange } from './release/guard.js';
+export { createTag, TagConflictError } from './github/adapters/tags.js';
+export { listWorkflowRuns } from './github/adapters/runs.js';
+export type { WorkflowRun } from './github/adapters/runs.js';
+export { compareRefs } from './github/adapters/compare.js';
+export type { ChangedFile, ComparedCommit, Comparison } from './github/adapters/compare.js';
+export { listOpenIssues } from './github/adapters/issues.js';
+export { AUDIT_EVENT_TYPES, eventText } from './state/events.js';
+export { findOpenRelease, NoOpenReleaseError, type OpenRelease } from './release/find.js';
+export {
+  releaseStatus,
+  releaseStatusJsonSchemas,
+  ReleaseStatusV1,
+  type ReleaseStatus,
+} from './release/status.js';

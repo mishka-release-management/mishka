@@ -1,0 +1,56 @@
+import { copyFile, mkdtemp } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { createGitHubClient, type Logger } from '@mishka/core';
+import type { Fixture } from '../../core/test/helpers/fake-fetch.js';
+import { routeFetch } from '../../core/test/helpers/route-fetch.js';
+import { createContext } from '../src/context.js';
+import { run } from '../src/program.js';
+
+export const REPO = 'acme/demo-meta';
+
+const CONFIG = fileURLToPath(
+  new URL('../../core/test/fixtures/config/status/mishka.yml', import.meta.url),
+);
+
+export type Routes = Record<string, string | Fixture>;
+
+export const releaseRoutes = (open = 'release/open-one'): Routes => ({
+  [`GET /repos/${REPO}/issues`]: open,
+  [`GET /repos/${REPO}/issues/42/comments`]: 'release/comments',
+  'POST /graphql': 'release/edits',
+});
+
+/** A directory with the meta repo's `mishka.yml`. The caller removes it. */
+export async function metaDirectory(): Promise<string> {
+  const cwd = await mkdtemp(join(tmpdir(), 'mishka-release-'));
+  await copyFile(CONFIG, join(cwd, 'mishka.yml'));
+  return cwd;
+}
+
+/** Runs `mishka <argv>` there against recorded responses. */
+export async function mishka(cwd: string, argv: string[], routes: Routes = releaseRoutes()) {
+  let stdout = '';
+  let stderr = '';
+  const fake = routeFetch(routes);
+  const context = createContext({
+    cwd,
+    prompter: undefined,
+    env: {},
+    originRepo: async () => REPO,
+    output: {
+      ok: (line) => (stdout += `✓ ${line}\n`),
+      note: (line) => (stdout += `${line}\n`),
+      fail: (line) => (stderr += `${line}\n`),
+    },
+    createClient: (logger: Logger) =>
+      createGitHubClient({
+        auth: { token: async () => 'ghs_REDACTED' },
+        logger,
+        fetch: fake.fetch,
+      }),
+  });
+  const code = await run(argv, context);
+  return { code, stdout, stderr, sent: fake.sent };
+}
