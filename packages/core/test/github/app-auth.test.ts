@@ -352,7 +352,8 @@ describe('App auth', () => {
     [401, "check the server clock and the App's private key"],
     [404, 'is the App still installed?'],
   ])('reports a %i from the token exchange without retrying it', async (status, hint) => {
-    const { fetch, requests } = fakeFetch(answer(status, { message: 'No' }));
+    const said = 'A JSON web token could not be decoded';
+    const { fetch, requests } = fakeFetch(answer(status, { message: said }));
     const auth = appInstallationAuth({ ...APP, installationId: 7001, fetch, throttle: false });
 
     const error = await failureOf(createGitHubClient({ auth, fetch, throttle: false }));
@@ -362,7 +363,7 @@ describe('App auth', () => {
       status,
       message:
         `GitHub did not issue an installation token for App 12345, installation 7001 ` +
-        `(HTTP ${status}): ${hint}.`,
+        `(HTTP ${status}): ${said} (${hint})`,
     });
     expect(requests).toHaveLength(1);
   });
@@ -423,9 +424,94 @@ describe('App helpers', () => {
     const env = { MISHKA_APP_ID: '12345', MISHKA_PRIVATE_KEY: privateKey };
 
     await expect(appClientFromEnv(env, { repo: 'o/r', fetch, throttle: false })).rejects.toThrow(
-      'Found no installation of App 12345 for o/r (HTTP 404): is the App installed on the ' +
-        'repository?.',
+      'Found no installation of App 12345 for o/r (HTTP 404): Not Found ' +
+        '(is the App installed on the repository?)',
     );
+  });
+});
+
+describe('App errors', () => {
+  const env = { MISHKA_APP_ID: '12345', MISHKA_PRIVATE_KEY: privateKey };
+  const LOOKUP = 'Found no installation of App 12345 for o/r';
+  const TOKEN_EXCHANGE =
+    'GitHub did not issue an installation token for App 12345, installation 7001';
+  /** A token no client here has seen, so only its shape gives it away. */
+  const UNSEEN = 'ghs_REDACTED_UNSEEN';
+
+  /** Fails the installation lookup, or lets it through and fails the token exchange. */
+  async function appFailure(at: string, fail: (authorization: string) => Response) {
+    const { logger, lines } = captureLogger();
+    const jwts: string[] = [];
+    const fetch: typeof globalThis.fetch = async (input, init) => {
+      const authorization = (init?.headers as Record<string, string>)['authorization']!;
+      jwts.push(authorization.split(' ')[1]!);
+      if (at === TOKEN_EXCHANGE && String(input).endsWith('/installation')) {
+        const found = loadFixture('app/installation');
+        return new Response(JSON.stringify(found.body), found);
+      }
+      return fail(authorization);
+    };
+    const error = await failureOf(
+      appClientFromEnv(env, { repo: 'o/r', fetch, logger, throttle: false }),
+    );
+    return { error, jwts, captured: inspect([error, ...lines], { depth: 8 }) };
+  }
+
+  const refuse = (message: string) => () =>
+    new Response(JSON.stringify({ message }), {
+      status: 401,
+      headers: { 'content-type': 'application/json' },
+    });
+
+  /** As Node's `fetch` fails: the reason is on the cause. */
+  const drop = (cause: Error) => (): never => {
+    throw new TypeError('fetch failed', { cause });
+  };
+
+  it.each([LOOKUP, TOKEN_EXCHANGE])("keeps GitHub's status and message: %s", async (at) => {
+    const { error } = await appFailure(at, refuse("'Expiration time' claim is too far ahead"));
+
+    expect(error).toMatchObject({ status: 401, network: false });
+    expect(error.message).toBe(
+      `${at} (HTTP 401): 'Expiration time' claim is too far ahead ` +
+        "(check the server clock and the App's private key)",
+    );
+  });
+
+  it.each([LOOKUP, TOKEN_EXCHANGE])('shows the network error, not a 500: %s', async (at) => {
+    const reason = 'getaddrinfo ENOTFOUND api.github.com';
+
+    const { error } = await appFailure(at, drop(new Error(reason)));
+
+    expect(error).toBeInstanceOf(GitHubApiError);
+    expect(error).toMatchObject({ status: undefined, network: true });
+    expect(error.message).toBe(`${at}: ${reason}`);
+    expect(error.cause).toBeUndefined();
+  });
+
+  it('shows the error code when a network error has no message', async () => {
+    const refused = Object.assign(new AggregateError([], ''), { code: 'ECONNREFUSED' });
+
+    const { error } = await appFailure(LOOKUP, drop(refused));
+
+    expect(error.message).toBe(`${LOOKUP}: ECONNREFUSED`);
+  });
+
+  const leaky = (authorization: string) =>
+    `saw ${authorization}, ${UNSEEN} and ${escapedKey.slice(0, -2)} here`;
+
+  it.each([
+    ["GitHub's message", (authorization: string) => refuse(leaky(authorization))()],
+    ['a network error', (authorization: string) => drop(new Error(leaky(authorization)))()],
+  ])('redacts the key, JWT and tokens in %s', async (_, fail) => {
+    for (const at of [LOOKUP, TOKEN_EXCHANGE]) {
+      const { error, jwts, captured } = await appFailure(at, fail);
+
+      expect(error.message).toContain('saw bearer [REDACTED], [REDACTED] and [REDACTED] here');
+      expect(error.cause).toBeUndefined();
+      const keyLines = privateKey.split('\n').filter((line) => line.length === 64);
+      for (const secret of [...jwts, ...keyLines, UNSEEN]) expect(captured).not.toContain(secret);
+    }
   });
 });
 

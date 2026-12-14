@@ -10,8 +10,15 @@ import { toGitHubError } from './errors.js';
 const MAX_RATE_LIMIT_RETRIES = 1;
 /** A primary rate limit is waited out only when it resets within this many seconds. */
 const MAX_PRIMARY_LIMIT_WAIT_SECONDS = 60;
-/** An App's JWT, which is redacted even from a client that never sent it (#52). */
-const JWT = /eyJ[\w-]+\.[\w-]+\.[\w-]+/g;
+/**
+ * Redacted by shape, even from a client that never sent them (#52): private keys, an App's JWTs
+ * and GitHub tokens.
+ */
+const SECRET_SHAPES = [
+  /-----BEGIN [A-Z ]*PRIVATE KEY-----[\s\S]*?(?:-----END [A-Z ]*PRIVATE KEY-----|$)/g,
+  /eyJ[\w-]+\.[\w-]+\.[\w-]+/g,
+  /(?:gh[pousr]|github_pat)_[\w.-]+/g,
+];
 
 export interface CallCounts {
   rest: number;
@@ -50,9 +57,10 @@ export async function createGitHubClient(options: GitHubClientOptions = {}): Pro
   const tokens = new Set<string>();
 
   const redact = (text: string): string =>
-    [...tokens]
-      .reduce((result, token) => result.replaceAll(token, '[REDACTED]'), text)
-      .replace(JWT, '[REDACTED]');
+    [...tokens, ...SECRET_SHAPES].reduce<string>(
+      (result, secret) => result.replaceAll(secret, '[REDACTED]'),
+      text,
+    );
 
   async function currentToken(): Promise<string> {
     const token = await auth.token();

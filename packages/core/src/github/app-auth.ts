@@ -96,27 +96,22 @@ function appClient(auth: AuthStrategy, options: AppClientOptions): Promise<GitHu
 }
 
 /**
- * The error for a failed App request. GitHub's own message is dropped, so that nothing from a
- * request signed with the App's key reaches output.
+ * Says which App request failed, keeping what GitHub or the network said. The client that sent
+ * the request has already redacted that text.
  */
-function appError(
-  error: unknown,
-  failed: string,
-  hints: Record<number, string> = {},
-): GitHubApiError {
-  const { status, rateLimit } = error instanceof GitHubApiError ? error : {};
-  let message = failed;
-  if (status !== undefined) message += ` (HTTP ${status})`;
-  if (rateLimit) {
-    const reset = rateLimit.resetAt ? `; resets at ${rateLimit.resetAt.toISOString()}` : '';
-    message += `: GitHub rate limit exceeded${reset}`;
-  } else if (status !== undefined && hints[status]) {
-    message += `: ${hints[status]}`;
-  }
-  return new GitHubApiError(`${message}.`, {
-    ...(status === undefined ? {} : { status }),
-    ...(rateLimit ? { rateLimit } : {}),
-  });
+function appError(error: unknown, failed: string, hints: Record<number, string> = {}): unknown {
+  if (!(error instanceof GitHubApiError)) return error;
+  const { message, status, rateLimit, network } = error;
+  const answered = !network && status !== undefined;
+  const hint = answered && !rateLimit ? hints[status] : undefined;
+  return new GitHubApiError(
+    `${failed}${answered ? ` (HTTP ${status})` : ''}: ${message}${hint ? ` (${hint})` : ''}`,
+    {
+      ...(answered ? { status } : {}),
+      ...(rateLimit ? { rateLimit } : {}),
+      network,
+    },
+  );
 }
 
 const InstallationToken = z.object({
@@ -209,7 +204,6 @@ export async function appClientFromEnv(
   try {
     installationId = await installationForRepo(jwtClient, repo);
   } catch (error) {
-    if (!(error instanceof GitHubApiError)) throw error;
     throw appError(error, `Found no installation of App ${appId} for ${repo}`, {
       401: CHECK_KEY,
       404: 'is the App installed on the repository?',
