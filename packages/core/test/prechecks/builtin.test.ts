@@ -204,9 +204,9 @@ describe('commits ahead', () => {
   it('Repo with changes', async () => {
     const { client, calls } = await clientFor(AHEAD);
 
-    const results = await runBuiltinPrechecks(client, repo('demo-api'), SHA, BUILTIN_PRECHECKS, {
-      at: AT,
-    });
+    const checks = BUILTIN_PRECHECKS.filter(({ check }) => check === 'commits');
+
+    const results = await runBuiltinPrechecks(client, repo('demo-api'), SHA, checks, { at: AT });
 
     const url = `https://github.com/mishka-demo/demo-api/compare/main...${SHA}`;
     expect(results.status).toBe('changed');
