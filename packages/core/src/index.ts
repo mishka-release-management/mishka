@@ -185,3 +185,4 @@ export {
   type SyncedDeploys,
   type SyncedRun,
 } from './release/sync.js';
+export { reviseManifest, type RevisedManifest, type ReviseOptions } from './release/revise.js';

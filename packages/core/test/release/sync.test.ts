@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   readSection,
+  reviseManifest,
   ReleaseUsageError,
   syncDeploys,
   writeManifest,
@@ -292,5 +293,19 @@ describe('Deploy sync', () => {
       syncDeploys(release.client, release.config, read, { at: LATER, actor: 'octocat' }),
     ).rejects.toThrow(ReleaseUsageError);
     expect(release.github.writes).toEqual([]);
+  });
+
+  it('unticks and warns once a manifest revision replaces the deployed SHA', async () => {
+    const release = await opened(run(1));
+    await sync(release);
+    release.github.heads['api'] = 'e'.repeat(40);
+    await reviseManifest(release.client, release.config, await release.release(), { at: LATER });
+
+    const synced = await sync(release);
+
+    expect(item(release, 'api')).toMatch(/^- \[ \] .*Deployed `aaaaaaa`, not the manifest SHA$/);
+    expect(synced.events).toMatchObject([{ type: 'checklist.changed', section: 'deploy:uat' }]);
+    expect(release.eventsOfType('checklist.changed')).toHaveLength(1);
+    expect(release.eventsOfType('deploy.mismatch')).toEqual([]);
   });
 });
