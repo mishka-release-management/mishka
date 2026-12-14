@@ -31,6 +31,8 @@ export interface GitHubClient {
   /** Follows REST pagination; every page is a counted request. */
   paginate: PaginateInterface;
   graphql<T>(query: string, variables?: Record<string, unknown>): Promise<T>;
+  /** Text that `postComment` ends every comment with, such as how a release command was run. */
+  readonly commentNote?: string;
   /** Requests sent so far, retries included. */
   readonly calls: Readonly<CallCounts>;
   /** Logs the totals at debug level. Call it when a command finishes. */

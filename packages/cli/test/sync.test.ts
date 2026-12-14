@@ -6,6 +6,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { fakeGitHub, META, SHAS } from '../../core/test/helpers/fake-github.js';
 import { createContext } from '../src/context.js';
 import { run } from '../src/program.js';
+import { publish } from './checkout.js';
 
 const CONFIG = `
 version: 1
@@ -40,6 +41,7 @@ afterEach(async () => {
 async function mishka(argv: string[]) {
   let stdout = '';
   let stderr = '';
+  publish(cwd, github);
   const context = createContext({
     cwd,
     prompter: undefined,

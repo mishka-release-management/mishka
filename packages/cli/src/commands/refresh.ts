@@ -13,11 +13,13 @@ import { interruptible } from '../interrupt.js';
 import { requireMetaRepo } from '../meta-repo.js';
 import { printableJson, printableLine } from '../output.js';
 import type { Execute } from '../program.js';
+import { allowUnreviewedConfig, requireReviewedConfig } from '../reviewed-config.js';
 import { requireOwner, warnIgnored } from '../trust.js';
 
 export interface RefreshCommandOptions {
   version?: string;
   json?: boolean;
+  allowUnreviewedConfig?: boolean;
 }
 
 const refreshedLines = ({
@@ -42,8 +44,9 @@ export async function refresh(options: RefreshCommandOptions, context: CliContex
   const { cwd, output } = context;
   const central = await readCentralConfig(cwd);
   const metaRepo = await requireMetaRepo(context, 'refresh');
-  const client = await context.github();
-  const actor = await requireOwner(client, central);
+  const github = await context.github();
+  const actor = await requireOwner(github, central);
+  const client = await requireReviewedConfig(context, github, metaRepo, options);
   const release = await findOpenRelease(
     client,
     metaRepo,
@@ -78,6 +81,7 @@ export function registerRefresh(program: Command, execute: Execute): void {
     .command('refresh')
     .description('Record the fixes that landed during the open release, and check them.')
     .option('--version <version>', 'the release to refresh, when more than one is open')
+    .addOption(allowUnreviewedConfig())
     .option('--json', 'print the result as JSON')
     .action((options: RefreshCommandOptions) => execute((context) => refresh(options, context)));
 }

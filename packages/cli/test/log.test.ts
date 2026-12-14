@@ -37,7 +37,8 @@ describe('mishka log', () => {
       expect.stringContaining('gate.waived'),
       '2026-12-05T10:00:00Z  gate.passed  Gate signoff passed in uat: signed off by @blaise.',
     ]);
-    expect(result.sent).toEqual([
+    // The reads that check the config is reviewed come first.
+    expect(result.sent.slice(3)).toEqual([
       'GET /repos/acme/demo-meta/issues',
       'GET /repos/acme/demo-meta/issues/42/comments',
     ]);

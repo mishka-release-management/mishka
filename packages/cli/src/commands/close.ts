@@ -13,11 +13,13 @@ import { interruptible } from '../interrupt.js';
 import { requireMetaRepo } from '../meta-repo.js';
 import { printableJson, printableLine } from '../output.js';
 import type { Execute } from '../program.js';
+import { allowUnreviewedConfig, requireReviewedConfig } from '../reviewed-config.js';
 import { requireOwner, warnIgnored } from '../trust.js';
 
 export interface CloseCommandOptions {
   version?: string;
   json?: boolean;
+  allowUnreviewedConfig?: boolean;
 }
 
 const closedLines = ({
@@ -50,8 +52,9 @@ export async function close(options: CloseCommandOptions, context: CliContext): 
   const { cwd, output } = context;
   const central = await readCentralConfig(cwd);
   const metaRepo = await requireMetaRepo(context, 'close');
-  const client = await context.github();
-  const actor = await requireOwner(client, central);
+  const github = await context.github();
+  const actor = await requireOwner(github, central);
+  const client = await requireReviewedConfig(context, github, metaRepo, options);
   const release = await findOpenRelease(
     client,
     metaRepo,
@@ -88,6 +91,7 @@ export function registerClose(program: Command, execute: Execute): void {
     .command('close')
     .description('Close the open release: verify its deploys and gates, tag it and record it.')
     .option('--version <version>', 'the release to close, when more than one is open')
+    .addOption(allowUnreviewedConfig())
     .option('--json', 'print the result as JSON')
     .action((options: CloseCommandOptions) => execute((context) => close(options, context)));
 }

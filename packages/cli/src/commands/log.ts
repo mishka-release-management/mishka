@@ -13,6 +13,7 @@ import { UsageError } from '../errors.js';
 import { requireMetaRepo } from '../meta-repo.js';
 import { printableJson, printableLine } from '../output.js';
 import type { Execute } from '../program.js';
+import { requireReviewedConfig } from '../reviewed-config.js';
 import { warnIgnored } from '../trust.js';
 
 export interface LogOptions {
@@ -33,6 +34,7 @@ export async function log(options: LogOptions, context: CliContext): Promise<voi
   const metaRepo = await requireMetaRepo(context, 'log');
 
   const client = await context.github();
+  await requireReviewedConfig(context, client, metaRepo, { warnOnly: true });
   const { issue } = await findOpenRelease(
     client,
     metaRepo,

@@ -52,10 +52,40 @@ export async function getBranchHead(
   }
 }
 
+/** The name of the default branch of `owner/name`. */
+export async function getDefaultBranch(client: GitHubClient, repo: string): Promise<string> {
+  const { data } = await client.rest.repos.get(repoParams(repo));
+  return data.default_branch;
+}
+
 /** The SHA of the commit at the head of the default branch of `owner/name`. */
 export async function getDefaultBranchHead(client: GitHubClient, repo: string): Promise<string> {
-  const { data } = await client.rest.repos.get(repoParams(repo));
-  return getBranchHead(client, { repo, branch: data.default_branch });
+  return getBranchHead(client, { repo, branch: await getDefaultBranch(client, repo) });
+}
+
+/** A file, symlink or submodule of a commit; directories are not listed. */
+export interface TreeEntry {
+  path: string;
+  /** Git's file mode, such as `100644`, `120000` for a symlink or `160000` for a submodule. */
+  mode: string;
+  /** The SHA of the blob, or for a submodule of its commit. */
+  sha: string;
+}
+
+/** Every entry of `owner/name` at the commit `sha`, or undefined when GitHub cuts the list. */
+export async function listTree(
+  client: GitHubClient,
+  { repo, sha }: { repo: string; sha: string },
+): Promise<TreeEntry[] | undefined> {
+  const { data } = await client.rest.git.getTree({
+    ...repoParams(repo),
+    tree_sha: sha,
+    recursive: '1',
+  });
+  if (data.truncated) return undefined;
+  return data.tree
+    .filter(({ type }) => type !== 'tree')
+    .map(({ path, mode, sha }) => ({ path: path!, mode: mode!, sha: sha! }));
 }
 
 /**

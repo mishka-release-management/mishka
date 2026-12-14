@@ -80,6 +80,11 @@ export function fakeGitHub({
   const runs: FakeRun[] = [];
   /** Each service repo's tags, by repo name and then tag name. */
   const tags: Record<string, Record<string, string>> = {};
+  /** The meta repo's default branch: its head, and the files of that commit. */
+  const meta = {
+    head: META_SHA,
+    tree: [] as { path: string; mode: string; type: string; sha: string }[],
+  };
 
   const save = (issue: FakeIssue, editor: string, body: string) => {
     if (body === issue.body) return;
@@ -231,7 +236,10 @@ export function fakeGitHub({
 
     if (repo === 'demo-meta') {
       if (route === '') return [200, { default_branch: 'main' }];
-      if (route === 'branches/main') return [200, { commit: { sha: META_SHA } }];
+      if (route === 'branches/main') return [200, { commit: { sha: meta.head } }];
+      if (route === `git/trees/${meta.head}`) {
+        return [200, { sha: meta.head, truncated: false, tree: meta.tree }];
+      }
     }
 
     const [resource, number, child] = rest;
@@ -326,6 +334,7 @@ export function fakeGitHub({
     mainOnly,
     runs,
     tags,
+    meta,
     titled,
     edit,
   };
