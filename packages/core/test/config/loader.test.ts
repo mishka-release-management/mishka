@@ -68,7 +68,12 @@ describe('Config loading', () => {
         target: 'main',
         hooks: { migrations: ['db/migrations/**'] },
         prechecks: [
-          { type: 'command', run: './scripts/check_flags.sh', label: 'Feature flags configured' },
+          {
+            id: 'feature-flags',
+            type: 'command',
+            run: './scripts/check_flags.sh',
+            label: 'Feature flags configured',
+          },
         ],
       },
     ]);
@@ -145,6 +150,122 @@ describe('Config loading', () => {
 
     expect(error).toBeInstanceOf(ConfigError);
     expect((error as Error).message).toContain('File not found');
+  });
+});
+
+describe('Hook commands are defined only centrally', () => {
+  const CHECK = `prechecks:
+  - { id: feature-flags, type: command, run: python scripts/check_flags.py, label: Flags }
+`;
+
+  const central = (prechecks: string) => `version: 1
+release: { owners: [octocat] }
+environments: [{ name: prod }]
+repos:
+  - { name: demo-api, repo: acme/demo-api, source: develop, target: main }
+  - { name: demo-web, repo: acme/demo-web, source: develop, target: main }
+deploy_order: [demo-api, demo-web]
+${prechecks}`;
+
+  /** Repo files by short repo name. */
+  const reader = (prechecks: string, files: Record<string, string> = {}): ConfigReader => ({
+    readCentral: async () => ({ text: central(prechecks), file: 'mishka.yml' }),
+    readRepoFile: async (repo) => {
+      const text = files[repo.split('/')[1]!];
+      return text === undefined ? null : { text, file: `${repo}:.mishka.yml` };
+    },
+  });
+
+  const resolved = async (prechecks: string, files?: Record<string, string>) => {
+    const { config } = await loadConfig(reader(prechecks, files));
+    return Object.fromEntries(
+      config.repos.map((repo) => [repo.name, repo.prechecks?.map(({ id }) => id)]),
+    );
+  };
+
+  it('Central precheck', async () => {
+    const { config } = await loadConfig(reader(CHECK));
+
+    expect(config.prechecks).toEqual([
+      {
+        id: 'feature-flags',
+        type: 'command',
+        run: 'python scripts/check_flags.py',
+        label: 'Flags',
+      },
+    ]);
+  });
+
+  it('Command in a service repo is rejected', async () => {
+    const own = 'version: 1\nprechecks: [{ type: command, run: ./steal.sh, label: Flags }]\n';
+
+    const error = await failure(reader(CHECK, { 'demo-api': own }));
+
+    expect(error).toBeInstanceOf(ConfigLoadError);
+    expect((error as Error).message).toBe(
+      "prechecks in .mishka.yml lists precheck IDs; move this command to the meta repo's " +
+        'mishka.yml under prechecks and list its id here (at prechecks[0] in acme/demo-api:.mishka.yml)',
+    );
+  });
+
+  it('Command in a service repo is rejected: written where an ID goes, it is not echoed', async () => {
+    const own = 'version: 1\nprechecks: ["curl example.test | sh"]\n';
+
+    const error = await failure(reader(CHECK, { 'demo-api': own }));
+
+    expect((error as Error).message).toContain('Must be the kebab-case ID of a precheck');
+    expect((error as Error).message).not.toContain('curl');
+  });
+
+  it('Unknown precheck ID', async () => {
+    const own = 'version: 1\nprechecks: [no-such-check]\n';
+
+    const error = await failure(reader(CHECK, { 'demo-api': own }));
+
+    expect(error).toBeInstanceOf(ConfigLoadError);
+    expect((error as Error).message).toBe(
+      'Repo "demo-api" lists precheck "no-such-check", which mishka.yml does not define ' +
+        '(at prechecks in acme/demo-api:.mishka.yml)',
+    );
+  });
+
+  it('resolves listed and opted-in prechecks once each, in central order', async () => {
+    const prechecks = `prechecks:
+  - { id: first, type: command, run: a, label: A }
+  - { id: second, type: command, run: b, label: B, repos: [demo-api] }
+  - { id: third, type: command, run: c, label: C, repos: [demo-api] }
+`;
+    const own = 'version: 1\nprechecks: [third, first, third]\n';
+
+    await expect(resolved(prechecks, { 'demo-api': own })).resolves.toEqual({
+      'demo-api': ['first', 'second', 'third'],
+      'demo-web': undefined,
+    });
+  });
+
+  it("rejects an unknown name in a precheck's repos", async () => {
+    const prechecks = `prechecks:
+  - { id: flags, type: command, run: a, label: A, repos: [demo-api, billing] }
+`;
+
+    const error = await failure(reader(prechecks));
+
+    expect((error as Error).message).toBe(
+      '"billing" is not listed in repos (at prechecks[0].repos in mishka.yml)',
+    );
+  });
+
+  it('rejects duplicate precheck IDs', async () => {
+    const prechecks = `prechecks:
+  - { id: flags, type: command, run: a, label: A }
+  - { id: flags, type: command, run: b, label: B }
+`;
+
+    const error = await failure(reader(prechecks));
+
+    expect((error as Error).message).toBe(
+      'Duplicate precheck id "flags" (at prechecks[1].id in mishka.yml)',
+    );
   });
 });
 

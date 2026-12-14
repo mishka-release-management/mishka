@@ -300,7 +300,7 @@ describe('refreshRelease', () => {
         ...opened.config,
         repos: opened.config.repos.map((repo) => ({
           ...repo,
-          prechecks: [{ type: 'command' as const, run: 'x', label: 'x' }],
+          prechecks: [{ id: 'x', type: 'command' as const, run: 'x', label: 'x' }],
         })),
       };
 

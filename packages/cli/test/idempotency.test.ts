@@ -34,14 +34,15 @@ repos:
   - { name: api, repo: acme/api, source: develop, target: main, deploy: { workflow: deploy.yml } }
   - { name: worker, repo: acme/worker, source: develop, target: main }
 deploy_order: [api, worker]
+prechecks:
+  - { id: feature-flags, type: command, run: node precheck.mjs, label: Feature flags }
 `;
 
 const REPO_FILES = {
   api: `version: 1
 hooks:
   migrations: ["migrations/**"]
-prechecks:
-  - { type: command, run: node precheck.mjs, label: Feature flags }
+prechecks: [feature-flags]
 `,
 };
 

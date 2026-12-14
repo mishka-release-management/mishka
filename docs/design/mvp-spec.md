@@ -190,27 +190,32 @@ deploy_order:                  # list = sequential, nested list = parallel group
 testing:
   include_labels: [feature, bug]
   exclude_labels: [chore, deps]
+
+prechecks:                     # command prechecks are defined only here
+  - id: feature-flags
+    type: command
+    run: python scripts/check_flags.py
+    label: Feature flags configured
+    repos: [api]               # always runs for these; other repos can opt in by id
 ```
 
 ### .mishka.yml (service repo, optional)
 
-Declares facts about the repo. Anything missing falls back to a manual checkbox.
+Declares facts about the repo. Anything missing falls back to a manual checkbox. It holds data only, never a command, and may name central prechecks by ID.
 
 ```yaml
 version: 1
 hooks:
   migrations: ["db/migrations/**"]
   env_schema: .env.example
-prechecks:
-  - type: command
-    run: python scripts/check_flags.py
-    label: Feature flags configured
+prechecks: [feature-flags]     # ids of prechecks defined in mishka.yml
 ```
 
 ### Precedence
 
 - The central file decides membership, order, environments, gates and approvers.
-- The repo file decides facts about the repo: paths, schema files, repo-specific prechecks.
+- Commands come only from the central file. Anyone who can merge to a service repo could otherwise run code on a release owner's machine, with their token.
+- The repo file decides facts about the repo: paths and schema files. It can add a central precheck for itself, but not define or remove one.
 - When both set the same key, the central file wins.
 - Unknown keys are errors, not warnings.
 
@@ -304,10 +309,10 @@ Release actions run as CLI commands in self-managed mode and as slash commands i
 
 | Command | What it does | Writes | Available as |
 | --- | --- | --- | --- |
-| `mishka init` | Scaffolds `mishka.yml` in a meta repo and `.mishka.yml` stubs | Local files | CLI |
+| `mishka init` | Scaffolds `mishka.yml` in a meta repo | Local files | CLI |
 | `mishka validate` | Validates config files; checks repo access and branch existence | Nothing | CLI |
 | `mishka doctor` | Checks token or App installation, permissions, and that every listed repo is reachable | Nothing | CLI |
-| `mishka hook test <hook>` | Runs a hook locally with sample or recorded input and validates its output | Nothing | CLI |
+| `mishka hook test <hook>` | Runs a hook from the meta repo's `mishka.yml` with sample or recorded input and validates its output | Nothing | CLI |
 | `mishka app create` | Generates the App manifest and walks through registration | Local `.env` for the service | CLI |
 | `mishka status`, `mishka log` | Shows the release state and audit events, `--json` for scripts and agents | Nothing | CLI |
 | `open <version>` | Freezes the manifest (rev 1), runs prechecks, builds the testing inventory, creates the release issue and sub-issues | Issue, sub-issues, first audit comment | CLI (self-managed), slash command or issue form (App) |
@@ -411,6 +416,9 @@ Command hooks let teams add checks in any language: Mishka runs an executable, s
 - `status` is one of `pass`, `fail`, `warn` or `manual`. `manual` renders an unticked checkbox for a human to resolve.
 - Exit code 0 with valid JSON is required; anything else is recorded as `fail` with stderr attached.
 - Default timeout is 120 seconds, configurable per hook.
+- Hook commands are defined only in the meta repo's `mishka.yml`, and run from the meta repo checkout. The input describes the service repo being checked. A central command should not execute code fetched from a service repo.
+- A precheck runs for a changed repo when its `repos` lists that repo, or the repo's `.mishka.yml` lists its ID. An unknown ID is a config error.
+- `mishka open --dry-run` lists each command with the repos it will run for.
 - Hooks run in the caller's environment with the caller's credentials. Mishka never runs hooks on infrastructure it owns.
 - Gate hooks (such as a change request check) use the same contract with `stage` set to `gate`.
 

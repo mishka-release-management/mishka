@@ -21,3 +21,9 @@ repos:
     source: develop
     target: main
 deploy_order: [api]
+prechecks:
+  - { id: check-flags, type: command, run: node pass.ts, label: Flags defined }
+  - { id: broken-output, type: command, run: node invalid.ts, label: Broken output }
+  - { id: echo-input, type: command, run: node input-file.ts, label: Echo input }
+  # Two commands, so the shell stays and only a group kill stops the sleeper.
+  - { id: slow-check, type: command, run: node sleep.ts && node pass.ts, label: Slow check }

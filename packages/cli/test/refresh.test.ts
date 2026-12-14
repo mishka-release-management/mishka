@@ -19,10 +19,12 @@ environments:
 repos:
   - { name: api, repo: acme/api, source: develop, target: main }
 deploy_order: [api]
+prechecks:
+  - { id: flags, type: command, run: node hook.mjs, label: Flags }
 `;
 
 const REPO_FILES = {
-  api: 'version: 1\nprechecks:\n  - { type: command, run: node hook.mjs, label: Flags }\n',
+  api: 'version: 1\nprechecks: [flags]\n',
 };
 
 /** Answers at once when `go` exists; until then it says it has started, and waits. */

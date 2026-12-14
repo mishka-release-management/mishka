@@ -76,14 +76,23 @@ export interface OpenOperationResult {
   status: 'done' | 'skipped';
 }
 
+/** A central command precheck, and the changed repos it will run for. */
+export interface PlannedHook {
+  id: string;
+  label: string;
+  /** The shell command, from `mishka.yml`. */
+  run: string;
+  repos: string[];
+}
+
 export interface ReleasePlan {
   version: string;
   releaseId: string;
   manifest: Manifest;
   /** The built-in prechecks' results, one per repo in config order. */
   prechecks: RepoPrechecks[];
-  /** The command prechecks that opening will run, for repos with changes. */
-  hooks: { repo: string; labels: string[] }[];
+  /** The command prechecks that opening will run, in `mishka.yml` order. */
+  hooks: PlannedHook[];
   testing: TestingView;
   operations: readonly { name: OpenOperationName; description: string }[];
   /** The events' time. */
@@ -166,11 +175,13 @@ export async function planRelease(
     gates: { environments: gates.environments.filter(({ name }) => name === manifest.env) },
   };
 
-  const hooks = config.repos.flatMap((repo) =>
-    manifest.repos[repo.name]!.status === 'changed' && repo.prechecks?.length
-      ? [{ repo: repo.name, labels: repo.prechecks.map(({ label }) => label) }]
-      : [],
-  );
+  const changed = config.repos.filter((repo) => manifest.repos[repo.name]!.status === 'changed');
+  const hooks = (config.prechecks ?? []).flatMap(({ id, label, run }) => {
+    const repos = changed
+      .filter((repo) => repo.prechecks?.some((precheck) => precheck.id === id))
+      .map(({ name }) => name);
+    return repos.length ? [{ id, label, run, repos }] : [];
+  });
 
   // Rendered now, so that a view that cannot be rendered stops the release before any write.
   const bodies = {

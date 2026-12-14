@@ -40,7 +40,27 @@ export function renderCentralConfig(answers: ScaffoldAnswers): string {
     deploy_order: repos.map(({ name }) => name),
   });
 
-  const text = `${header.join('\n')}\n${body}`;
+  const example = stringify({
+    prechecks: [
+      {
+        id: 'feature-flags',
+        type: 'command',
+        run: 'python scripts/check_flags.py',
+        label: 'Feature flags configured',
+        repos: repos.slice(0, 1).map(({ name }) => name),
+      },
+    ],
+  });
+  const prechecks = [
+    "# Command prechecks run from this repository, on the release owner's machine. A service repo",
+    '# cannot define one; its .mishka.yml can only list the id of one to run for itself.',
+    ...example
+      .trimEnd()
+      .split('\n')
+      .map((line) => `# ${line}`),
+  ];
+
+  const text = `${header.join('\n')}\n${body}${prechecks.join('\n')}\n`;
   parseCentralConfig(text);
   return text;
 }

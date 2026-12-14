@@ -30,6 +30,16 @@ describe('renderCentralConfig', () => {
     expect(text).not.toContain('your-handle');
   });
 
+  it('shows a commented precheck example that parses once uncommented', () => {
+    const text = renderCentralConfig({ repos, approver: '@octocat' });
+
+    expect(parseCentralConfig(text)).not.toHaveProperty('prechecks');
+    const uncommented = text.slice(text.indexOf('# prechecks:')).replace(/^# /gm, '');
+    expect(
+      parseCentralConfig(text.slice(0, text.indexOf('# Command prechecks')) + uncommented),
+    ).toMatchObject({ prechecks: [{ id: 'feature-flags', repos: ['api'] }] });
+  });
+
   it('marks the approver to replace when none is known', () => {
     const text = renderCentralConfig({ repos });
 

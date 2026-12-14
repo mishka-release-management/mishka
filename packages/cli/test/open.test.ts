@@ -1,6 +1,6 @@
 import { EventEmitter } from 'node:events';
 import { existsSync, readFileSync } from 'node:fs';
-import { mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createGitHubClient, type Logger } from '@mishka/core';
@@ -19,12 +19,13 @@ repos:
   - { name: api, repo: acme/api, source: develop, target: main }
   - { name: worker, repo: acme/worker, source: develop, target: main }
 deploy_order: [api, worker]
+prechecks:
+  - { id: feature-flags, type: command, run: node hook.mjs, label: Feature flags }
 `;
 
 const HOOKS = `
 version: 1
-prechecks:
-  - { type: command, run: node hook.mjs, label: Feature flags }
+prechecks: [feature-flags]
 `;
 
 /** Answers at once when `go` exists; until then it says it has started, and waits. */
@@ -99,6 +100,29 @@ describe('mishka open', () => {
       subIssues: { prechecks: 2, deploy: 3, testing: 4 },
       operations: expect.arrayContaining([{ name: 'create-parent', status: 'done' }]),
     });
+  });
+
+  it('Dry run shows commands', async () => {
+    const central = await readFile(join(cwd, 'mishka.yml'), 'utf8');
+    await writeFile(
+      join(cwd, 'mishka.yml'),
+      `${central}  - { id: audit, type: command, run: node audit.mjs, label: Audit, repos: [api, worker] }\n` +
+        `  - { id: idle, type: command, run: node idle.mjs, label: Idle }\n`,
+    );
+    const github = fakeGitHub({ repoFiles: { worker: HOOKS } });
+
+    for (const argv of [['--dry-run'], ['--dry-run', '--json']]) {
+      const result = await mishka(github, ['open', '1.4.0', ...argv]);
+
+      expect(result).toMatchObject({ code: 0 });
+      // "idle" runs for no repo, so it is not listed.
+      expect(JSON.parse(result.stdout).commands).toEqual([
+        { id: 'feature-flags', label: 'Feature flags', run: 'node hook.mjs', repos: ['worker'] },
+        { id: 'audit', label: 'Audit', run: 'node audit.mjs', repos: ['api', 'worker'] },
+      ]);
+    }
+    expect(github.writes).toEqual([]);
+    expect(existsSync(join(cwd, 'started'))).toBe(false);
   });
 
   it('Dry run writes nothing', async () => {

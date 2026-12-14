@@ -2,7 +2,4 @@ version: 1
 hooks:
   migrations: ['db/migrations/**']
   env_schema: .env.example
-prechecks:
-  - type: command
-    run: python scripts/check_flags.py
-    label: Feature flags configured
+prechecks: [feature-flags]

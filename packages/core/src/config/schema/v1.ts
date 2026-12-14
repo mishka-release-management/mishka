@@ -3,13 +3,38 @@ import { z } from 'zod';
 
 const text = z.string().min(1);
 
+const SLUG = /^[a-z0-9]+(-[a-z0-9]+)*$/;
+
 /** Lets slash commands name a gate: `/mishka waive cr-approved`. */
-const gateId = z.string().regex(/^[a-z0-9]+(-[a-z0-9]+)*$/, 'Must be kebab-case');
+const gateId = z.string().regex(SLUG, 'Must be kebab-case');
 
 /** Seconds. The hook runner applies the default. */
 const timeout = z.number().int().positive();
 
 const commandFields = { run: text, label: text, timeout: timeout.optional() };
+
+/** A command precheck. Only `mishka.yml` can define one: it runs on the release owner's machine. */
+const precheck = z.strictObject({
+  id: z.string().regex(SLUG, 'Must be kebab-case'),
+  type: z.literal('command'),
+  ...commandFields,
+  /** Repos it always runs for. Any other repo can opt in by listing `id` in its `.mishka.yml`. */
+  repos: z.array(text).optional(),
+});
+
+const MOVE_COMMAND =
+  "prechecks in .mishka.yml lists precheck IDs; move this command to the meta repo's mishka.yml " +
+  'under prechecks and list its id here';
+
+/**
+ * A central precheck's ID. Never a command: an entry that is not an ID is rejected without being
+ * repeated back.
+ */
+const precheckId = z
+  .string({
+    error: ({ input }) => (typeof input === 'object' && input !== null ? MOVE_COMMAND : undefined),
+  })
+  .regex(SLUG, 'Must be the kebab-case ID of a precheck in mishka.yml');
 
 const signoffGate = z.strictObject({
   type: z.literal('signoff'),
@@ -77,6 +102,7 @@ export const CentralConfigV1 = z
     repos: z.array(repo).min(1),
     deploy_order: z.array(deployStep).min(1),
     testing: testing.optional(),
+    prechecks: z.array(precheck).optional(),
   })
   // Cross-field checks need no network. JSON Schema cannot express them.
   .superRefine((config, ctx) => {
@@ -104,6 +130,26 @@ export const CentralConfigV1 = z
         });
       }
     }
+
+    const ids = new Set<string>();
+    config.prechecks?.forEach((entry, index) => {
+      if (ids.has(entry.id)) {
+        ctx.addIssue({
+          code: 'custom',
+          path: ['prechecks', index, 'id'],
+          message: `Duplicate precheck id "${entry.id}"`,
+        });
+      }
+      ids.add(entry.id);
+      for (const name of entry.repos ?? []) {
+        if (repos.has(name)) continue;
+        ctx.addIssue({
+          code: 'custom',
+          path: ['prechecks', index, 'repos'],
+          message: `"${name}" is not listed in repos`,
+        });
+      }
+    });
   });
 
 export const RepoConfigV1 = z.strictObject({
@@ -114,7 +160,8 @@ export const RepoConfigV1 = z.strictObject({
       env_schema: text.optional(),
     })
     .optional(),
-  prechecks: z.array(z.strictObject({ type: z.literal('command'), ...commandFields })).optional(),
+  /** IDs of central prechecks to run for this repo. A repo file holds no commands. */
+  prechecks: z.array(precheckId).optional(),
   /** The central file wins when both set it. */
   deploy: deploy.optional(),
 });
