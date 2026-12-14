@@ -11,7 +11,7 @@ import {
   type AuditEvent,
   type Issue,
 } from '../../src/index.js';
-import { loadFixture, type Fixture } from '../helpers/fake-fetch.js';
+import type { Fixture } from '../helpers/fake-fetch.js';
 import { recordingFetch } from '../helpers/record-bodies.js';
 
 const ISSUE = { repo: 'mishka-demo/demo-meta', number: 42 };
