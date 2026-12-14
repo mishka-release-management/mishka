@@ -261,6 +261,54 @@ function itemStates(
 }
 
 /**
+ * The Deploy sub-issue's body with every reached environment's section rendered from the
+ * manifest and the recorded runs, keeping ticks. `found` and `runs` are what a sync has just
+ * read; only a run in `runs` ticks a box. `lost` holds the `checklist.changed` events.
+ */
+export function writeDeployChecklist(
+  body: string,
+  config: ResolvedConfig,
+  release: OpenRelease,
+  {
+    recorded,
+    found = [],
+    runs = [],
+    environments,
+    at,
+    actor,
+  }: {
+    recorded: AuditEvent[];
+    found?: Found[];
+    runs?: SyncedRun[];
+    environments: string[];
+    at: string;
+    actor?: string;
+  },
+): { body: string; lost: AuditEvent[] } {
+  const view = buildDeployView(
+    config,
+    release.manifest,
+    itemStates(recorded, release, found, runs),
+  );
+  const order = sectionOrder('deploy', view);
+  const reached = new Set(environments.map((name) => `deploy:${name}`));
+  const lost: AuditEvent[] = [];
+  let text = body;
+  for (const { id, content } of renderSections('deploy', view).filter(({ id }) =>
+    reached.has(id),
+  )) {
+    const written = rerenderSection(text, id, content, {
+      order,
+      at,
+      ...(actor !== undefined && { actor }),
+    });
+    text = written.body;
+    if (written.event) lost.push(written.event);
+  }
+  return { body: text, lost };
+}
+
+/**
  * Ticks and warns the Deploy checklist, records every completed deploy run since the release
  * opened as `deploy.run`, and posts a `deploy.mismatch` for a SHA outside the manifest.
  * Only environments the release has reached are looked at.
@@ -320,26 +368,20 @@ export async function recordDeploys(
   });
   const { events, runs } = newEvents(found, recorded, options);
 
-  const view = buildDeployView(
-    config,
-    manifest,
-    itemStates([...recorded, ...events], release, found, runs),
-  );
-  const order = sectionOrder('deploy', view);
-  const reached = new Set(environments.map((name) => `deploy:${name}`));
-  const sections = renderSections('deploy', view).filter(({ id }) => reached.has(id));
   let lost: AuditEvent[] = [];
   await updateIssueGuarded(client, { repo, number: deploy.number }, async (body) => {
     // What the runs were compared against must still be what the release says.
     unchangedManifest(await getIssue(client, parent), release);
-    lost = [];
-    let text = body.body;
-    for (const { id, content } of sections) {
-      const written = rerenderSection(text, id, content, { order, at, actor });
-      text = written.body;
-      if (written.event) lost.push(written.event);
-    }
-    return { body: text };
+    const written = writeDeployChecklist(body.body, config, release, {
+      recorded: [...recorded, ...events],
+      found,
+      runs,
+      environments,
+      at,
+      actor,
+    });
+    lost = written.lost;
+    return { body: written.body };
   });
 
   // Events live on the release issue, not on the sub-issue that was just written. A lost tick

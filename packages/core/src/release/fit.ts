@@ -24,13 +24,19 @@ export function largest(max: number, build: (n: number) => string): string {
 type TestingRepo = TestingView['repos'][number];
 type PrechecksRepo = PrechecksView['repos'][number];
 
-/** The repo listing at most `limit` pull requests, and saying how many are left out. */
+/**
+ * The repo listing at most `limit` pull requests, and saying how many are left out. The oldest
+ * go first, and those added mid-release only once no other is left.
+ */
 export function limitPrs(repo: TestingRepo, limit: number, compareUrl?: string): TestingRepo {
   const hidden = repo.prs.length - limit;
   if (hidden <= 0) return repo;
   const count = `${hidden} more pull request${hidden === 1 ? '' : 's'}`;
   const more = `…and ${count}; see the compare link${compareUrl ? `: ${compareUrl}` : ''}`;
-  return { ...repo, prs: repo.prs.slice(0, limit), more };
+  // The list is oldest merge first, which a stable sort keeps within each group.
+  const byWorth = [...repo.prs].sort((a, b) => Number(!!a.midRelease) - Number(!!b.midRelease));
+  const dropped = new Set(byWorth.slice(0, hidden));
+  return { ...repo, prs: repo.prs.filter((pr) => !dropped.has(pr)), more };
 }
 
 /** The repo with summaries cut to `limit` characters. */

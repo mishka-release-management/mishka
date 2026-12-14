@@ -59,7 +59,7 @@ export interface WriteGatesOptions {
   /** Longer summaries are cut to this many characters. */
   limit: number;
   at: string;
-  actor: string;
+  actor?: string;
 }
 
 /**
@@ -92,5 +92,9 @@ export function writeGates(
     ...config.environments.map(({ name }) => gatesSectionId(name)),
   ];
   const { content } = sections.find((section) => section.id === id)!;
-  return rerenderSection(body, id, content, { order, at, actor });
+  return rerenderSection(body, id, content, {
+    order,
+    at,
+    ...(actor !== undefined && { actor }),
+  });
 }

@@ -4,7 +4,10 @@ export const prechecks = {
 
 The checks for each repository. Tick a manual item once you have verified it.
 `,
-  repo: `### {{name}}
+  repo: `{{#sha}}
+<!-- mishka:sha {{.}} -->
+{{/sha}}
+### {{name}}
 
 {{#items}}
 {{#manual}}- [ ] <!-- mishka:item {{id}} {{fingerprint}} --> {{/manual}}{{^manual}}- **{{result}}:** {{/manual}}{{#url}}[{{/url}}{{label}}{{#url}}]({{url}}){{/url}}{{#summary}}: {{.}}{{/summary}}
