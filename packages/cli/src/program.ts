@@ -9,6 +9,7 @@ import { registerLog } from './commands/log.js';
 import { registerOpen } from './commands/open.js';
 import { registerPromote } from './commands/promote.js';
 import { registerRefresh } from './commands/refresh.js';
+import { registerSandbox } from './commands/sandbox.js';
 import { registerStatus } from './commands/status.js';
 import { registerSync } from './commands/sync.js';
 import { registerValidate } from './commands/validate.js';
@@ -50,6 +51,7 @@ export async function run(argv: string[], context: CliContext): Promise<number> 
   registerSync(program, execute);
   registerClose(program, execute);
   registerCancel(program, execute);
+  registerSandbox(program, execute);
 
   try {
     await program.parseAsync(argv, { from: 'user' });
