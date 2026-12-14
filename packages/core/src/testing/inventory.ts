@@ -12,6 +12,8 @@ export interface TestingInventoryOptions {
   version: string;
   /** Where the 30 days of a first release are counted back from. */
   now: Date;
+  /** Pull requests merged after this moment are flagged as added mid-release. */
+  midReleaseAfter?: Date;
 }
 
 type RepoInventory = TestingView['repos'][number];
@@ -108,7 +110,9 @@ export async function buildTestingInventory(
     repos.push({
       name,
       ...(note !== undefined && { note }),
-      prs: pulls.filter(wanted).map(({ number, title, author, url, mergeSha }) => ({
+      prs: pulls.filter(wanted).map(({ number, title, author, url, mergeSha, mergedAt }) => ({
+        ...(options.midReleaseAfter !== undefined &&
+          Date.parse(mergedAt) > options.midReleaseAfter.getTime() && { midRelease: true }),
         number,
         title,
         author: author ?? 'ghost',

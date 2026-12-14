@@ -187,3 +187,8 @@ export {
   type CreatedTag,
   type TagOptions,
 } from './release/tags.js';
+export {
+  refreshMovedRepos,
+  type RefreshedRepos,
+  type RefreshReposOptions,
+} from './release/refresh-repos.js';
