@@ -1,15 +1,9 @@
-import { execFile } from 'node:child_process';
+import { gitExec } from '../git-exec.js';
 
 /** Resolves with the standard output of `git <args>` run in `cwd`. */
 export type GitRunner = (args: string[], cwd: string) => Promise<string>;
 
-export const runGit: GitRunner = (args, cwd) =>
-  new Promise((resolve, reject) => {
-    execFile('git', args, { cwd }, (error, stdout) => {
-      if (error) reject(error);
-      else resolve(stdout);
-    });
-  });
+export const runGit: GitRunner = (args, cwd) => gitExec(cwd, args);
 
 const GITHUB_REMOTE =
   /^(?:(?:https?|ssh|git):\/\/(?:[^/@]+@)?(?:ssh\.)?github\.com(?::\d+)?\/|(?:[^/@]+@)?github\.com:)([A-Za-z0-9-]+)\/([A-Za-z0-9._-]+?)(?:\.git)?\/?$/i;

@@ -2,12 +2,11 @@
  * Compares a git checkout with the files of a commit, by git's object IDs. The checkout is not
  * trusted: its own config, attributes and index must not get to run a program or hide a change.
  */
-import { execFile } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { constants, existsSync } from 'node:fs';
 import { open, readdir, readFile, readlink } from 'node:fs/promises';
 import { dirname, join, posix, resolve } from 'node:path';
-import type { TreeEntry } from '@mishka/core';
+import { gitExec, type TreeEntry } from '@mishka/core';
 
 const SAFE = [
   // The files are the ones here, whatever `core.worktree` says.
@@ -28,20 +27,11 @@ const DIFF = ['diff', '--quiet', '--no-ext-diff', '--no-textconv', '--ignore-sub
 
 /** Standard output of git in `directory`. Rejects when git fails, `code` being its exit code. */
 export function git(directory: string, args: string[], input?: Buffer): Promise<string> {
-  const options = {
-    cwd: directory,
+  return gitExec(directory, [...SAFE, ...args], {
+    ...(input === undefined ? {} : { input }),
     // A missing object of a partial clone is not fetched: that runs the remote's transport.
     env: { ...process.env, GIT_NO_LAZY_FETCH: '1' },
     maxBuffer: 64 * 1024 * 1024,
-  };
-  return new Promise((done, fail) => {
-    const child = execFile('git', [...SAFE, ...args], options, (error, stdout) => {
-      if (error) fail(error);
-      else done(stdout);
-    });
-    // Git can stop before it has read all of it; its exit code says what went wrong.
-    child.stdin?.on('error', () => {});
-    child.stdin?.end(input);
   });
 }
 
