@@ -1,0 +1,45 @@
+{
+  "status": 200,
+  "headers": {
+    "content-type": "application/json; charset=utf-8",
+    "x-ratelimit-remaining": "4999"
+  },
+  "body": [
+    {
+      "id": 9042,
+      "number": 42,
+      "title": "Release 1.4.0",
+      "body": "<!-- mishka:manifest {\"v\":1,\"rev\":2,\"env\":\"prod\",\"repos\":{\"api\":{\"sha\":\"def4567000000000000000000000000000000000\",\"status\":\"changed\"},\"worker\":{\"sha\":\"9ab1c2d000000000000000000000000000000000\",\"status\":\"unchanged\"}}} -->\n\n## Release 1.4.0\n\n<!-- mishka:begin gates:uat -->\n### Gates: uat\n\n- [x] <!-- mishka:item gate:uat:signoff 6a91e5b27f46 --> Sign-off by @&#8205;blaise\n- **Smoke tests:** not checked yet\n<!-- mishka:end gates:uat -->\n\n<!-- mishka:begin gates:prod -->\n### Gates: prod\n\n- [ ] <!-- mishka:item gate:prod:signoff 2dd15c3311e4 --> Sign-off by @&#8205;blaise or @&#8205;po-handle\n- **CR approved:** not checked yet\n<!-- mishka:end gates:prod -->\n",
+      "state": "open",
+      "updated_at": "2026-12-01T10:00:00Z",
+      "html_url": "https://github.com/acme/demo-meta/issues/42",
+      "labels": [
+        {
+          "name": "release"
+        }
+      ],
+      "user": {
+        "login": "octocat",
+        "id": 1
+      }
+    },
+    {
+      "id": 9057,
+      "number": 57,
+      "title": "Release 1.5.0",
+      "body": "<!-- mishka:manifest {\"v\":1,\"rev\":1,\"env\":\"uat\",\"repos\":{\"api\":{\"sha\":\"def4567000000000000000000000000000000000\",\"status\":\"changed\"},\"worker\":{\"sha\":\"9ab1c2d000000000000000000000000000000000\",\"status\":\"unchanged\"}}} -->\n\n## Release 1.5.0\n\n<!-- mishka:begin gates:uat -->\n### Gates: uat\n\n- [ ] <!-- mishka:item gate:uat:signoff 6a91e5b27f46 --> Sign-off by @&#8205;blaise\n- **Smoke tests:** not checked yet\n<!-- mishka:end gates:uat -->\n\n<!-- mishka:begin gates:prod -->\n### Gates: prod\n\n- [ ] <!-- mishka:item gate:prod:signoff 2dd15c3311e4 --> Sign-off by @&#8205;blaise or @&#8205;po-handle\n- **CR approved:** not checked yet\n<!-- mishka:end gates:prod -->\n",
+      "state": "open",
+      "updated_at": "2026-12-01T10:00:00Z",
+      "html_url": "https://github.com/acme/demo-meta/issues/57",
+      "labels": [
+        {
+          "name": "release"
+        }
+      ],
+      "user": {
+        "login": "octocat",
+        "id": 1
+      }
+    }
+  ]
+}

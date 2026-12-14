@@ -7,6 +7,7 @@
  */
 import type { GitHubClient } from '../client.js';
 import { GitHubApiError, GitHubConflictError } from '../errors.js';
+import { repoParams } from './params.js';
 
 export interface Issue {
   number: number;
@@ -37,14 +38,6 @@ export interface IssueRef {
 }
 
 const PAGE_SIZE = 100;
-
-function repoParams(repo: string): { owner: string; repo: string } {
-  const [owner, name, ...rest] = repo.split('/');
-  if (!owner || !name || rest.length > 0) {
-    throw new Error(`Repository must be "owner/name": ${repo}`);
-  }
-  return { owner, repo: name };
-}
 
 function issueParams({ repo, number }: IssueRef) {
   return { ...repoParams(repo), issue_number: number };
@@ -144,6 +137,20 @@ export async function updateIssueBody(
 
   const { data } = await client.rest.issues.update({ ...issueParams({ repo, number }), body });
   return data.updated_at;
+}
+
+/** Every open issue that carries the label. Pull requests, which GitHub lists too, are left out. */
+export async function listOpenIssues(
+  client: GitHubClient,
+  { repo, label }: { repo: string; label: string },
+): Promise<Issue[]> {
+  const data = await client.paginate(client.rest.issues.listForRepo, {
+    ...repoParams(repo),
+    state: 'open',
+    labels: label,
+    per_page: PAGE_SIZE,
+  });
+  return data.filter((issue) => !issue.pull_request).map(toIssue);
 }
 
 export async function listSubIssues(client: GitHubClient, parent: IssueRef): Promise<Issue[]> {

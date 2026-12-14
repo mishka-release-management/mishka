@@ -307,6 +307,7 @@ describe('Comments', () => {
       'createIssue',
       'getIssue',
       'listComments',
+      'listOpenIssues',
       'listSubIssues',
       'postComment',
       'updateIssueBody',

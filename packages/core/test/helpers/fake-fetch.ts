@@ -31,10 +31,12 @@ export function fakeFetch(...fixtures: (string | Fixture)[]) {
     });
     const fixture = queue.shift();
     if (!fixture) throw new Error(`no fixture left for ${String(input)}`);
-    return new Response(JSON.stringify(fixture.body), {
+    const response = new Response(JSON.stringify(fixture.body), {
       status: fixture.status,
       headers: fixture.headers,
     });
+    // A real response knows its URL, which pagination reads on namespaced lists.
+    return Object.defineProperty(response, 'url', { value: String(input) });
   };
   return { fetch, requests };
 }

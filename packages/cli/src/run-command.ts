@@ -1,5 +1,6 @@
 import { GitHubApiError } from '@mishka/core';
 import type { CliContext } from './context.js';
+import { printable } from './output.js';
 
 /** 0 success, 1 validation or gate failure, 2 GitHub API or auth error, 130 interrupted. */
 export type ExitCode = 0 | 1 | 2 | 130;
@@ -23,7 +24,8 @@ export async function runCommand(
     await command(tracked);
     return 0;
   } catch (error) {
-    context.output.fail(error instanceof Error ? error.message : String(error));
+    // Messages can quote issue titles and comments.
+    context.output.fail(printable(error instanceof Error ? error.message : String(error)));
     if (error instanceof GitHubApiError && error.status === 401) {
       context.output.fail('Check GH_TOKEN, or run "gh auth login".');
     }

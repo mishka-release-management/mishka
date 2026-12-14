@@ -206,6 +206,19 @@ function describe(value: AuditEvent): string {
   return (PROSE[safe.type] as (event: AuditEvent) => string)(safe);
 }
 
+/** Every event type, for checking a type someone typed. */
+export const AUDIT_EVENT_TYPES = Object.keys(PROSE) as AuditEvent['type'][];
+
+/** An event's readable prose as plain text, with its markdown emphasis and links reduced. */
+export function eventText(event: AuditEvent): string {
+  return describe(AuditEventV1.parse(event))
+    .replace(/\[([^\]]*)\]\([^)\s]*\)/g, '$1')
+    .replace(/\*\*(.+?)\*\*/g, '$1')
+    .replace(/`([^`]*)`/g, '$1')
+    .replaceAll('&#8205;', '')
+    .replaceAll('&lt;', '<');
+}
+
 /** The body of the comment that records `event`. */
 export function renderEventComment(event: AuditEvent): string {
   const valid = AuditEventV1.parse(event);
