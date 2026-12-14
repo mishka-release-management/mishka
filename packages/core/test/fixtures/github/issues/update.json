@@ -1,0 +1,20 @@
+{
+  "status": 200,
+  "headers": {
+    "content-type": "application/json; charset=utf-8",
+    "x-ratelimit-remaining": "4999"
+  },
+  "body": {
+    "id": 9042,
+    "number": 42,
+    "title": "Release 1.4.0",
+    "body": "New body",
+    "state": "open",
+    "updated_at": "2026-12-01T10:05:00Z",
+    "html_url": "https://github.com/mishka-demo/demo-meta/issues/42",
+    "user": {
+      "login": "octocat",
+      "id": 1
+    }
+  }
+}

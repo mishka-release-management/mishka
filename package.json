@@ -14,12 +14,14 @@
     "typecheck": "tsc -p tsconfig.json",
     "lint": "eslint . && prettier --check .",
     "format": "prettier --write .",
-    "changeset": "changeset"
+    "changeset": "changeset",
+    "secrets:scan": "gitleaks git --config .github/.gitleaks.toml --redact --verbose . && gitleaks git --staged --config .github/.gitleaks.toml --redact --verbose .",
+    "schemas": "pnpm --filter @mishka/core run build && node packages/core/scripts/generate-schemas.ts"
   },
   "devDependencies": {
     "@changesets/cli": "^3.2.0",
     "@eslint/js": "^10.0.1",
-    "@types/node": "^24.19.5",
+    "@types/node": "^26.6.12",
     "eslint": "^10.17.0",
     "prettier": "^3.10.2",
     "tsup": "^9.0.0",

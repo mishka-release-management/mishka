@@ -1,0 +1,360 @@
+import { readFileSync } from 'node:fs';
+import { Ajv2020 } from 'ajv/dist/2020.js';
+import { describe, expect, it } from 'vitest';
+import {
+  AuditEventCorruptError,
+  createGitHubClient,
+  parseEventComment,
+  readEvents,
+  readIssueEvents,
+  renderEventComment,
+  type AuditEvent,
+  type IssueComment,
+} from '../../src/index.js';
+import { fakeFetch, loadFixture } from '../helpers/fake-fetch.js';
+
+const REPO = 'mishka-demo/demo-meta';
+const at = '2026-12-10T14:02:00Z';
+const SHA = 'def4567890abcdef1234567890abcdef12345678';
+const OLD_SHA = 'abc1234567890abcdef1234567890abcdef12345';
+const RUN_URL = 'https://github.com/acme/api/actions/runs/123456';
+const COMPARE_URL = 'https://github.com/acme/api/compare/abc1234...def4567';
+
+/** One valid event of each type, with the prose it renders to. */
+const EXAMPLES: [AuditEvent, string][] = [
+  [
+    {
+      v: 1,
+      type: 'release.opened',
+      version: '1.4.0',
+      release_id: 'rel/1.4.0',
+      environments: ['uat', 'prod'],
+      repos: ['api', 'web', 'worker'],
+      at,
+      actor: 'alice',
+    },
+    'Release **1.4.0** opened for api, web and worker, going through uat and prod.',
+  ],
+  [
+    {
+      v: 1,
+      type: 'manifest.revised',
+      rev: 2,
+      repos: [
+        { repo: 'api', old_sha: OLD_SHA, new_sha: SHA, compare_url: COMPARE_URL },
+        { repo: 'web', old_sha: null, new_sha: SHA },
+      ],
+      at,
+    },
+    `Manifest revision 2: **api** \`abc1234\` → \`def4567\` ([compare](${COMPARE_URL})) and **web** at \`def4567\`.`,
+  ],
+  [
+    {
+      v: 1,
+      type: 'precheck.result',
+      repo: 'api',
+      check: 'migrations',
+      status: 'fail',
+      summary: '2 migrations are not applied',
+      at,
+    },
+    'Precheck **migrations** for **api** failed: 2 migrations are not applied.',
+  ],
+  [
+    {
+      v: 1,
+      type: 'deploy.run',
+      repo: 'api',
+      environment: 'uat',
+      run_id: 123456,
+      run_url: RUN_URL,
+      sha: SHA,
+      conclusion: 'success',
+      at,
+    },
+    `**api** deployed \`def4567\` to uat: [run 123456](${RUN_URL}) succeeded.`,
+  ],
+  [
+    {
+      v: 1,
+      type: 'deploy.mismatch',
+      repo: 'api',
+      environment: 'uat',
+      deployed_sha: OLD_SHA,
+      manifest_sha: SHA,
+      at,
+    },
+    '**api** has `abc1234` deployed in uat, but the manifest has `def4567`.',
+  ],
+  [
+    { v: 1, type: 'gate.passed', gate: 'cr-approved', environment: 'uat', at },
+    'Gate **cr-approved** passed in uat.',
+  ],
+  [
+    {
+      v: 1,
+      type: 'gate.waived',
+      gate: 'cr-approved',
+      environment: 'prod',
+      reason: 'hotfix approved by phone.',
+      at,
+      actor: 'alice',
+    },
+    '@alice waived gate **cr-approved** in prod: hotfix approved by phone.',
+  ],
+  [
+    { v: 1, type: 'tag.created', repo: 'api', tag: 'rel/1.4.0', sha: SHA, at },
+    'Tagged **api** `def4567` as `rel/1.4.0`.',
+  ],
+  [
+    { v: 1, type: 'backmerge.required', repo: 'api', commits: [SHA, OLD_SHA, SHA], at },
+    '**api** needs a backmerge: 3 commits are missing from the source branch.',
+  ],
+  [
+    {
+      v: 1,
+      type: 'checklist.changed',
+      section: 'precheck:api',
+      reset: [{ item: 'precheck:api:migrations', text: 'Migrations reviewed (1 file)' }],
+      removed: [{ item: 'precheck:api:pr-14', text: '#14 Add payment retries' }],
+      at,
+    },
+    'In **precheck:api**, 1 ticked item was reset because what it checks changed: Migrations reviewed (1 file). 1 ticked item was removed: #14 Add payment retries.',
+  ],
+];
+
+const example = <Type extends AuditEvent['type']>(type: Type) =>
+  EXAMPLES.find(([event]) => event.type === type) as [Extract<AuditEvent, { type: Type }>, string];
+
+const comment = (body: string, id = 501): IssueComment => ({
+  id,
+  author: 'octocat',
+  body,
+  createdAt: at,
+  url: `https://github.com/${REPO}/issues/42#issuecomment-${id}`,
+});
+
+const read = (body: string) => parseEventComment(comment(body));
+
+/** Reads an issue whose comments have these bodies, through the adapter. */
+async function readFromIssue(bodies: string[]) {
+  const recorded = loadFixture('issues/comments-list');
+  const [first] = recorded.body as object[];
+  const fake = fakeFetch({
+    ...recorded,
+    body: bodies.map((body, index) => ({
+      ...first,
+      id: 501 + index,
+      body,
+      html_url: comment('', 501 + index).url,
+    })),
+  });
+  const client = await createGitHubClient({
+    auth: { token: async () => 'ghs_REDACTED' },
+    fetch: fake.fetch,
+  });
+  return readIssueEvents(client, { repo: REPO, number: 42 });
+}
+
+describe('Audit events', () => {
+  it.each(EXAMPLES.map(([event, visible]) => [event.type, event, visible] as const))(
+    'Render each event type: %s',
+    (_, event, visible) => {
+      const lines = renderEventComment(event).split('\n');
+
+      expect(lines).toHaveLength(2);
+      expect(lines[0]).toBe(`<!-- mishka:event ${JSON.stringify(event)} -->`);
+      expect(read(lines.join('\n'))).toEqual(event);
+      expect(lines[1]).toBe(visible);
+      // A sentence ends at punctuation followed by a space or the end of the text.
+      expect(visible.match(/[.!?](\s|$)/g)?.length).toBeOneOf([1, 2]);
+    },
+  );
+
+  it('Render a checklist.changed event', () => {
+    const [event, visible] = example('checklist.changed');
+
+    const [header, prose] = renderEventComment(event).split('\n');
+
+    expect(header).toBe(`<!-- mishka:event ${JSON.stringify(event)} -->`);
+    expect(prose).toBe(visible);
+  });
+
+  it('words a checklist change with several items, or only removals', () => {
+    const [event] = example('checklist.changed');
+    const items = [
+      { item: 'a', text: 'One' },
+      { item: 'b', text: 'Two' },
+    ];
+
+    expect(renderEventComment({ ...event, reset: items, removed: [] })).toContain(
+      '\nIn **precheck:api**, 2 ticked items were reset because what they check changed: One; Two.',
+    );
+    expect(renderEventComment({ ...event, reset: [], removed: items })).toContain(
+      '\nIn **precheck:api**, 2 ticked items were removed: One; Two.',
+    );
+  });
+
+  it('refuses a checklist change that names no item, as the published schema does', () => {
+    const [event] = example('checklist.changed');
+    const empty = { ...event, reset: [], removed: [] };
+    const file = new URL('../../../../schemas/audit-event.schema.json', import.meta.url);
+    const validate = new Ajv2020({ validateFormats: false }).compile(
+      JSON.parse(readFileSync(file, 'utf8')),
+    );
+
+    expect(() => renderEventComment(empty)).toThrow('Must name an item');
+    expect(validate(empty)).toBe(false);
+  });
+
+  it('Parse events back', async () => {
+    const events = EXAMPLES.slice(0, 5).map(([event]) => event);
+    const [one, two, three, four, five] = events.map(renderEventComment);
+
+    await expect(
+      readFromIssue([
+        one!,
+        'Looks good to me.',
+        two!,
+        three!,
+        `As the bot said:\n${one}`,
+        four!,
+        'Deploying after lunch.',
+        five!,
+      ]),
+    ).resolves.toEqual(events);
+  });
+
+  it('ignores a human comment that quotes a header partway through', () => {
+    const [event] = example('gate.passed');
+    const header = renderEventComment(event).split('\n')[0];
+
+    expect(read(`Why does this say ${header}?`)).toBeNull();
+    expect(read(`> ${header}`)).toBeNull();
+    expect(readEvents([comment(`Copied:\n\n${header}`)])).toEqual([]);
+  });
+
+  it('round-trips a reason containing -->', () => {
+    const [waived] = example('gate.waived');
+    const event = { ...waived, reason: 'uat --> prod <!-- skip\nsecond line' };
+
+    const body = renderEventComment(event);
+    const [header, visible] = body.split('\n');
+
+    expect(header!.indexOf('-->')).toBe(header!.length - 3);
+    expect(header!.slice(4)).not.toContain('<');
+    expect(visible).toBe(
+      '@alice waived gate **cr-approved** in prod: uat --> prod &lt;!-- skip second line.',
+    );
+    expect(read(body)).toEqual(event);
+  });
+
+  it('reads a comment that GitHub saved with CRLF line endings', () => {
+    const [event] = example('tag.created');
+
+    expect(read(renderEventComment(event).replaceAll('\n', '\r\n'))).toEqual(event);
+  });
+
+  // The stored format: comments already posted must stay readable.
+  it('reads a version 1 header as it was written', () => {
+    const body =
+      '<!-- mishka:event {"v":1,"type":"deploy.run","repo":"api","environment":"uat",' +
+      `"run_id":123456,"run_url":"${RUN_URL}","sha":"${SHA}","conclusion":"success",` +
+      '"at":"2026-12-10T14:02:00Z"} -->\n**api** deployed `def456` to uat.';
+
+    expect(read(body)).toMatchObject({ type: 'deploy.run', sha: SHA, run_id: 123456 });
+  });
+
+  it.each([
+    [{ status: 'warn' as const }, 'raised a warning'],
+    [{ status: 'manual' as const }, 'needs a manual check'],
+    [{ status: 'pass' as const }, 'passed'],
+  ])('words the precheck status %o', (change, words) => {
+    const [event] = example('precheck.result');
+
+    expect(renderEventComment({ ...event, ...change })).toContain(`**api** ${words}: `);
+  });
+
+  it.each([
+    ['failure', 'failed'],
+    ['neutral', 'concluded `neutral`'],
+  ])('does not say that a run concluding %s deployed', (conclusion, words) => {
+    const [event] = example('deploy.run');
+
+    expect(renderEventComment({ ...event, conclusion })).toContain(
+      `**api** deploy of \`def4567\` to uat: [run 123456](${RUN_URL}) ${words}.`,
+    );
+  });
+
+  it('names no one for a waiver without an actor', () => {
+    const [{ actor, ...event }] = example('gate.waived');
+
+    expect(actor).toBe('alice');
+    expect(renderEventComment(event)).toContain('\nGate **cr-approved** was waived in prod: ');
+  });
+
+  it.each([
+    ['a waiver without a reason', { ...example('gate.waived')[0], reason: undefined }],
+    ['a blank reason', { ...example('gate.waived')[0], reason: '  ' }],
+    ['a misspelled field', { ...example('tag.created')[0], tga: 'x' }],
+    ['an unknown version', { ...example('tag.created')[0], v: 2 }],
+    ['a time that is not ISO 8601', { ...example('tag.created')[0], at: 'yesterday' }],
+    ['a link that is not http', { ...example('deploy.run')[0], run_url: 'javascript:alert(1)' }],
+  ])('refuses to render %s', (_, event) => {
+    expect(() => renderEventComment(event as AuditEvent)).toThrow();
+  });
+
+  it.each([
+    [
+      'manifest.revised',
+      'old_sha',
+      (sha: string) => ({ repos: [{ repo: 'api', old_sha: sha, new_sha: SHA }] }),
+    ],
+    [
+      'manifest.revised',
+      'new_sha',
+      (sha: string) => ({ repos: [{ repo: 'api', old_sha: null, new_sha: sha }] }),
+    ],
+    ['deploy.run', 'sha', (sha: string) => ({ sha })],
+    ['deploy.mismatch', 'deployed_sha', (sha: string) => ({ deployed_sha: sha })],
+    ['deploy.mismatch', 'manifest_sha', (sha: string) => ({ manifest_sha: sha })],
+    ['tag.created', 'sha', (sha: string) => ({ sha })],
+    ['backmerge.required', 'commits', (sha: string) => ({ commits: [SHA, sha] })],
+  ] as const)('requires a full 40-character hex SHA in %s %s', (type, _, withSha) => {
+    for (const sha of [SHA.slice(0, 7), SHA.slice(1), `${SHA}0`, 'z'.repeat(40)]) {
+      const event = { ...example(type)[0], ...withSha(sha) } as AuditEvent;
+
+      expect(() => renderEventComment(event)).toThrow('full 40-character SHA');
+    }
+  });
+
+  it('publishes a schema that accepts every event type and rejects unknown keys', () => {
+    const file = new URL('../../../../schemas/audit-event.schema.json', import.meta.url);
+    const validate = new Ajv2020({ validateFormats: false }).compile(
+      JSON.parse(readFileSync(file, 'utf8')),
+    );
+
+    for (const [event] of EXAMPLES) {
+      expect(validate(event)).toBe(true);
+      expect(validate({ ...event, unexpected: true })).toBe(false);
+    }
+  });
+});
+
+describe('Damaged event headers', () => {
+  it('Corrupt event header', async () => {
+    const reading = readFromIssue(['A human comment', '<!-- mishka:event {"v":1, -->\nBroken']);
+
+    await expect(reading).rejects.toBeInstanceOf(AuditEventCorruptError);
+    await expect(reading).rejects.toMatchObject({ url: comment('', 502).url });
+    await expect(reading).rejects.toThrow(`${comment('', 502).url}: the header is not valid JSON`);
+  });
+
+  it.each([
+    ['fails the schema', '<!-- mishka:event {"v":1,"type":"gate.opened"} -->'],
+    ['is never closed', '<!-- mishka:event {"v":1}'],
+  ])('Corrupt event header: one that %s', (_, body) => {
+    expect(() => read(body)).toThrow(AuditEventCorruptError);
+    expect(() => read(body)).toThrow(comment('').url);
+  });
+});

@@ -1,0 +1,20 @@
+{
+  "status": 200,
+  "headers": {
+    "content-type": "application/json; charset=utf-8",
+    "x-ratelimit-remaining": "4999"
+  },
+  "body": {
+    "id": 9042,
+    "number": 42,
+    "title": "Release 1.4.0",
+    "body": "Release notes by hand.\n\n<!-- mishka:begin prechecks -->\n- [ ] <!-- mishka:item precheck:api:migrations 0a1b2c3d4e5f --> Migrations reviewed\n- [x] <!-- mishka:item precheck:web:flags 111111111111 --> Flags reviewed\n<!-- mishka:end prechecks -->",
+    "state": "open",
+    "updated_at": "2026-12-01T10:00:00Z",
+    "html_url": "https://github.com/mishka-demo/demo-meta/issues/42",
+    "user": {
+      "login": "octocat",
+      "id": 1
+    }
+  }
+}
