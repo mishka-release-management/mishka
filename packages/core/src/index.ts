@@ -106,3 +106,16 @@ export {
   ReleaseStatusV1,
   type ReleaseStatus,
 } from './release/status.js';
+export type {
+  BuiltinPrecheck,
+  PrecheckContext,
+  PrecheckItem,
+  PrecheckOutput,
+} from './prechecks/builtin/check.js';
+export { BUILTIN_PRECHECKS } from './prechecks/builtin/index.js';
+export {
+  runBuiltinPrechecks,
+  toPrechecksView,
+  type RepoPrechecks,
+  type RunPrechecksOptions,
+} from './prechecks/builtin/run.js';
