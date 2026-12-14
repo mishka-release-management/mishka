@@ -14,7 +14,7 @@ import {
   type Issue,
 } from '../github/adapters/issues.js';
 import { getBranchHead } from '../github/adapters/repos.js';
-import type { GitHubClient } from '../github/client.js';
+import { bindSignal, type GitHubClient } from '../github/client.js';
 import type { PrecheckItem } from '../prechecks/builtin/check.js';
 import { refPath } from '../prechecks/builtin/commits.js';
 import {
@@ -295,11 +295,12 @@ function sayingWhenPosted(event: AuditEvent): string {
  * @throws OpenFailedError naming the operation that failed or was stopped.
  */
 export async function openRelease(
-  client: GitHubClient,
+  unbound: GitHubClient,
   config: ResolvedConfig,
   plan: ReleasePlan,
   { metaRepo, resume = false, signal, cwd, runHook }: OpenReleaseOptions,
 ): Promise<OpenedRelease> {
+  const client = bindSignal(unbound, signal);
   const { version, manifest, at, actor } = plan;
   const who = actor === undefined ? {} : { actor };
   const operations: OpenOperationResult[] = [];

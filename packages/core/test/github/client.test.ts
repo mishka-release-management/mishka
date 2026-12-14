@@ -230,3 +230,38 @@ describe('Token secrecy', () => {
     expect(captured.join('\n')).not.toContain(TOKEN);
   });
 });
+
+describe('withSignal', () => {
+  const comment = {
+    owner: 'acme',
+    repo: 'meta',
+    issue_number: 1,
+    body: 'hello',
+  };
+
+  it('refuses a write once the signal is aborted, and still reads', async () => {
+    const { client, requests } = await clientFor(
+      { status: 201, headers: { 'content-type': 'application/json' }, body: { id: 1 } },
+      'graphql-viewer',
+    );
+    const controller = new AbortController();
+    const bound = client.withSignal(controller.signal);
+
+    await settle(bound.rest.issues.createComment(comment));
+    expect(requests).toHaveLength(1);
+
+    controller.abort(new Error('timed out'));
+    expect(await settle(bound.rest.issues.createComment(comment))).toMatchObject({
+      name: 'AbortError',
+    });
+    expect(await settle(bound.graphql('mutation { noop }'))).toMatchObject({
+      name: 'AbortError',
+    });
+    expect(requests).toHaveLength(1);
+
+    // A read is not a write, and the unbound client is not affected.
+    await settle(bound.graphql(VIEWER));
+    expect(requests).toHaveLength(2);
+    expect(bound.calls).toEqual(client.calls);
+  });
+});

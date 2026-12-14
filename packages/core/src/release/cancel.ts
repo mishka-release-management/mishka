@@ -7,7 +7,7 @@
 import type { CentralConfig } from '../config/schema/v1.js';
 import { closeIssue, postComment } from '../github/adapters/issues.js';
 import { taggedCommit } from '../github/adapters/tags.js';
-import type { GitHubClient } from '../github/client.js';
+import { bindSignal, type GitHubClient } from '../github/client.js';
 import { redact } from '../prechecks/redact.js';
 import {
   isOwner,
@@ -92,11 +92,12 @@ async function hasReleaseTags(
  * @throws CloseFailedError naming the operation that failed or was stopped.
  */
 export async function cancelRelease(
-  client: GitHubClient,
+  unbound: GitHubClient,
   config: Pick<CentralConfig, 'release' | 'repos'>,
   release: OpenRelease,
   { reason: given, at, actor, signal, bot }: CancelOptions,
 ): Promise<CancelledRelease> {
+  const client = bindSignal(unbound, signal);
   const { repo, issue, version } = release;
   const ref = { repo, number: issue.number };
   const trust = trustFrom(config, bot === undefined ? {} : { bot });

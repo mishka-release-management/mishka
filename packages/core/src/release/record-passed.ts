@@ -5,7 +5,7 @@
  */
 import type { ResolvedConfig } from '../config/loader.js';
 import { getIssue, type Issue } from '../github/adapters/issues.js';
-import type { GitHubClient } from '../github/client.js';
+import { bindSignal, type GitHubClient } from '../github/client.js';
 import type { runHook } from '../prechecks/hooks.js';
 import { readIssueEvents, trustFrom, type AuditEvent, type EventTrust } from '../state/events.js';
 import type { OpenRelease } from './find.js';
@@ -78,11 +78,12 @@ class Refused extends Error {}
  * second run writes nothing.
  */
 export async function recordPassedGates(
-  client: GitHubClient,
+  unbound: GitHubClient,
   config: ResolvedConfig,
   release: OpenRelease,
   { at, bot, cwd, signal, runHook: run }: RecordPassedOptions,
 ): Promise<PassedGates> {
+  const client = bindSignal(unbound, signal);
   const { repo, issue, manifest } = release;
   const environment = manifest.env;
   if (!config.environments.some(({ name }) => name === environment)) {

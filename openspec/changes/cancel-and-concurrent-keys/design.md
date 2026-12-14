@@ -23,4 +23,6 @@ The HandlerRegistry already passes a signal to `keyOf` and has a handler timeout
 
 ## Risks / Trade-offs
 
+- [A delivery whose lookup is still running cannot be waited for without delaying every later one, as its releases are not known] → Deliveries whose keys resolve in the same tick are queued per key in arrival order. One that resolves later is queued after those already queued; a handler reads the release from GitHub in its turn, so this only repeats work.
+
 - [Reorder buffer holds a delivery whose earlier sibling's lookup fails] → A failed or timed-out lookup releases its sequence slot.
