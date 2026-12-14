@@ -14,7 +14,7 @@ const MAX_LISTED = 20;
 const UNSAFE = /[`&<>|@]|[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]|[^\S ]/gu;
 
 /** A path comes from the repo's content: percent-encoded where needed, in a code span. */
-const code = (path: string) => {
+export const codePath = (path: string) => {
   const safe = path.replace(UNSAFE, (character) =>
     [...Buffer.from(character)]
       .map((byte) => `%${byte.toString(16).padStart(2, '0').toUpperCase()}`)
@@ -27,9 +27,10 @@ const code = (path: string) => {
 const normalise = (glob: string) => glob.replace(/\/+$/, '/**').replace(/^(\.\/)+/, '');
 
 function listed({ path, status, previousPath }: ChangedFile): string {
-  if (status === 'removed') return `${code(path)} (removed)`;
-  if (previousPath !== undefined) return `${code(path)} (renamed from ${code(previousPath)})`;
-  return code(path);
+  if (status === 'removed') return `${codePath(path)} (removed)`;
+  if (previousPath !== undefined)
+    return `${codePath(path)} (renamed from ${codePath(previousPath)})`;
+  return codePath(path);
 }
 
 export const migrationsPrecheck: BuiltinPrecheck = {
@@ -49,7 +50,7 @@ export const migrationsPrecheck: BuiltinPrecheck = {
       const item = { check: 'migrations', label: 'Migrations' };
       const summary =
         'Globs in hooks.migrations are relative to the repo root; remove the leading / from ' +
-        rooted.map(code).join(', ');
+        rooted.map(codePath).join(', ');
       return { items: [{ ...item, status: 'fail', summary }] };
     }
 

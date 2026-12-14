@@ -1,0 +1,14 @@
+{
+  "status": 200,
+  "headers": {
+    "content-type": "application/json; charset=utf-8",
+    "x-ratelimit-remaining": "4999"
+  },
+  "body": {
+    "type": "file",
+    "encoding": "base64",
+    "name": ".env.example",
+    "path": ".env.example",
+    "content": "IyBGYWtlIHZhbHVlcyBmb3IgdGVzdHMgb25seQpEQVRBQkFTRV9VUkw9cG9zdGdyZXM6Ly9mYWtlLXVzZXI6ZmFrZS1wYXNzd29yZEBsb2NhbGhvc3QvZmFrZQpleHBvcnQgQVBJX1RPS0VOPWZha2UtdG9rZW4tYmVmb3JlCkxFR0FDWV9GTEFHPWZha2UtbGVnYWN5LXZhbHVlCg==\n"
+  }
+}
