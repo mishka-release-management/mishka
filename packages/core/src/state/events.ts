@@ -60,6 +60,8 @@ export const AuditEventV1 = z.discriminatedUnion('type', [
     check: text,
     status: z.enum(['pass', 'fail', 'warn', 'manual']),
     summary: prose,
+    /** Markdown, shown under the sentence. */
+    details: prose.optional(),
   }),
   event('deploy.run', {
     repo: text,
@@ -229,10 +231,62 @@ export function eventText(event: AuditEvent): string {
     .replaceAll('&lt;', '<');
 }
 
-/** The body of the comment that records `event`. */
+/** GitHub rejects a comment over 65,536 characters. */
+const MAX_COMMENT = 65_000;
+/** How much room a hook's words may take in the header, where they are repeated. */
+const MAX_DETAILS = 20_000;
+const MAX_SUMMARY = 5_000;
+const CUT = '… (cut)';
+
+/** How long a value is inside the header, where quotes, `<` and control characters grow. */
+const headerLength = (value: string) => JSON.stringify(value).replace(/[<>]/g, '\\u003c').length;
+
+/** The longest start of `value` that takes at most `max` characters of the header. */
+function cutTo(value: string, max: number): string {
+  if (headerLength(value) <= max) return value;
+  const cut = (length: number) =>
+    // Half of a surrogate pair is not a character.
+    value.slice(0, length).replace(/[\uD800-\uDBFF]$/, '') + CUT;
+  let fits = 0;
+  let over = Math.min(value.length, max);
+  while (over - fits > 1) {
+    const middle = Math.floor((fits + over) / 2);
+    if (headerLength(cut(middle)) <= max) fits = middle;
+    else over = middle;
+  }
+  return cut(fits);
+}
+
+/** Markdown from a hook, kept from mentioning anyone or opening a comment that hides text. */
+const quietMarkdown = (value: string) =>
+  value
+    // The joiner itself, not its entity, which a code block would show as text.
+    .replace(URL_OR_AT, (_, url: string | undefined) => url ?? '@\u200d')
+    .replaceAll('<!--', '<\u200d!--');
+
+/**
+ * The body of the comment that records `event`. It always fits GitHub's limit: long words from
+ * a hook are cut, with a note, and the header stays whole.
+ */
 export function renderEventComment(event: AuditEvent): string {
-  const valid = AuditEventV1.parse(event);
-  return `${header(valid)}\n${describe(valid)}`;
+  let value = event;
+  let cut = false;
+  if (value.type === 'precheck.result') {
+    const summary = cutTo(value.summary, MAX_SUMMARY);
+    const details = value.details === undefined ? undefined : cutTo(value.details, MAX_DETAILS);
+    cut = details !== value.details;
+    value = { ...value, summary, ...(details !== undefined && { details }) };
+  }
+  const valid = AuditEventV1.parse(value);
+  const head = header(valid);
+  let text = describe(valid);
+  if (valid.type === 'precheck.result' && valid.details !== undefined) {
+    const note = cut ? '_The details were cut to fit the comment size limit._\n\n' : '';
+    text += `\n\n${note}${quietMarkdown(valid.details)}`;
+  }
+  const comment = `${head}\n${text}`;
+  if (comment.length <= MAX_COMMENT) return comment;
+  return `${head}\n${text.slice(0, Math.max(0, MAX_COMMENT - head.length - CUT.length - 1))}${CUT}`;
 }
 
 /** Whose comments audit events are read from. Anyone can comment, so nobody else is believed. */
@@ -296,7 +350,10 @@ export function trustFrom(
  *
  * @throws AuditEventCorruptError when the header it starts with cannot be read.
  */
-export function parseEventComment({ body, url }: IssueComment): AuditEvent | null {
+export function parseEventComment({
+  body,
+  url,
+}: Pick<IssueComment, 'body' | 'url'>): AuditEvent | null {
   if (!body.startsWith(HEADER_START)) return null;
   // GitHub ends lines with CRLF once a comment has been through its web editor.
   const [line = ''] = body.split('\n', 1);

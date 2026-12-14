@@ -3,6 +3,7 @@ import {
   addTopic,
   createGitHubClient,
   createRepo,
+  getBranchHead,
   GitHubApiError,
   originRepo,
   parseGitHubRemote,
@@ -122,5 +123,16 @@ describe('GitHub remotes', () => {
 
     await expect(originRepo('/work/docs', inSubdirectory)).resolves.toBeUndefined();
     await expect(originRepo('/work', noGit)).resolves.toBeUndefined();
+  });
+});
+
+describe('branch head', () => {
+  it('reads the SHA at the head of a branch', async () => {
+    const { client, sent } = await clientFor('branch-develop');
+
+    await expect(getBranchHead(client, { repo: 'acme/api', branch: 'develop' })).resolves.toBe(
+      '0'.repeat(40),
+    );
+    expect(sent()).toEqual(['GET /repos/acme/api/branches/develop']);
   });
 });

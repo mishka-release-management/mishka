@@ -95,6 +95,8 @@ export interface TestingView {
   repos: {
     name: string;
     note?: string;
+    /** Said after the list, when it does not hold every pull request. */
+    more?: string;
     prs: ({ number: number; title: string; author: string; url: string } & CheckboxItem)[];
   }[];
 }

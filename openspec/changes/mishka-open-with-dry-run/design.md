@@ -84,3 +84,13 @@ The CLI passes an `AbortSignal` that SIGINT and SIGTERM abort. `runHook` stops t
 - [Resume trusts the earlier manifest even if branches moved] → That's intended. Refresh (#42) records moves as new revisions.
 - [Event idempotency by type] → Within one release, each opening event type occurs once.
 - [Many calls on a big release] → They're reads plus a fixed number of writes, within the call budget (#16), which reports them.
+
+## As built
+
+- With `--resume`, the plan is built from the open release's manifest, so prechecks, testing inventory and deploy view all describe the frozen SHAs. `openRelease` refuses a plan that no longer matches the issue.
+- A precheck event is posted unless a trusted one already says the same (repo, check, status and summary), so a run that stopped between two comments posts only the rest, and a hook that answers differently on a rerun is recorded.
+- Once the Prechecks sub-issue exists, hooks are not run again.
+- Sub-issues carry the label `release-part` and a hidden `mishka:part-of <parent>` line. One that was created but not linked is found by title and that line, so it is linked instead of made twice, and one left over from an abandoned release is not taken.
+- Sub-issue bodies are kept under 60,000 characters: the testing list is cut per repo with "…and N more pull requests; see the compare link", and long precheck summaries are cut. Every checkbox in Prechecks is kept.
+- Hook summaries, details and stderr are redacted for tokens before they are posted.
+- Each repo's `.mishka.yml` is read from its source branch through the API; `mishka.yml` is read from the current directory.

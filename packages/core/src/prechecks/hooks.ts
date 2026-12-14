@@ -11,6 +11,7 @@ import { setTimeout as sleep } from 'node:timers/promises';
 import { z } from 'zod';
 import { inline } from '../render/inline.js';
 import { AuditEventV1, type AuditEvent } from '../state/events.js';
+import { redact } from './redact.js';
 import { HookInputV1, HookResultV1, type HookInput, type HookResult } from './contract.js';
 
 const DEFAULT_TIMEOUT_S = 120;
@@ -246,18 +247,41 @@ export async function runHook(
   }
 }
 
+/** The end of a long stderr, which is where a failure usually says why. */
+const MAX_STDERR = 15_000;
+
+/** A code block that nothing inside it can close. */
+function fenced(text: string): string {
+  const runs = text.match(/`{3,}/g) ?? [];
+  const fence = '`'.repeat(Math.max(3, ...runs.map((run) => run.length + 1)));
+  return `${fence}\n${text}\n${fence}`;
+}
+
+/** What the hook had to say, and for a run that gave no result, what it wrote to stderr. */
+function eventDetails({ details, stderr, noResult }: HookOutcome): string | undefined {
+  const parts = [redact(details ?? '').trim()];
+  const errors = noResult ? redact(stderr ?? '').trim() : '';
+  if (errors) {
+    const tail = errors.length > MAX_STDERR ? `(cut) …${errors.slice(-MAX_STDERR)}` : errors;
+    parts.push(`stderr:\n\n${fenced(tail)}`);
+  }
+  return parts.filter(Boolean).join('\n\n') || undefined;
+}
+
 /** The audit event that records `outcome`. */
 export function hookEvent(
   outcome: HookOutcome,
   context: { repo: string; at: string; actor?: string | undefined },
 ): AuditEvent {
+  const details = eventDetails(outcome);
   return AuditEventV1.parse({
     v: 1,
     type: 'precheck.result',
     repo: context.repo,
     check: outcome.label,
     status: outcome.status,
-    summary: outcome.summary,
+    summary: redact(outcome.summary),
+    ...(details !== undefined && { details }),
     at: context.at,
     ...(context.actor !== undefined && { actor: context.actor }),
   });

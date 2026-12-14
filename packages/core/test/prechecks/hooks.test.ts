@@ -252,3 +252,25 @@ describe('command hooks', () => {
     ).rejects.toThrow('40-character SHA');
   });
 });
+
+describe('what a hook event carries', () => {
+  const context = { repo: 'api', at: '2026-12-13T10:00:00Z' };
+  const outcome = { label: 'Flags', durationMs: 1, status: 'fail', summary: 'exited' } as const;
+
+  it('fences the stderr of a run that gave no result, without its secrets', () => {
+    const event = hookEvent(
+      { ...outcome, noResult: true, stderr: 'see ```here```\ntoken ghp_0123456789abcdefgh\n' },
+      context,
+    );
+
+    expect(event).toMatchObject({
+      details: 'stderr:\n\n````\nsee ```here```\ntoken [REDACTED]\n````',
+    });
+  });
+
+  it('leaves stderr out when the hook gave a result', () => {
+    const event = hookEvent({ ...outcome, details: '  ', stderr: 'noise' }, context);
+
+    expect(event).not.toHaveProperty('details');
+  });
+});

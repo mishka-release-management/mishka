@@ -1,5 +1,6 @@
 import type { GitHubClient } from '../client.js';
 import { GitHubApiError } from '../errors.js';
+import { repoParams } from './params.js';
 
 /** Every meta repo carries this topic, so one search lists them all. */
 export const META_REPO_TOPIC = 'mishka-releases';
@@ -32,6 +33,23 @@ function explainCreateFailure(error: unknown, { org, name }: NewRepo): unknown {
     );
   }
   return error;
+}
+
+/** The SHA of the commit at the head of `branch` in `owner/name`. */
+export async function getBranchHead(
+  client: GitHubClient,
+  { repo, branch }: { repo: string; branch: string },
+): Promise<string> {
+  try {
+    const { data } = await client.rest.repos.getBranch({ ...repoParams(repo), branch });
+    return data.commit.sha;
+  } catch (error) {
+    if (!(error instanceof GitHubApiError) || error.status !== 404) throw error;
+    throw new GitHubApiError(
+      `Branch "${branch}" was not found in ${repo}, or the repository is not accessible`,
+      { status: 404 },
+    );
+  }
 }
 
 /** Creates the repository in the organization, unless it already exists. */

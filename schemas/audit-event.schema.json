@@ -163,6 +163,10 @@
           "type": "string",
           "pattern": "\\S"
         },
+        "details": {
+          "type": "string",
+          "pattern": "\\S"
+        },
         "at": {
           "type": "string",
           "format": "date-time",
