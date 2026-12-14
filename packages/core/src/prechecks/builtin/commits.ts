@@ -5,7 +5,7 @@ import type { BuiltinPrecheck } from './check.js';
  * A branch name as part of a URL path. Its slashes stay; anything that would change where the
  * URL points, or end a markdown link, is encoded.
  */
-const refPath = (ref: string) =>
+export const refPath = (ref: string) =>
   ref
     .split('/')
     .map((part) =>

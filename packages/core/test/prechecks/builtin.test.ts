@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
   buildDeployView,
-  BUILTIN_PRECHECKS,
   createGitHubClient,
   GitHubApiError,
   parseCentralConfig,
@@ -15,6 +14,7 @@ import {
   type PrecheckItem,
   type ResolvedRepo,
 } from '../../src/index.js';
+import { commitsPrecheck } from '../../src/prechecks/builtin/commits.js';
 import { fakeFetch, loadFixture, type Fixture } from '../helpers/fake-fetch.js';
 
 const SHA = 'ba402f8b3a29d994f3f77b25a3495afcfcd56a8a';
@@ -204,7 +204,7 @@ describe('commits ahead', () => {
   it('Repo with changes', async () => {
     const { client, calls } = await clientFor(AHEAD);
 
-    const results = await runBuiltinPrechecks(client, repo('demo-api'), SHA, BUILTIN_PRECHECKS, {
+    const results = await runBuiltinPrechecks(client, repo('demo-api'), SHA, [commitsPrecheck], {
       at: AT,
     });
 
@@ -220,7 +220,7 @@ describe('commits ahead', () => {
   it('Repo with no changes', async () => {
     const { client } = await clientFor(IDENTICAL);
 
-    const results = await runBuiltinPrechecks(client, repo('demo-worker'), SHA);
+    const results = await runBuiltinPrechecks(client, repo('demo-worker'), SHA, [commitsPrecheck]);
 
     expect(results.status).toBe('unchanged');
     expect(results.items).toEqual([

@@ -1,0 +1,61 @@
+{
+  "status": 200,
+  "headers": {
+    "content-type": "application/json; charset=utf-8",
+    "x-ratelimit-remaining": "4999"
+  },
+  "body": {
+    "status": "behind",
+    "ahead_by": 0,
+    "behind_by": 1,
+    "total_commits": 0,
+    "base_commit": {
+      "sha": "ae892699b97c793cb231ec1bcd44e69122111b53",
+      "commit": {
+        "message": "Tip of the target",
+        "author": {
+          "name": "Mona Octocat",
+          "email": "octocat@example.com",
+          "date": "2026-12-01T10:00:00Z"
+        },
+        "tree": {
+          "sha": "99565b5267cb73074415bf1471173d49c10ff5a6"
+        }
+      },
+      "author": {
+        "login": "octocat",
+        "id": 1
+      },
+      "parents": [
+        {
+          "sha": "dc76e9f0c0006e8f919e0c515c66dbba3982f785"
+        }
+      ]
+    },
+    "merge_base_commit": {
+      "sha": "3f673f2a8e0aacb6d0fa4504233f4f284e4a1b4c",
+      "commit": {
+        "message": "Where they diverged",
+        "author": {
+          "name": "Mona Octocat",
+          "email": "octocat@example.com",
+          "date": "2026-12-01T10:00:00Z"
+        },
+        "tree": {
+          "sha": "5bcacc7cab1ed0b57447b69944bfd0ec003656e9"
+        }
+      },
+      "author": {
+        "login": "octocat",
+        "id": 1
+      },
+      "parents": [
+        {
+          "sha": "dc76e9f0c0006e8f919e0c515c66dbba3982f785"
+        }
+      ]
+    },
+    "commits": [],
+    "files": []
+  }
+}
