@@ -10,6 +10,8 @@ import { toGitHubError } from './errors.js';
 const MAX_RATE_LIMIT_RETRIES = 1;
 /** A primary rate limit is waited out only when it resets within this many seconds. */
 const MAX_PRIMARY_LIMIT_WAIT_SECONDS = 60;
+/** An App's JWT, which is redacted even from a client that never sent it (#52). */
+const JWT = /eyJ[\w-]+\.[\w-]+\.[\w-]+/g;
 
 export interface CallCounts {
   rest: number;
@@ -48,7 +50,9 @@ export async function createGitHubClient(options: GitHubClientOptions = {}): Pro
   const tokens = new Set<string>();
 
   const redact = (text: string): string =>
-    [...tokens].reduce((result, token) => result.replaceAll(token, '[REDACTED]'), text);
+    [...tokens]
+      .reduce((result, token) => result.replaceAll(token, '[REDACTED]'), text)
+      .replace(JWT, '[REDACTED]');
 
   async function currentToken(): Promise<string> {
     const token = await auth.token();
@@ -62,12 +66,24 @@ export async function createGitHubClient(options: GitHubClientOptions = {}): Pro
   // loop: it runs, and counts, once for every attempt.
   function authAndCount(octokit: Octokit): void {
     octokit.hook.wrap('request', async (request, requestOptions) => {
-      const token = await currentToken();
-      // An empty token is `anonymousAuth`: the request is sent without credentials.
-      if (token) requestOptions.headers.authorization = `token ${token}`;
       const isGraphql = requestOptions.method === 'POST' && requestOptions.url === '/graphql';
-      calls[isGraphql ? 'graphql' : 'rest'] += 1;
-      return request(requestOptions);
+      const send = async (token: string) => {
+        // An empty token is `anonymousAuth`: the request is sent without credentials.
+        if (token) requestOptions.headers.authorization = `${auth.scheme ?? 'token'} ${token}`;
+        calls[isGraphql ? 'graphql' : 'rest'] += 1;
+        return request(requestOptions);
+      };
+
+      // Outside the `try`: a 401 while fetching a token is not the request being rejected.
+      const token = await currentToken();
+      try {
+        return await send(token);
+      } catch (error) {
+        if (!auth.invalidate || (error as { status?: number }).status !== 401) throw error;
+        // Safe for writes too: GitHub rejects a bad token before it acts on the request.
+        auth.invalidate(token);
+        return send(await currentToken());
+      }
     });
   }
 

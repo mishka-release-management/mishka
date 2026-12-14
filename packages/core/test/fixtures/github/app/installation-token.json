@@ -1,0 +1,5 @@
+{
+  "status": 201,
+  "headers": { "content-type": "application/json; charset=utf-8", "x-ratelimit-remaining": "4999" },
+  "body": { "token": "ghs_REDACTED_INSTALLATION", "expires_at": "2027-01-15T13:00:00Z" }
+}

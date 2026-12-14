@@ -7,6 +7,13 @@ import { GitHubAuthError } from './errors.js';
  */
 export interface AuthStrategy {
   token(): Promise<string>;
+  /**
+   * Only for strategies that can renew: drops `rejected`, or whatever is cached, so that the
+   * next `token()` is a new one. With it, the client retries a request once after a 401.
+   */
+  invalidate?(rejected?: string): void;
+  /** Set for a JWT, which GitHub accepts only as a bearer token. */
+  scheme?: 'bearer';
 }
 
 /** Resolves with the standard output of `gh auth token`. */
