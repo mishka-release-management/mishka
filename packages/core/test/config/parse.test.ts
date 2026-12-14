@@ -84,6 +84,55 @@ describe('config', () => {
     ]);
   });
 
+  const NOT_ALLOWED = 'use only letters, digits, ".", "_" and "-"';
+
+  /** The MVP example with one piece of text replaced everywhere. */
+  const renamed = (from: string, to: string) => {
+    const text = fixture('mishka.yml');
+    expect(text).toContain(from);
+    return text.replaceAll(from, to);
+  };
+
+  it('Name with a space', () => {
+    const error = failure(() => parseCentralConfig(renamed('- name: api\n', '- name: my api\n')));
+    expect(error.issues).toContainEqual({ path: 'repos[0].name', message: NOT_ALLOWED });
+  });
+
+  it('Valid names still pass', () => {
+    const example = parseCentralConfig(fixture('mishka.yml'));
+    expect(example.environments.map((e) => e.name)).toEqual(['uat', 'prod']);
+
+    // Every kind of allowed character.
+    const { environments } = parseCentralConfig(renamed('name: uat', 'name: UAT_2.eu-west'));
+    expect(environments[0]?.name).toBe('UAT_2.eu-west');
+  });
+
+  it('Environment name with a colon', () => {
+    const error = failure(() => parseCentralConfig(renamed('name: uat', 'name: prod:eu')));
+    expect(error.issues).toEqual([{ path: 'environments[0].name', message: NOT_ALLOWED }]);
+  });
+
+  it('reports one problem for a gate or precheck ID that cannot be used', () => {
+    const config = (id: string) => `
+version: 1
+environments:
+  - name: prod
+    gates: [{ type: signoff, id: '${id}', approvers: ['@octocat'] }]
+repos: [{ name: api, repo: acme/api, source: develop, target: main }]
+deploy_order: [api]
+prechecks: [{ id: '${id}', type: command, run: check, label: Check }]
+`;
+    for (const [id, message] of [
+      ['cr approved', NOT_ALLOWED],
+      ['CR_approved', 'Must be kebab-case'],
+    ] as const) {
+      expect(failure(() => parseCentralConfig(config(id))).issues).toEqual([
+        { path: 'environments[0].gates[0].id', message },
+        { path: 'prechecks[0].id', message },
+      ]);
+    }
+  });
+
   it('reports a missing key by name', () => {
     expect(failure(() => parseCentralConfig('version: 1')).message).toContain(
       'Missing required key "repos"',

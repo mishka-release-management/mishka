@@ -1,12 +1,20 @@
 /** Version 1 of `mishka.yml` and `.mishka.yml`. A published contract: change it with care. */
 import { z } from 'zod';
+import { idPart } from '../../render/sections.js';
 
 const text = z.string().min(1);
+
+/** A name or ID that becomes part of section and item IDs, such as `deploy:<env>:<repo>`. */
+const name = z.string().regex(idPart, {
+  error: 'use only letters, digits, ".", "_" and "-"',
+  // A kebab-case rule added on top would only repeat the complaint.
+  abort: true,
+});
 
 const SLUG = /^[a-z0-9]+(-[a-z0-9]+)*$/;
 
 /** Lets slash commands name a gate: `/mishka waive cr-approved`. */
-const gateId = z.string().regex(SLUG, 'Must be kebab-case');
+const gateId = name.regex(SLUG, 'Must be kebab-case');
 
 /** Seconds. The hook runner applies the default. */
 const timeout = z.number().int().positive();
@@ -15,7 +23,7 @@ const commandFields = { run: text, label: text, timeout: timeout.optional() };
 
 /** A command precheck. Only `mishka.yml` can define one: it runs on the release owner's machine. */
 const precheck = z.strictObject({
-  id: z.string().regex(SLUG, 'Must be kebab-case'),
+  id: name.regex(SLUG, 'Must be kebab-case'),
   type: z.literal('command'),
   ...commandFields,
   /** Repos it always runs for. Any other repo can opt in by listing `id` in its `.mishka.yml`. */
@@ -72,12 +80,12 @@ const release = z.strictObject({
 });
 
 const environment = z.strictObject({
-  name: text,
+  name,
   gates: z.array(gate).optional(),
 });
 
 const repo = z.strictObject({
-  name: text,
+  name,
   repo: z.string().regex(/^[A-Za-z0-9-]+\/[A-Za-z0-9._-]+$/, 'Must be "owner/name"'),
   source: text,
   target: text,
