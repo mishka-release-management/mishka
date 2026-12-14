@@ -12,13 +12,35 @@ export interface CreatedApp {
 }
 
 /**
+ * The App was made, but GitHub's answer cannot be used. It carries only the fields that are
+ * safe to print and that passed their own check.
+ */
+export class UnusableAppError extends GitHubApiError {
+  override name = 'UnusableAppError';
+  readonly appId: number | undefined;
+  readonly slug: string | undefined;
+
+  constructor(message: string, app: { appId?: number | undefined; slug?: string | undefined }) {
+    super(message);
+    this.appId = app.appId;
+    this.slug = app.slug;
+  }
+}
+
+const AppId = z.number().int().positive();
+/** It goes into URLs, so no dots or slashes. */
+const Slug = z.string().regex(/^[A-Za-z0-9_-]+$/);
+/** The App's public page. Only github.com is trusted. */
+const AppPage = z.string().regex(/^https:\/\/github\.com\/apps\/[A-Za-z0-9_-]+$/);
+
+/**
  * The parts of the conversion response Mishka keeps. The two secrets are written to an env
  * file as they are, so nothing that would need escaping there is accepted.
  */
 const Conversion = z.object({
-  id: z.number().int().positive(),
-  slug: z.string().regex(/^[A-Za-z0-9_.-]+$/),
-  html_url: z.url({ protocol: /^https$/ }),
+  id: AppId,
+  slug: Slug,
+  html_url: AppPage,
   pem: z
     .string()
     .regex(
@@ -51,7 +73,12 @@ export async function createAppFromManifest(
   if (!parsed.success) {
     // Field names only, never their values.
     const fields = parsed.error.issues.map((issue) => issue.path.join('.')).join(', ');
-    throw new GitHubApiError(`GitHub's answer has no usable ${fields || 'App'}.`);
+    const raw = (data ?? {}) as { id?: unknown; slug?: unknown; html_url?: unknown };
+    throw new UnusableAppError(`GitHub's answer has no usable ${fields || 'App'}.`, {
+      appId: AppId.safeParse(raw.id).data,
+      slug:
+        Slug.safeParse(raw.slug).data ?? AppPage.safeParse(raw.html_url).data?.split('/').at(-1),
+    });
   }
   const { id, slug, html_url, pem, webhook_secret } = parsed.data;
   return { id, slug, htmlUrl: html_url, privateKey: pem, webhookSecret: webhook_secret };

@@ -36,7 +36,9 @@ Options: `--org <org>` (omit for a personal account), `--webhook-url <url>` (req
 5. Write the env file with mode `0600`: `MISHKA_APP_ID`, `MISHKA_WEBHOOK_SECRET`, and `MISHKA_PRIVATE_KEY` as the PEM with newlines escaped as `\n` in double quotes. Other lines in an existing file are kept. Warn if `.gitignore` in the current directory doesn't ignore the file.
 6. Print the App's slug, its settings URL and the install URL (`<html_url>/installations/new`).
 
-The server gives up after 10 minutes, and Ctrl-C stops it, both with exit 1. Nothing secret is printed.
+The server gives up after 10 minutes, with exit 1. Ctrl-C stops it with exit 130, as in the rest of the CLI. Nothing secret is printed.
+
+If the conversion response fails validation, the App already exists and the code is spent. Nothing is written; the command prints the settings URL (built from `slug`, or from `html_url` when that is a github.com App page, else the list of Apps), the App ID if usable, and how to generate a key and webhook secret and add the three values to the env file by hand. It exits with 2.
 
 ### Testing
 
@@ -46,3 +48,4 @@ The browser opener, the HTTP calls and the clock are injected. Tests drive the l
 
 - [GitHub changes the manifest flow] → It has been stable for years, and the fixture-based test pins the shape.
 - [The private key lands in a local file] → That's the spec's model: the team holds its own credentials. Mode `0600` and the `.gitignore` warning reduce the risk of committing it.
+- [Another process on the same machine could read the state from the start page and call back first] → Outside the threat model: the state is checked and the window is at most 10 minutes.

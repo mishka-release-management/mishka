@@ -3,6 +3,8 @@ import {
   APP_HOMEPAGE,
   appManifest,
   createAppFromManifest,
+  GitHubApiError,
+  UnusableAppError,
   viewerLogin,
   type CreatedApp,
 } from '@mishka/core';
@@ -54,8 +56,23 @@ async function login(context: CliContext): Promise<string | undefined> {
   }
 }
 
-const settingsUrl = (org: string | undefined, slug: string) =>
-  `https://github.com/${org ? `organizations/${org}/` : ''}settings/apps/${slug}`;
+/** The App's settings page, or the list of Apps when its slug is not known. */
+const settingsUrl = (org: string | undefined, slug?: string) =>
+  `https://github.com/${org ? `organizations/${org}/` : ''}settings/apps${slug ? `/${slug}` : ''}`;
+
+/**
+ * The App exists and its code is spent, so an answer that cannot be used must still say how
+ * to finish by hand.
+ */
+function byHand(error: unknown, org: string | undefined, file: string): unknown {
+  if (!(error instanceof UnusableAppError)) return error;
+  const id = error.appId === undefined ? '' : ` Its App ID is ${error.appId}.`;
+  return new GitHubApiError(
+    `${error.message}\nGitHub created the App, but nothing was written to ${file}.${id}\n` +
+      `Generate a private key and set a webhook secret in the App's settings, then add ` +
+      `${KEYS.join(', ')} to ${file} yourself.\nSettings: ${settingsUrl(org, error.slug)}`,
+  );
+}
 
 export async function appCreate(options: AppCreateOptions, context: CliContext): Promise<void> {
   const { output, prompter } = context;
@@ -87,7 +104,9 @@ export async function appCreate(options: AppCreateOptions, context: CliContext):
     action: `https://github.com/${account}settings/apps/new`,
     manifest: (redirectUrl) => appManifest({ name, url: APP_HOMEPAGE, webhookUrl, redirectUrl }),
     async complete(code) {
-      const created = await createAppFromManifest(client, code);
+      const created = await createAppFromManifest(client, code).catch((error: unknown) => {
+        throw byHand(error, org, file);
+      });
       try {
         // The file may have changed while the person was in the browser.
         await checkEnvFile(path, file, force);

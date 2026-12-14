@@ -3,7 +3,7 @@ import { createServer, type IncomingMessage, type ServerResponse } from 'node:ht
 import type { AddressInfo } from 'node:net';
 import { finished } from 'node:stream';
 import type { CliContext } from './context.js';
-import { UsageError } from './errors.js';
+import { InterruptedError, UsageError } from './errors.js';
 
 /** How long the person has to confirm in the browser. */
 export const MANIFEST_FLOW_TIMEOUT_MS = 10 * 60 * 1000;
@@ -130,7 +130,7 @@ export async function runManifestFlow<T>(flow: ManifestFlow<T>): Promise<T> {
       reject(new UsageError('Gave up after 10 minutes without an answer from GitHub.')),
     ),
   );
-  const interrupt = () => reject(new UsageError('Stopped before GitHub answered.'));
+  const interrupt = () => reject(new InterruptedError('Stopped before GitHub answered.'));
   for (const signal of ['SIGINT', 'SIGTERM']) {
     flow.signals.on(signal, interrupt);
     stopWaiting.push(() => flow.signals.off(signal, interrupt));

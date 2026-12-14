@@ -288,7 +288,7 @@ describe('mishka app create', () => {
     expect(second.page).not.toContain('<script>alert');
     expect(second.manifest.name).toBe(name);
     named.signals.emit('SIGINT');
-    expect(await named.done).toBe(1);
+    expect(await named.done).toBe(130);
   });
 
   it('asks for the webhook URL when there is a terminal', async () => {
@@ -336,13 +336,14 @@ describe('mishka app create', () => {
     await expect(fetch(url)).rejects.toThrow();
   });
 
-  it.each(['SIGINT', 'SIGTERM'])('stops on %s and leaves no listeners', async (signal) => {
+  it.each(['SIGINT', 'SIGTERM'])('Stopped with Ctrl-C: %s exits 130', async (signal) => {
     const command = mishkaAppCreate(WEBHOOK);
     await command.start();
 
     command.signals.emit(signal);
 
-    expect(await command.done).toBe(1);
+    expect(await command.done).toBe(130);
+    await expect(readEnv()).rejects.toThrow();
     expect(command.timer.cancelled).toBe(true);
     expect(command.signals.listenerCount('SIGINT')).toBe(0);
     expect(command.signals.listenerCount('SIGTERM')).toBe(0);
@@ -369,7 +370,7 @@ describe('mishka app create', () => {
     expect(command.exchange.sent()).toEqual([]);
 
     command.signals.emit('SIGINT');
-    expect(await command.done).toBe(1);
+    expect(await command.done).toBe(130);
   });
 
   it('sends the code exchange without a token', async () => {
@@ -416,16 +417,32 @@ describe('mishka app create', () => {
     await expect(readEnv()).rejects.toThrow();
   });
 
-  it('names the missing fields of an unusable answer, not their values', async () => {
+  const LIST = 'https://github.com/organizations/mishka-demo/settings/apps';
+  const PAGE = `${LIST}/mishka-mishka-demo`;
+
+  it.each([
+    ['both the slug and the page', { webhook_secret: null }, PAGE],
+    ['only the slug', { html_url: 'https://evil.example/apps/other' }, PAGE],
+    ['only the page', { slug: '../x' }, PAGE],
+    ['neither', { slug: null, html_url: 'https://github.com.evil.example/apps/x' }, LIST],
+  ])('Unusable answer from GitHub: %s', async (_, change, settings) => {
     const fixture = loadFixture('app-conversion');
-    const broken = { ...fixture, body: { ...(fixture.body as object), webhook_secret: null } };
-    const command = mishkaAppCreate(WEBHOOK, { github: [broken] });
+    const broken = { ...fixture, body: { ...(fixture.body as object), ...change } };
+    const command = mishkaAppCreate(['--org', 'mishka-demo', ...WEBHOOK], { github: [broken] });
 
     await (await command.start()).callback();
 
     expect(await command.done).toBe(2);
-    expect(command.stderr()).toContain('no usable webhook_secret');
+    expect(command.stderr()).toContain(`no usable ${Object.keys(change).join(', ')}`);
+    expect(command.stderr()).toContain('Its App ID is 123456.');
+    expect(command.stderr()).toContain(
+      "Generate a private key and set a webhook secret in the App's settings, then add " +
+        'MISHKA_APP_ID, MISHKA_PRIVATE_KEY, MISHKA_WEBHOOK_SECRET to .env yourself.',
+    );
+    expect(command.stderr()).toContain(`Settings: ${settings}\n`);
+    expect(command.stderr()).not.toContain('evil');
     expectNoSecrets(command);
+    await expect(readEnv()).rejects.toThrow();
   });
 
   it('says where to clean up when the credentials cannot be written', async () => {
