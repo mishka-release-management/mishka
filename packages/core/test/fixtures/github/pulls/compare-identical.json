@@ -1,0 +1,61 @@
+{
+  "status": 200,
+  "headers": {
+    "content-type": "application/json; charset=utf-8",
+    "x-ratelimit-remaining": "4999"
+  },
+  "body": {
+    "status": "identical",
+    "ahead_by": 0,
+    "behind_by": 0,
+    "total_commits": 0,
+    "base_commit": {
+      "sha": "01f561ac4ab15d6a23a57976bba4dbcc423b9cbb",
+      "commit": {
+        "message": "Release 1.3.0",
+        "author": {
+          "name": "Mona Octocat",
+          "email": "octocat@example.com",
+          "date": "2026-12-01T10:00:00Z"
+        },
+        "tree": {
+          "sha": "cd7c8815b1e795deb11eda022c190165e26796bc"
+        }
+      },
+      "author": {
+        "login": "octocat",
+        "id": 1
+      },
+      "parents": [
+        {
+          "sha": "51de2b835bd35a67eb32dbcd3d77d4b96e5aa39d"
+        }
+      ]
+    },
+    "merge_base_commit": {
+      "sha": "01f561ac4ab15d6a23a57976bba4dbcc423b9cbb",
+      "commit": {
+        "message": "Release 1.3.0",
+        "author": {
+          "name": "Mona Octocat",
+          "email": "octocat@example.com",
+          "date": "2026-12-01T10:00:00Z"
+        },
+        "tree": {
+          "sha": "cd7c8815b1e795deb11eda022c190165e26796bc"
+        }
+      },
+      "author": {
+        "login": "octocat",
+        "id": 1
+      },
+      "parents": [
+        {
+          "sha": "51de2b835bd35a67eb32dbcd3d77d4b96e5aa39d"
+        }
+      ]
+    },
+    "commits": [],
+    "files": []
+  }
+}

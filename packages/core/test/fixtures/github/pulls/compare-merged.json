@@ -1,0 +1,182 @@
+{
+  "status": 200,
+  "headers": {
+    "content-type": "application/json; charset=utf-8",
+    "x-ratelimit-remaining": "4999"
+  },
+  "body": {
+    "status": "ahead",
+    "ahead_by": 5,
+    "behind_by": 0,
+    "total_commits": 5,
+    "base_commit": {
+      "sha": "01f561ac4ab15d6a23a57976bba4dbcc423b9cbb",
+      "commit": {
+        "message": "Release 1.3.0",
+        "author": {
+          "name": "Mona Octocat",
+          "email": "octocat@example.com",
+          "date": "2026-12-01T10:00:00Z"
+        },
+        "tree": {
+          "sha": "cd7c8815b1e795deb11eda022c190165e26796bc"
+        }
+      },
+      "author": {
+        "login": "octocat",
+        "id": 1
+      },
+      "parents": [
+        {
+          "sha": "51de2b835bd35a67eb32dbcd3d77d4b96e5aa39d"
+        }
+      ]
+    },
+    "merge_base_commit": {
+      "sha": "01f561ac4ab15d6a23a57976bba4dbcc423b9cbb",
+      "commit": {
+        "message": "Release 1.3.0",
+        "author": {
+          "name": "Mona Octocat",
+          "email": "octocat@example.com",
+          "date": "2026-12-01T10:00:00Z"
+        },
+        "tree": {
+          "sha": "cd7c8815b1e795deb11eda022c190165e26796bc"
+        }
+      },
+      "author": {
+        "login": "octocat",
+        "id": 1
+      },
+      "parents": [
+        {
+          "sha": "51de2b835bd35a67eb32dbcd3d77d4b96e5aa39d"
+        }
+      ]
+    },
+    "commits": [
+      {
+        "sha": "7dc74e9d584010104c12bad5afe8a8dc42e521b8",
+        "commit": {
+          "message": "Add invoices table (#12)",
+          "author": {
+            "name": "Mona Octocat",
+            "email": "octocat@example.com",
+            "date": "2026-12-01T10:00:00Z"
+          },
+          "tree": {
+            "sha": "a3d19ec3d8c61d45f464875250d56d329c04689e"
+          }
+        },
+        "author": {
+          "login": "octocat",
+          "id": 1
+        },
+        "parents": [
+          {
+            "sha": "01f561ac4ab15d6a23a57976bba4dbcc423b9cbb"
+          }
+        ]
+      },
+      {
+        "sha": "a806db333b73fb191e6176287cabf91cb691aa18",
+        "commit": {
+          "message": "Add billing route",
+          "author": {
+            "name": "Mona Octocat",
+            "email": "octocat@example.com",
+            "date": "2026-12-01T10:00:00Z"
+          },
+          "tree": {
+            "sha": "45fa569af303fee75835f2348e054afe87c6e680"
+          }
+        },
+        "author": {
+          "login": "hubot",
+          "id": 1
+        },
+        "parents": [
+          {
+            "sha": "7dc74e9d584010104c12bad5afe8a8dc42e521b8"
+          }
+        ]
+      },
+      {
+        "sha": "1de670ebb99b6b6c4e45a143800740d7c46cb5bd",
+        "commit": {
+          "message": "Merge pull request #14 from acme/billing",
+          "author": {
+            "name": "Mona Octocat",
+            "email": "octocat@example.com",
+            "date": "2026-12-01T10:00:00Z"
+          },
+          "tree": {
+            "sha": "10099e8273859ee7a76abc2c943bb078e7aad0af"
+          }
+        },
+        "author": {
+          "login": "hubot",
+          "id": 1
+        },
+        "parents": [
+          {
+            "sha": "a806db333b73fb191e6176287cabf91cb691aa18"
+          }
+        ]
+      },
+      {
+        "sha": "f54958892db398a880ef28ce60fa62edb8d5c20b",
+        "commit": {
+          "message": "Fix health check",
+          "author": {
+            "name": "Mona Octocat",
+            "email": "octocat@example.com",
+            "date": "2026-12-01T10:00:00Z"
+          },
+          "tree": {
+            "sha": "06838a3610d8aa503e22354f3e7d6acfd2d3e197"
+          }
+        },
+        "author": {
+          "login": "octocat",
+          "id": 1
+        },
+        "parents": [
+          {
+            "sha": "1de670ebb99b6b6c4e45a143800740d7c46cb5bd"
+          }
+        ]
+      },
+      {
+        "sha": "133331c53b836ea951715355b597df7cda9dc1e8",
+        "commit": {
+          "message": "Test health check",
+          "author": {
+            "name": "Mona Octocat",
+            "email": "octocat@example.com",
+            "date": "2026-12-01T10:00:00Z"
+          },
+          "tree": {
+            "sha": "eff39c3f2b91a1e7de0142fe7d9944b8c209762c"
+          }
+        },
+        "author": {
+          "login": "octocat",
+          "id": 1
+        },
+        "parents": [
+          {
+            "sha": "f54958892db398a880ef28ce60fa62edb8d5c20b"
+          }
+        ]
+      }
+    ],
+    "files": [
+      {
+        "filename": "src/billing.ts",
+        "status": "modified"
+      }
+    ]
+  }
+}
