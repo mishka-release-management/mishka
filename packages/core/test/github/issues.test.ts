@@ -188,6 +188,52 @@ describe('Issues', () => {
     expect(calls()).toEqual([`GET ${API}/issues/42`]);
   });
 
+  it('A comment arrives between read and write', async () => {
+    const { client, calls, sent } = await clientFor(
+      'issues/get',
+      changed('issues/get', { updated_at: T2 }),
+      'issues/update',
+    );
+    const read = await settle(getIssue(client, { repo: REPO, number: 42 }));
+
+    await expect(
+      settle(
+        updateIssueBody(client, {
+          repo: REPO,
+          number: 42,
+          body: 'New body',
+          guard: read.updatedAt,
+          expectedBody: read.body,
+        }),
+      ),
+    ).resolves.toBe(T2);
+
+    expect(calls().at(-1)).toBe(`PATCH ${API}/issues/42`);
+    expect(sent.at(-1)).toEqual({ body: 'New body' });
+  });
+
+  it('A tick in the same second', async () => {
+    const { client, calls } = await clientFor(
+      changed('issues/get', { body: '- [ ] Reviewed' }),
+      changed('issues/get', { body: '- [x] Reviewed' }),
+    );
+    const read = await settle(getIssue(client, { repo: REPO, number: 42 }));
+
+    const call = settle(
+      updateIssueBody(client, {
+        repo: REPO,
+        number: 42,
+        body: 'New body',
+        guard: read.updatedAt,
+        expectedBody: read.body,
+      }),
+    );
+
+    await expect(call).rejects.toBeInstanceOf(GitHubConflictError);
+    await expect(call).rejects.toMatchObject({ expectedUpdatedAt: T1, actualUpdatedAt: T1 });
+    expect(calls()).toEqual([`GET ${API}/issues/42`, `GET ${API}/issues/42`]);
+  });
+
   it('reads an issue without a body as an empty one', async () => {
     const { client } = await clientFor(changed('issues/get', { body: null, state: 'closed' }));
 
