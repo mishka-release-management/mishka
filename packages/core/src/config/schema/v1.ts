@@ -71,12 +71,19 @@ const login = z
   .string()
   .regex(/^@?[A-Za-z0-9][A-Za-z0-9_-]*$/, 'Must be a GitHub login, such as "@octocat"');
 
+/** The App's bot login, such as "acme-mishka[bot]". */
+const botLogin = z
+  .string()
+  .regex(/^[A-Za-z0-9][A-Za-z0-9_-]*\[bot\]$/, 'Must be a bot login ending in "[bot]"');
+
 const release = z.strictObject({
   id: text.default('rel/{version}'),
   rc_tags: z.boolean().default(false),
   issue_labels: z.array(text).optional(),
   /** Who runs releases. Only their audit events, and the App bot's, are believed. */
   owners: z.array(login).optional(),
+  /** The App's bot login, so the CLI believes its events too. */
+  bot: botLogin.optional(),
 });
 
 const environment = z.strictObject({

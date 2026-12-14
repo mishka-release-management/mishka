@@ -272,6 +272,7 @@ describe('Comments', () => {
       author: 'octocat',
       body,
       createdAt: '2026-12-01T11:00:00Z',
+      updatedAt: '2026-12-01T11:00:00Z',
       url: `https://github.com/${REPO}/issues/42#issuecomment-501`,
     });
     expect(sent[0]).toEqual({ body });

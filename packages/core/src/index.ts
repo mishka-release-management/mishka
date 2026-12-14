@@ -40,6 +40,8 @@ export {
 } from './github/adapters/repos.js';
 export type { EnsuredRepo, NewRepo, TreeEntry } from './github/adapters/repos.js';
 export { viewerLogin } from './github/adapters/users.js';
+export { gitExec, GitNotFoundError, resolveGit } from './git-exec.js';
+export type { GitExecOptions, ResolveGitOptions } from './git-exec.js';
 export { originRepo, parseGitHubRemote, type GitRunner } from './github/remote.js';
 export { checkPermissions, REQUIRED_PERMISSIONS } from './github/permissions.js';
 export type {

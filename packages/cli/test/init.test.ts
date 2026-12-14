@@ -112,6 +112,15 @@ describe('mishka init', () => {
     ]);
   });
 
+  it('Owners from init', async () => {
+    const { prompter } = answering('acme/api', '', '', '', '', '');
+
+    const result = await mishkaInit([], { prompter, github: ['rest-user'] });
+
+    expect(result.code).toBe(0);
+    expect(parseCentralConfig(await read()).release.owners).toEqual(['@octocat']);
+  });
+
   it('asks for another short name when two repos share one', async () => {
     const { prompter, asked } = answering('acme/api', '', 'other/api', 'other-api', '', '', '');
 
@@ -128,6 +137,7 @@ describe('mishka init', () => {
     expect(result.code).toBe(0);
     expect(result.stderr).toBe('');
     expect(result.stdout).toContain('Replace @your-handle');
+    expect(parseCentralConfig(await read()).release.owners).toEqual(['@your-handle']);
     expect(parseCentralConfig(await read()).repos).toHaveLength(2);
   });
 

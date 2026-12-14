@@ -13,6 +13,8 @@ export interface ScaffoldAnswers {
   environments?: string[];
   /** A GitHub handle such as `@octocat`, who signs off every environment. */
   approver?: string;
+  /** The same handle, written to `release.owners`. */
+  owner?: string;
 }
 
 /** Whether `value` can be used as a repo's `repo` key. */
@@ -24,14 +26,18 @@ export const isRepoFullName = (value: string): boolean =>
  * would not load.
  */
 export function renderCentralConfig(answers: ScaffoldAnswers): string {
-  const { repos, environments = ['uat', 'prod'], approver } = answers;
+  const { repos, environments = ['uat', 'prod'], approver, owner } = answers;
   const header = [`# yaml-language-server: $schema=${SCHEMA_BASE_URL}mishka.schema.json`];
   if (!approver) {
     header.push(`# Replace ${PLACEHOLDER_APPROVER} with the GitHub handles that sign off.`);
   }
+  if (!owner) {
+    header.push(`# Replace ${PLACEHOLDER_APPROVER} in release.owners with who runs releases.`);
+  }
 
   const body = stringify({
     version: 1,
+    release: { owners: [owner ?? PLACEHOLDER_APPROVER] },
     environments: environments.map((name) => ({
       name,
       gates: [{ type: 'signoff', approvers: [approver ?? PLACEHOLDER_APPROVER] }],
