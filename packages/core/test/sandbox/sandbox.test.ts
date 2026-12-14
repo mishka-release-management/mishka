@@ -317,6 +317,68 @@ describe('mishka sandbox init', () => {
     expect(fake.repo('demo-api').rulesets[0]!['enforcement']).toBe('active');
   });
 
+  it('Reset says loudly when a ruleset cannot be turned back on', async () => {
+    const fake = fakeSandboxGitHub({ blockForcePushToMain: true, failRulesetRestore: true });
+    await init(fake);
+    releaseHappened(fake);
+
+    await expect(init(fake, { reset: true })).rejects.toThrow(
+      /ruleset of acme-sandbox\/demo-api was turned off to rewind main and could NOT be turned back on/,
+    );
+  });
+
+  it('Release in progress is kept: a moved base branch is not seeded again', async () => {
+    const fake = fakeSandboxGitHub();
+    await init(fake);
+    // The hotfix's line changed on main during a release: the seed's text is gone from it.
+    fake.commit('demo-worker', 'main', { 'worker/retry.py': 'RETRY_TIMEOUT_SECONDS = 60\n' });
+    fake.clearRequests();
+
+    const second = await init(fake);
+
+    expect(fake.writes()).toEqual([]);
+    expect(second.plan.notes.join('\n')).toMatch(/demo-worker: main has moved on/);
+  });
+
+  it('Release in progress is kept: a default branch the user chose is not deleted', async () => {
+    const fake = fakeSandboxGitHub();
+    await init(fake);
+    fake.commit('demo-api', 'release/0.1.0', { 'notes.md': 'notes\n' });
+    fake.repo('demo-api').defaultBranch = 'release/0.1.0';
+
+    await init(fake);
+
+    expect(fake.repo('demo-api').defaultBranch).toBe('develop');
+    expect(fake.branches('demo-api')).toHaveProperty(['release/0.1.0']);
+  });
+
+  it('Project board: a reset leaves one item per seeded pull request', async () => {
+    const fake = fakeSandboxGitHub();
+    await init(fake);
+    await init(fake, { reset: true });
+    await init(fake, { reset: true });
+
+    // Someone else's card stays through a reset.
+    fake.project!.items.push({ id: 'PVTI_other', contentId: 'I_elsewhere', status: undefined });
+    await init(fake, { reset: true });
+
+    const items = fake.project!.items.filter(({ id }) => id !== 'PVTI_other');
+    expect(fake.project!.items.map(({ id }) => id)).toContain('PVTI_other');
+    expect(items).toHaveLength(3);
+    expect(items.every(({ status }) => status === 'Ready for release')).toBe(true);
+  });
+
+  it('Project board: changed options are put back with the seeded Status', async () => {
+    const fake = fakeSandboxGitHub();
+    await init(fake);
+    fake.project!.field.options.push({ id: 'opt_blocked', name: 'Blocked' });
+
+    await init(fake);
+
+    expect(fake.project!.field.options.map(({ name }) => name)).not.toContain('Blocked');
+    expect(fake.project!.items.every(({ status }) => status === 'Ready for release')).toBe(true);
+  });
+
   it('Repositories it did not create are left alone', async () => {
     const fake = fakeSandboxGitHub();
     fake.foreignRepo('demo-api', ['something-else']);

@@ -58,10 +58,11 @@ function summarize(plan: SandboxPlan, options: SandboxInitOptions) {
 
 /** Stops, before any write, when a reset has nobody to confirm it. */
 function requireConfirmation(options: SandboxInitOptions, context: CliContext): void {
-  if (options.reset && !options.dryRun && !options.yes && !context.prompter) {
+  // With --json the steps are not printed, so there is nothing to confirm against.
+  if (options.reset && !options.dryRun && !options.yes && (!context.prompter || options.json)) {
     throw new UsageError(
       'Nothing was written. --reset closes open issues and pull requests and rewinds every ' +
-        'branch, so it needs your confirmation: run it in a terminal, or pass --yes.',
+        'branch, so it needs your confirmation: run it in a terminal without --json, or pass --yes.',
     );
   }
 }
@@ -94,7 +95,7 @@ export async function sandboxInit(
   if (options.dryRun) {
     for (const { description } of plan.steps) say(`would ${description}`);
   } else {
-    if (options.reset && !options.yes) {
+    if (options.reset && !options.yes && plan.steps.length) {
       for (const { description } of plan.steps) say(`would ${description}`);
       const prompter = context.prompter!;
       if (

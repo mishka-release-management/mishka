@@ -22,6 +22,8 @@ export interface FakeOptions {
   blockForcePushToMain?: boolean;
   /** Editing a Project field's options fails. */
   failStatusOptions?: boolean;
+  /** Turning a disabled ruleset back on fails. */
+  failRulesetRestore?: boolean;
 }
 
 export interface RecordedRequest {
@@ -535,6 +537,10 @@ export function fakeSandboxGitHub(options: FakeOptions = {}) {
     inRepo((repo, [id], body) => {
       const found = repo.rulesets.find((ruleset) => ruleset.id === Number(id));
       if (!found) return notFound();
+      const restoring = found['enforcement'] === 'disabled' && body['enforcement'] === 'active';
+      if (options.failRulesetRestore && restoring) {
+        return { status: 500, body: { message: 'Server Error' } };
+      }
       Object.assign(found, body);
       return ok(found);
     }),
@@ -650,7 +656,15 @@ export function fakeSandboxGitHub(options: FakeOptions = {}) {
     items: {
       nodes: p.items.map((item) => ({
         id: item.id,
-        content: { id: item.contentId },
+        content: {
+          id: item.contentId,
+          // Pull request IDs here are PR_<repo>_<number>; anything else is from elsewhere.
+          ...(/^PR_(.+)_\d+$/.test(item.contentId)
+            ? {
+                repository: { nameWithOwner: `${org}/${/^PR_(.+)_\d+$/.exec(item.contentId)![1]}` },
+              }
+            : {}),
+        },
         fieldValueByName: item.status ? { name: item.status } : null,
       })),
     },
@@ -688,13 +702,22 @@ export function fakeSandboxGitHub(options: FakeOptions = {}) {
           id: `opt_${nextId()}`,
           name: option.name,
         }));
+        // New option IDs leave every item without a Status, as on GitHub.
+        for (const item of project!.items) item.status = undefined;
         return { updateProjectV2Field: { projectV2Field: { options: project!.field.options } } };
       case 'SandboxLinkRepo': {
         const repo = [...repos.values()].find((candidate) => candidate.nodeId === variables.repoId);
         project!.repos.push(`${org}/${repo!.name}`);
         return { linkProjectV2ToRepository: { repository: { id: variables.repoId } } };
       }
+      case 'SandboxDeleteItem': {
+        project!.items = project!.items.filter(({ id }) => id !== variables.itemId);
+        return { deleteProjectV2Item: { deletedItemId: variables.itemId } };
+      }
       case 'SandboxAddItem': {
+        // GitHub answers with the existing item when the content is on the Project already.
+        const known = project!.items.find(({ contentId }) => contentId === variables.contentId);
+        if (known) return { addProjectV2ItemById: { item: { id: known.id } } };
         const item = {
           id: `PVTI_${nextId()}`,
           contentId: variables.contentId,

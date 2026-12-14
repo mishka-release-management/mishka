@@ -75,7 +75,9 @@ The planner never rewrites content of a branch that exists unless `--reset` is g
 - Repo missing: create it, then every step for it.
 - Repo present without the `mishka-sandbox` topic: stop before any write and name it.
 - Branch missing: point it at the blueprint's base commit.
-- Seeded pull request: seeded when the base branch lacks its file (contents API on that branch). A sandbox in the middle of a release still has the file, so nothing is written.
+- Seeded pull request: seeded when the base branch lacks its file (contents API on that branch) and the branch has not moved on from the seeded history. A sandbox in the middle of a release is never seeded again without `--reset`.
+- Default branch: set back to the blueprint's when it differs. Only a repo created in this run has its auto-init branch deleted; a rerun never deletes a branch without `--reset`.
+- Topics are set in the same step that creates a repo, so an interrupted first run cannot leave a repo the next run would refuse as foreign.
 - Settings (topics, environments, ruleset by name, Actions permissions, default branch, Project, its options, its items and repo links): read, compare, and write only what differs.
 - When a branch has moved on from the seeded history, the summary says so and mentions `--reset`.
 
@@ -83,7 +85,13 @@ The planner never rewrites content of a branch that exists unless `--reset` is g
 
 `--reset` adds, per repo and before the seeding steps: close open pull requests and open issues (state reason `not_planned`, with no comment), delete every `rel/*` tag and every branch the blueprint does not name (including old `sandbox/*` heads), and force-update each blueprint branch to its base commit. The seeding steps then run as on a new sandbox, since the base branches no longer hold the seeded files. Closing instead of deleting issues means the meta repo keeps its old release issues closed, which reset's spec allows ("no open release issues").
 
-Reset asks for confirmation on a terminal, and needs `--yes` without one.
+On the Project, reset removes the items of the four sandbox repos and adds the newly seeded pull requests, so the board shows one card per seed after any number of resets. Items from other repos stay. Replacing the Status options clears every item's Status on GitHub, so the seeded items get theirs set again whenever the options change.
+
+When the ruleset refuses to let an admin rewind `main`, reset turns it off, rewinds, and turns it back on whether or not the rewind worked. If turning it back on fails, the command stops with an error that says `main` is unprotected and links the ruleset's settings; a rerun also turns it back on, since the planner compares the ruleset's enforcement.
+
+A reset always writes: it rewinds and re-seeds even a freshly seeded sandbox, so that the result is the same whatever state it started from. Plain reruns are the idempotent path.
+
+Reset asks for confirmation on a terminal, and needs `--yes` without one or with `--json`, since `--json` hides the list of steps to confirm.
 
 ### Safety
 

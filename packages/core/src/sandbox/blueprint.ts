@@ -7,6 +7,7 @@ import { META_README, metaConfig } from './files/meta.js';
 import { WEB_BRANCHES, WEB_COMMITS, WEB_SEEDS } from './files/web.js';
 import { WORKER_BRANCHES, WORKER_COMMITS, WORKER_SEEDS } from './files/worker.js';
 import { blobShas, commitSha, treeSha, type Signature } from './git-objects.js';
+import { META_REPO_TOPIC } from '../github/adapters/repos.js';
 import type { CommitBlueprint, RepoBlueprint, SandboxBlueprint, SeedBlueprint } from './types.js';
 
 export type * from './types.js';
@@ -50,7 +51,7 @@ export function sandboxBlueprint({ org, owner }: { org: string; owner: string })
   const meta: RepoBlueprint = {
     name: 'demo-meta',
     description: 'Mishka sandbox: the meta repo with mishka.yml and the release issues',
-    topics: [SANDBOX_TOPIC, 'mishka-releases'],
+    topics: [SANDBOX_TOPIC, META_REPO_TOPIC],
     defaultBranch: MAIN,
     environments: [],
     protectMain: false,

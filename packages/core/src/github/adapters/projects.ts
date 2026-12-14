@@ -5,6 +5,8 @@ export interface ProjectItem {
   id: string;
   /** The GraphQL ID of the pull request or issue it shows. */
   contentId: string | undefined;
+  /** `owner/name` of the repository the pull request or issue is in. */
+  repo: string | undefined;
   status: string | undefined;
 }
 
@@ -40,7 +42,7 @@ interface ProjectNode {
   items?: {
     nodes: {
       id: string;
-      content: { id?: string } | null;
+      content: { id?: string; repository?: { nameWithOwner: string } } | null;
       fieldValueByName: { name?: string } | null;
     }[];
   };
@@ -58,7 +60,10 @@ const PROJECT_FIELDS = `
   items(first: 100) {
     nodes {
       id
-      content { ... on PullRequest { id } ... on Issue { id } }
+      content {
+        ... on PullRequest { id repository { nameWithOwner } }
+        ... on Issue { id repository { nameWithOwner } }
+      }
       fieldValueByName(name: $statusField) {
         ... on ProjectV2ItemFieldSingleSelectValue { name }
       }
@@ -79,6 +84,7 @@ function toProject(node: ProjectNode): Project {
     items: (node.items?.nodes ?? []).map((item) => ({
       id: item.id,
       contentId: item.content?.id,
+      repo: item.content?.repository?.nameWithOwner,
       status: item.fieldValueByName?.name,
     })),
   };
@@ -199,5 +205,18 @@ export async function addToProject(
       fieldId: status.fieldId,
       optionId: status.optionId,
     },
+  );
+}
+
+/** Takes an item off the Project. The pull request or issue it showed is untouched. */
+export async function deleteProjectItem(
+  client: GitHubClient,
+  { projectId, itemId }: { projectId: string; itemId: string },
+): Promise<void> {
+  await client.graphql(
+    `mutation SandboxDeleteItem($projectId: ID!, $itemId: ID!) {
+      deleteProjectV2Item(input: { projectId: $projectId, itemId: $itemId }) { deletedItemId }
+    }`,
+    { projectId, itemId },
   );
 }

@@ -23,6 +23,7 @@ import { getOrgWorkflowPermissions, setOrgWorkflowPermissions } from '../github/
 import {
   addToProject,
   createOrgProject,
+  deleteProjectItem,
   linkRepoToProject,
   setStatusOptions,
   type Project,
@@ -51,6 +52,7 @@ import type { GitHubClient } from '../github/client.js';
 import { GitHubApiError } from '../github/errors.js';
 import {
   ADMIN_ROLE_ID,
+  branchBase,
   resolveHistory,
   RULESET_NAME,
   sandboxBlueprint,
@@ -220,15 +222,30 @@ async function pointBranch(run: Run, fullName: string, branch: string, sha: stri
       id: ruleset.id,
       spec: { enforcement: 'disabled' },
     });
+    let failure: unknown;
     try {
       await setBranch(client, { repo: fullName, branch, sha });
-    } finally {
+    } catch (error) {
+      failure = error;
+    }
+    // Back on whatever happened above, and loudly when that fails.
+    try {
       await updateRuleset(client, {
         repo: fullName,
         id: ruleset.id,
         spec: { enforcement: ruleset.enforcement },
       });
+    } catch (restoreError) {
+      const reason = restoreError instanceof Error ? restoreError.message : String(restoreError);
+      throw new Error(
+        `The "${RULESET_NAME}" ruleset of ${fullName} was turned off to rewind main and could ` +
+          `NOT be turned back on (${reason}). main is unprotected until you set its enforcement ` +
+          `to "${ruleset.enforcement}" at https://github.com/${fullName}/settings/rules/${ruleset.id}` +
+          ', or run the command again.',
+        { cause: restoreError },
+      );
     }
+    if (failure) throw failure;
   }
 }
 
@@ -306,11 +323,13 @@ function repoSteps(run: Run, state: RepoState, reset: boolean): SandboxStep[] {
     steps.push(
       step('create', `repo ${name}`, async () => {
         await createPublicRepo(client, { org, name, description: repo.description });
+        // In the same step: a repo left without the topic would be refused as foreign next run.
+        await ensureTopics(client, { repo: fullName, topics: repo.topics });
       }),
     );
   }
 
-  if (!exists || repo.topics.some((topic) => !state.topics.includes(topic))) {
+  if (exists && repo.topics.some((topic) => !state.topics.includes(topic))) {
     steps.push(
       step('set', `topics on ${name}`, async () => {
         await ensureTopics(client, { repo: fullName, topics: repo.topics });
@@ -342,7 +361,10 @@ function repoSteps(run: Run, state: RepoState, reset: boolean): SandboxStep[] {
     const present = state.branches.some((existing) => existing.name === branch);
     const status = state.branchStatus[branch];
     const missing = !exists || !present;
-    if (!missing && !(reset && status !== 'base')) continue;
+    const head = state.branches.find((existing) => existing.name === branch)?.sha;
+    // A reset wants the seeded commits themselves, not just the same files.
+    const offBase = status !== 'base' || head !== branchBase(repo, branch).sha;
+    if (!missing && !(reset && offBase)) continue;
     const apply = async () => {
       const sha = await writeHistory(run, repo, fullName, count);
       await pointBranch(run, fullName, branch, sha);
@@ -361,7 +383,7 @@ function repoSteps(run: Run, state: RepoState, reset: boolean): SandboxStep[] {
         if (current?.defaultBranch === defaultBranch) return;
         await setDefaultBranch(client, { repo: fullName, branch: defaultBranch });
         // The branch auto-init made, when it is not one of ours.
-        if (current && !(current.defaultBranch in repo.branches)) {
+        if (!exists && current && !(current.defaultBranch in repo.branches)) {
           await deleteBranch(client, fullName, current.defaultBranch);
         }
       }),
@@ -431,6 +453,7 @@ function projectSteps(
   run: Run,
   state: SandboxState,
   seedsNeeded: Set<string>,
+  reset: boolean,
 ): { setup: SandboxStep[]; items: SandboxStep[] } {
   const { client, blueprint } = run;
   const { project: wanted } = blueprint;
@@ -451,7 +474,20 @@ function projectSteps(
   }
 
   const optionNames = existing?.statusField?.options.map(({ name }) => name) ?? [];
-  if (!existing || !sameNames(optionNames, wanted.statusOptions)) {
+  // New options get new IDs, which clears the Status of every item.
+  const optionsChange = !existing || !sameNames(optionNames, wanted.statusOptions);
+  // Only items of the sandbox's own repos: anything else someone put on the board stays.
+  const ours = new Set(state.repos.map(({ fullName }) => fullName.toLowerCase()));
+  const old = (existing?.items ?? []).filter(({ repo }) => repo && ours.has(repo.toLowerCase()));
+  if (reset && existing && old.length) {
+    const { id: projectId } = existing;
+    setup.push(
+      step('delete', `${old.length} item(s) from the Project`, async () => {
+        for (const { id } of old) await deleteProjectItem(client, { projectId, itemId: id });
+      }),
+    );
+  }
+  if (optionsChange) {
     setup.push(
       step(
         'set',
@@ -496,7 +532,13 @@ function projectSteps(
     for (const seed of repo.seeds) {
       const key = `${fullName}#${seed.branch}`;
       const earlier = seededPulls[seed.branch];
-      const onBoard = existing?.items.some(({ contentId }) => contentId === earlier?.nodeId);
+      const onBoard =
+        !reset &&
+        !optionsChange &&
+        existing?.items.some(
+          ({ contentId, status }) =>
+            contentId === earlier?.nodeId && status === wanted.seededStatus,
+        );
       // Pulled in by a seed of this run, or merged by an earlier run that never got it on.
       if (!seedsNeeded.has(key) && !(earlier?.merged && !onBoard)) continue;
       items.push(
@@ -562,7 +604,9 @@ function buildPlan(
   const seedsNeeded = new Set<string>();
   for (const repo of state.repos) {
     for (const seed of repo.blueprint.seeds) {
-      if (reset || !repo.summary || repo.seedNeeded[seed.branch]) {
+      // Without --reset, a branch that has moved on is left alone: movedNotes says so.
+      const moved = repo.branchStatus[seed.base] === 'moved';
+      if (reset || !repo.summary || (repo.seedNeeded[seed.branch] && !moved)) {
         seedsNeeded.add(`${repo.fullName}#${seed.branch}`);
       }
     }
@@ -579,7 +623,7 @@ function buildPlan(
     );
   }
   for (const repo of state.repos) steps.push(...repoSteps(run, repo, reset));
-  const project = projectSteps(run, state, seedsNeeded);
+  const project = projectSteps(run, state, seedsNeeded, reset);
   steps.push(...project.setup);
   for (const repo of state.repos) {
     for (const seed of repo.blueprint.seeds) {

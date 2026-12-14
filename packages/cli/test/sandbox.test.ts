@@ -133,6 +133,20 @@ describe('mishka sandbox init', () => {
     expect(fake.issues('demo-meta')[1]).toMatchObject({ state: 'closed' });
   });
 
+  it('Reset needs confirmation: --json at a terminal needs --yes, since no steps are shown', async () => {
+    const fake = sandbox();
+    const prompter: Prompter = {
+      text: async () => '',
+      confirm: async () => true,
+    };
+
+    const result = await mishkaSandbox(fake, ['--reset', '--json'], prompter);
+
+    expect(result.code).toBe(1);
+    expect(result.stderr).toContain('--yes');
+    expect(fake.requests).toEqual([]);
+  });
+
   it('does not ask for confirmation of a dry run', async () => {
     const fake = sandbox();
 
