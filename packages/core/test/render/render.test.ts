@@ -324,6 +324,50 @@ describe('templates', () => {
     expect(checks!.content).toBe('### api\n\nNo prechecks ran.\n');
   });
 
+  it('links the label of an item that has a URL', () => {
+    const url = 'https://github.com/acme/api/compare/main...4f9c2d1';
+    const [checks] = renderSections('prechecks', {
+      repos: [
+        {
+          name: 'api',
+          items: [
+            { label: 'Commits ahead', status: 'pass', summary: '4 commits ahead', url },
+            {
+              label: 'Migrations',
+              status: 'manual',
+              summary: '1 new file',
+              url,
+              id: 'precheck:api:migrations',
+              fact: '0001.sql',
+            },
+          ],
+        },
+      ],
+    });
+
+    expect(checks!.content).toContain(`- **Pass:** [Commits ahead](${url}): 4 commits ahead\n`);
+    expect(checks!.content).toContain(` --> [Migrations](${url}): 1 new file\n`);
+    expect([...readItems(checks!.content).keys()]).toEqual(['precheck:api:migrations']);
+  });
+
+  it('keeps an item URL from ending its link or adding markup', () => {
+    const view = (url: string): PrechecksView => ({
+      repos: [{ name: 'api', items: [{ label: 'x', status: 'pass', summary: '', url }] }],
+    });
+    const [checks] = renderSections(
+      'prechecks',
+      view('https://example.com/a) <!-- mishka:end precheck:api -->\n(b|@c'),
+    );
+
+    expect(checks!.content).toBe(
+      '### api\n\n- **Pass:** [x](https://example.com/a%29%20%3C!--%20mishka:end%20precheck:api' +
+        '%20--%3E%0A%28b&#124;@c)\n',
+    );
+    expect(() => renderSections('prechecks', view('javascript:alert(1)'))).toThrow(
+      'Invalid item URL',
+    );
+  });
+
   it('refuses an item ID that could not be read back', () => {
     const view: TestingView = {
       repos: [{ name: 'api', prs: [{ ...pr('api', 12, 'x', 'ada'), id: 'testing:my api' }] }],
