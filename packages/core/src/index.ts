@@ -30,7 +30,9 @@ export {
 export {
   addTopic,
   createRepo,
+  downloadTarball,
   getBranchHead,
+  getDefaultBranchHead,
   hasTopic,
   META_REPO_TOPIC,
 } from './github/adapters/repos.js';
@@ -97,6 +99,7 @@ export type {
 export { hookJsonSchemas, HookInputV1, HookResultV1 } from './prechecks/contract.js';
 export type { HookInput, HookResult } from './prechecks/contract.js';
 export { hookChecklistLine, hookEvent, runHook } from './prechecks/hooks.js';
+export { redact } from './prechecks/redact.js';
 export type { HookCommand, HookOutcome, RunHookOptions } from './prechecks/hooks.js';
 export { buildDeployView, type DeployItemState } from './render/deploy-checklist.js';
 export { parseHookInput } from './prechecks/contract.js';

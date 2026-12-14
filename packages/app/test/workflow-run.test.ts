@@ -47,12 +47,8 @@ environments:
 repos:
   - { name: web, repo: acme/demo-web, source: develop, target: main, deploy: { workflow: deploy.yml } }
 deploy_order: [web]
-`;
-
-const HOOKS = `
-version: 1
 prechecks:
-  - { type: command, run: ./never.sh, label: Never run }
+  - { id: never, type: command, run: ./never.sh, label: Never run, repos: [web] }
 `;
 
 const { privateKey } = generateKeyPairSync('rsa', {
@@ -73,10 +69,9 @@ const json = (status: number, body: unknown) =>
 
 /** Release 1.4.0 open, and `mishka-app` serving its installation. */
 async function setup() {
-  const repoFiles: Record<string, string> = {};
-  const opened = await openedRelease(CENTRAL, { repoFiles });
+  // Opened without the hook, so that opening runs nothing either.
+  const opened = await openedRelease(CENTRAL.split('prechecks:')[0]);
   const { github } = opened;
-  repoFiles['demo-web'] = HOOKS;
   // From here on, what is written is written by the App.
   github.writer.login = BOT;
 

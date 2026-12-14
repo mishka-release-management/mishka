@@ -7,7 +7,10 @@ export const SHAS: Record<string, string> = {
   api: 'a'.repeat(40),
   worker: 'b'.repeat(40),
   'demo-web': 'e'.repeat(40),
+  'demo-api': '9'.repeat(40),
 };
+/** The head of the meta repo's default branch. */
+export const META_SHA = 'f'.repeat(40);
 const BASE = 'c'.repeat(40);
 const TREE = 'd'.repeat(40);
 
@@ -224,6 +227,11 @@ export function fakeGitHub({
           }),
         ];
       }
+    }
+
+    if (repo === 'demo-meta') {
+      if (route === '') return [200, { default_branch: 'main' }];
+      if (route === 'branches/main') return [200, { commit: { sha: META_SHA } }];
     }
 
     const [resource, number, child] = rest;

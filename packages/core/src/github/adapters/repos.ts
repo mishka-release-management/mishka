@@ -52,6 +52,46 @@ export async function getBranchHead(
   }
 }
 
+/** The SHA of the commit at the head of the default branch of `owner/name`. */
+export async function getDefaultBranchHead(client: GitHubClient, repo: string): Promise<string> {
+  const { data } = await client.rest.repos.get(repoParams(repo));
+  return getBranchHead(client, { repo, branch: data.default_branch });
+}
+
+/**
+ * The gzipped tarball of `owner/name` at `ref`. It is read as a stream, so that no more than
+ * `maxBytes` of it, give or take a chunk, is ever held.
+ *
+ * @throws when the tarball is larger than `maxBytes`, or the signal is aborted.
+ */
+export async function downloadTarball(
+  client: GitHubClient,
+  {
+    repo,
+    ref,
+    maxBytes,
+    signal,
+  }: { repo: string; ref: string; maxBytes: number; signal?: AbortSignal | undefined },
+): Promise<Buffer> {
+  const { data } = await client.rest.repos.downloadTarballArchive({
+    ...repoParams(repo),
+    ref,
+    request: { parseSuccessResponseBody: false, ...(signal && { signal }) },
+  });
+  const chunks: Uint8Array[] = [];
+  let size = 0;
+  // Leaving the loop early cancels the download.
+  for await (const chunk of data as unknown as ReadableStream<Uint8Array>) {
+    signal?.throwIfAborted();
+    size += chunk.length;
+    if (size > maxBytes) {
+      throw new Error(`The tarball of ${repo} is larger than ${maxBytes} bytes.`);
+    }
+    chunks.push(chunk);
+  }
+  return Buffer.concat(chunks, size);
+}
+
 /** Creates the repository in the organization, unless it already exists. */
 export async function createRepo(client: GitHubClient, repo: NewRepo): Promise<EnsuredRepo> {
   const { org, name } = repo;
