@@ -240,6 +240,17 @@ describe('closeRelease', () => {
     expect(closedIssues(opened)).toEqual(COMPLETED);
   });
 
+  it('judges by an older run that was run again, which puts its SHA back', async () => {
+    const opened = await ready();
+    opened.github.runs.push(deployed('api', 3, { sha: OTHER }), deployed('api', 4));
+    await expect(close(opened, { runHook: answers('fail') })).rejects.toThrow(GatesOpenError);
+    // Run 3 is run again and ends the same way, so no new event records it.
+    opened.github.runs.find(({ id }) => id === 3)!.updatedAt = '2026-12-13T14:00:00Z';
+
+    await expect(close(opened)).rejects.toThrow(`✗ api  deployed ${OTHER}`);
+    expectNotEnded(opened);
+  });
+
   it('refuses a changed repo with no deploy recorded', async () => {
     const opened = await ready();
     opened.github.runs.splice(1, 1, deployed('worker', 2, { environment: null }));
