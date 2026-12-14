@@ -28,6 +28,8 @@ export interface IssueComment {
   author: string;
   body: string;
   createdAt: string;
+  /** Differs from `createdAt` once the comment has been edited. */
+  updatedAt: string;
   url: string;
 }
 
@@ -69,6 +71,7 @@ function toComment(data: {
   user: { login: string } | null;
   body?: string | undefined;
   created_at: string;
+  updated_at: string;
   html_url: string;
 }): IssueComment {
   return {
@@ -77,6 +80,7 @@ function toComment(data: {
     author: data.user?.login ?? 'ghost',
     body: data.body ?? '',
     createdAt: data.created_at,
+    updatedAt: data.updated_at,
     url: data.html_url,
   };
 }

@@ -239,7 +239,10 @@ export async function init(options: InitOptions, context: CliContext): Promise<v
   const newRepo = client ? await gatherNewRepo(options, context) : undefined;
   const approver = await currentApprover(context);
   // Rendered before any write, so that bad answers change nothing.
-  const text = renderCentralConfig({ repos, ...(approver ? { approver } : {}) });
+  const text = renderCentralConfig({
+    repos,
+    ...(approver ? { approver, owner: approver } : {}),
+  });
 
   let metaRepo: string | undefined;
   if (client && newRepo) {
@@ -251,7 +254,11 @@ export async function init(options: InitOptions, context: CliContext): Promise<v
 
   await writeConfig(path, text, force);
   output.ok(`Wrote ${FILE}`);
-  if (!approver) output.note(`Replace ${PLACEHOLDER_APPROVER} in ${FILE} with your approvers.`);
+  if (!approver) {
+    output.note(
+      `Replace ${PLACEHOLDER_APPROVER} in ${FILE} with your approvers, and in release.owners with who runs releases.`,
+    );
+  }
 
   await tagMetaRepo(context, metaRepo ?? (await context.originRepo(context.cwd)));
   if (metaRepo) output.note(`Commit ${FILE} and push it to https://github.com/${metaRepo}.`);

@@ -279,6 +279,7 @@ export function fakeGitHub({
           user: { login: comment.author },
           body: comment.body,
           created_at: '2026-12-13T10:00:00Z',
+          updated_at: '2026-12-13T10:00:00Z',
           html_url: `https://github.com/${META}/issues/${issue.number}#issuecomment-${id}`,
         });
         if (method === 'GET') return [200, issue.comments.map(json)];
