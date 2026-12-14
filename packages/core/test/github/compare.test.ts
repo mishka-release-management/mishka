@@ -192,6 +192,18 @@ describe('Compare branches', () => {
     await expect(compareRefs(client, REFS)).rejects.toThrow('only 3 of the 320 commits');
   });
 
+  it('More than 250 commits ahead: a commit pushed between pages is left out', async () => {
+    const { commits } = bodyOf<Compared>('compare/source-ahead');
+    const { client } = await clientFor(
+      changed('compare/source-ahead', { commits: commits.slice(0, 1), ahead_by: 2 }),
+      changed('compare/source-ahead', { commits: commits.slice(1) }),
+    );
+
+    const result = await compareRefs(client, REFS);
+
+    expect(result.commits.map(({ sha }) => sha)).toEqual(commits.slice(0, 2).map(({ sha }) => sha));
+  });
+
   it('Target has commits the source lacks', async () => {
     const { client, calls } = await clientFor('compare/diverged');
     const { merge_base_commit } = bodyOf<Compared>('compare/diverged');

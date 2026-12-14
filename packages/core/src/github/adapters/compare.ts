@@ -146,6 +146,8 @@ export async function compareRefs(
     }
     commits.push(...more);
   }
+  // A push between pages adds commits at the end; keep to the ones the first page counted.
+  commits.splice(first.ahead_by);
 
   let files = (first.files ?? []).map(toFile);
   if (files.length >= COMPARE_FILE_LIMIT) {
