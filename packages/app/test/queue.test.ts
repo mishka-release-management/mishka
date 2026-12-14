@@ -71,6 +71,29 @@ describe('ReleaseQueue', () => {
     expect(queue.size).toBe(0);
   });
 
+  it('is idle only once nothing runs, waits or is held', async () => {
+    const queue = new ReleaseQueue();
+    const log: string[] = [];
+    const only = task(log, 'only');
+    let idle = false;
+    const release = queue.hold('delivery one');
+    void queue.idle().then(() => (idle = true));
+    const done = queue.run('k', only.run);
+
+    expect(queue.pending()).toEqual(['k', 'delivery one']);
+    only.release();
+    await done;
+    await settle();
+    expect(idle).toBe(false);
+
+    release();
+    release();
+    await settle();
+    expect(idle).toBe(true);
+    expect(queue.pending()).toEqual([]);
+    await queue.idle();
+  });
+
   it('names one release the same however the repository is cased', () => {
     expect(releaseKey('Acme/Meta', 42)).toBe('acme/meta#42');
   });

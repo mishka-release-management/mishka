@@ -10,6 +10,8 @@ Mishka is a GitHub-native release orchestrator for teams that ship several repos
 
 Mishka never deploys anything itself. It keeps track of what is shipping, in what order, who signed off, and what proof exists.
 
+To host the GitHub App service, see [Running the Mishka App service](docs/app.md).
+
 > **Status:** early development. The v0.1 MVP (core library, CLI and a self-hosted GitHub App) is being built in the open. Nothing is published yet.
 
 ## Release channels

@@ -58,3 +58,14 @@ jobs:
       - *node
       - *install
       - run: pnpm build
+
+  # Builds the image and runs it with a key made in the job. No repository secret is used.
+  container:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    timeout-minutes: 15
+    steps:
+      - *checkout
+      - run: docker build --tag mishka-app:ci .
+      - run: ./scripts/smoke-container.sh mishka-app:ci

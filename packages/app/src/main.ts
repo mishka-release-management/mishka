@@ -10,7 +10,8 @@ import { ReleaseQueue } from './queue.js';
 import { DEFAULT_RECONCILE_CONCURRENCY, startReconcile } from './reconcile.js';
 import { HandlerRegistry, installationClients } from './registry.js';
 import { createRuntime } from './runtime.js';
-import { createServer } from './server.js';
+import { createServer, DEFAULT_MAX_CLIENT_REQUESTS } from './server.js';
+import { DEFAULT_SHUTDOWN_SECONDS, installShutdown } from './shutdown.js';
 
 const DEFAULT_PORT = 3000;
 const DEFAULT_RECONCILE_MINUTES = 60;
@@ -48,11 +49,13 @@ function reconcileIntervalMs(): number {
   return ms;
 }
 
-function reconcileConcurrency(): number {
-  const value = process.env['MISHKA_RECONCILE_CONCURRENCY']?.trim();
-  if (!value) return DEFAULT_RECONCILE_CONCURRENCY;
-  if (!/^[1-9]\d*$/.test(value) || !Number.isSafeInteger(Number(value))) {
-    throw new Error('MISHKA_RECONCILE_CONCURRENCY is not a whole number of at least 1.');
+/** The setting as a whole number from 1 to `max`, or `fallback` when it is not set. */
+function count(name: string, fallback: number, max = Number.MAX_SAFE_INTEGER): number {
+  const value = process.env[name]?.trim();
+  if (!value) return fallback;
+  if (!/^[1-9]\d*$/.test(value) || Number(value) > max) {
+    const range = max === Number.MAX_SAFE_INTEGER ? 'of at least 1' : `from 1 to ${max}`;
+    throw new Error(`${name} is not a whole number ${range}.`);
   }
   return Number(value);
 }
@@ -69,7 +72,13 @@ async function main(): Promise<void> {
   const runtime = createRuntime({ clientFor, jwtClient, logger, env: process.env });
 
   const intervalMs = reconcileIntervalMs();
-  const concurrency = reconcileConcurrency();
+  const concurrency = count('MISHKA_RECONCILE_CONCURRENCY', DEFAULT_RECONCILE_CONCURRENCY);
+  const maxClientRequests = count('MISHKA_MAX_CLIENT_REQUESTS', DEFAULT_MAX_CLIENT_REQUESTS);
+  const shutdownSeconds = count(
+    'MISHKA_SHUTDOWN_SECONDS',
+    DEFAULT_SHUTDOWN_SECONDS,
+    Math.floor(MAX_TIMEOUT_MS / 1000),
+  );
   // Shared by the webhooks and the reconcile, so that one release has one order.
   const queue = new ReleaseQueue();
 
@@ -85,16 +94,30 @@ async function main(): Promise<void> {
     clientFor,
     logger,
     queue,
+    maxClientRequests,
   });
+  let stopReconcile: (() => void) | undefined;
+  let stopping = false;
   server.on('error', (error) => {
     logger.error(`The server failed: ${error.message}`);
     process.exitCode = 1;
   });
   const listenOn = port();
+  installShutdown({
+    server,
+    queue,
+    seconds: shutdownSeconds,
+    logger,
+    stopReconcile: () => {
+      stopping = true;
+      stopReconcile?.();
+    },
+  });
   server.listen(listenOn, () => {
     logger.info(`mishka-app is listening on port ${listenOn}`);
     // Only once it serves: a server that cannot listen must be able to exit.
-    const stop = startReconcile({
+    if (stopping) return;
+    stopReconcile = startReconcile({
       runtime,
       jwtClient,
       clientFor,
@@ -103,7 +126,7 @@ async function main(): Promise<void> {
       concurrency,
       logger,
     });
-    server.once('close', stop);
+    server.once('close', stopReconcile);
   });
 
   // A promise that a handler started and left behind must not take the server down.
