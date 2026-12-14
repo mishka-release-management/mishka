@@ -8,7 +8,7 @@ Defines how the Mishka App approves or rejects deploy jobs held by a deployment 
 
 ### Requirement: Deployment protection
 
-Mishka SHALL approve a protected deployment only when the release's gates have passed and the SHA is in the manifest, as the release's trusted events record it. When several open releases list the repo, every one of them SHALL allow the deployment, and one that cannot be read never does.
+Mishka SHALL approve a protected deployment only when the release's gates have passed and the SHA is in the manifest, as the release's trusted events record it. When several open releases list the repo, every one that changes it SHALL allow the deployment, one that leaves it unchanged in its trusted record has no say, and one that cannot be read never allows it.
 
 #### Scenario: Gates open
 - **GIVEN** prod has the Mishka protection rule
@@ -47,6 +47,11 @@ Mishka SHALL approve a protected deployment only when the release's gates have p
 - **THEN** Mishka rejects it until `mishka refresh` has posted the revision
 
 #### Scenario: Several releases
-- **GIVEN** two open releases list demo-api
+- **GIVEN** two open releases change demo-api
 - **WHEN** a deploy job targets uat with a SHA that only one of them allows
 - **THEN** Mishka rejects it with the other's reason
+
+#### Scenario: Unchanged in one release
+- **GIVEN** two open releases list demo-api and one records it as unchanged
+- **WHEN** a deploy job targets uat with the SHA the other allows
+- **THEN** Mishka approves it

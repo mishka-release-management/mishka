@@ -62,13 +62,14 @@ const gates = (uat: Status, cr: Status, staging: Status): EnvironmentGates[] => 
 ];
 
 const passed = gates('passed', 'passed', 'passed');
-const recorded = {
-  rev: 2,
-  shas: new Map([
-    ['api', SHA],
-    ['worker', OTHER],
+const record = (api = { sha: SHA, unchanged: false }, rev = 2) => ({
+  rev,
+  repos: new Map([
+    ['api', api],
+    ['worker', { sha: OTHER, unchanged: true }],
   ]),
-};
+});
+const recorded = record();
 
 function decide(env: string, request: Partial<ProtectionRequest> = {}, version = '1.4.0') {
   return protectionDecision(
@@ -98,12 +99,14 @@ describe('protectionDecision', () => {
     expect(decide('Prod', { environment: 'Staging' }).state).toBe('approved');
   });
 
-  it('rejects a repo that is not in the release, or that did not change', () => {
+  it('abstains on a repo that is not in the release, or that did not change', () => {
     for (const repo of ['acme/web', 'acme/worker', '']) {
       const decision = decide('Prod', { repo, sha: OTHER });
-      expect(decision.state).toBe('rejected');
+      expect(decision.state).toBe('abstained');
       expect(decision.comment).toContain('is not part of release 1.4.0');
     }
+    // Ended or not: it has no say.
+    expect(decide('Prod', { repo: 'acme/worker', ended: 'cancelled' }).state).toBe('abstained');
   });
 
   it('rejects another SHA, or none, naming the expected one', () => {
@@ -115,18 +118,51 @@ describe('protectionDecision', () => {
     expect(decide('Prod', { sha: '<!-- x' }).comment).toBe(`expected ${SHA}, got no commit`);
   });
 
+  const UNRECORDED = "the manifest in the release issue doesn't match its trusted record";
+  const unrecorded = { state: 'rejected', comment: UNRECORDED };
+
   it('rejects a manifest that the trusted events do not record', () => {
-    for (const unrecorded of [
+    for (const wrong of [
       undefined,
-      { ...recorded, rev: 1 },
-      { rev: 2, shas: new Map([['api', OTHER]]) },
-      { rev: 2, shas: new Map<string, string>() },
+      record(undefined, 1),
+      record({ sha: OTHER, unchanged: false }),
+      // The body says changed, the events don't.
+      record({ sha: SHA, unchanged: true }),
+      { rev: 2, repos: new Map() },
     ]) {
-      expect(decide('Prod', { recorded: unrecorded })).toEqual({
-        state: 'rejected',
-        comment: "the manifest in the release issue doesn't match its trusted record",
-      });
+      expect(decide('Prod', { recorded: wrong })).toEqual(unrecorded);
     }
+  });
+
+  it('does not abstain for a manifest edited to leave a changed repo out', () => {
+    const edits: Manifest['repos'][] = [
+      { api: { sha: SHA, status: 'unchanged' } },
+      { api: { sha: OTHER, status: 'unchanged' } },
+      {},
+    ];
+    for (const repos of edits) {
+      const decision = protectionDecision(
+        config,
+        { version: '1.4.0', manifest: { ...manifest('Prod'), repos } },
+        { repo: 'acme/api', environment: 'Prod', sha: SHA, gates: passed, recorded },
+      );
+      expect(decision).toEqual(unrecorded);
+    }
+  });
+
+  it('abstains on a repo added to mishka.yml after the release opened', () => {
+    const decision = protectionDecision(
+      config,
+      { version: '1.4.0', manifest: { ...manifest('Prod'), repos: {} } },
+      {
+        repo: 'acme/api',
+        environment: 'Prod',
+        sha: SHA,
+        gates: passed,
+        recorded: { rev: 2, repos: new Map() },
+      },
+    );
+    expect(decision.state).toBe('abstained');
   });
 
   it('rejects an unknown environment', () => {

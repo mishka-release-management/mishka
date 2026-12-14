@@ -55,8 +55,9 @@ export function protectionHandler(runtime: Runtime): Handler {
   const concerned = new WeakMap<WebhookPayload, { keys: string[]; skipped: boolean }>();
 
   /**
-   * Approves only when every release does, and one that could not be read never does.
-   * Otherwise the reasons of all. An error is thrown on, so that nothing is answered.
+   * Approves only when every release that changes the repo does, and one that could not be read
+   * never does. Otherwise the reasons of all. An error is thrown on, so that nothing is
+   * answered.
    */
   async function decide(
     { client, payload }: Parameters<Handler['handle']>[0],
@@ -70,7 +71,8 @@ export function protectionHandler(runtime: Runtime): Handler {
       const { config, release } = loaded;
       const bot = await runtime.botLogin();
       const record = await protectionRecord(client, config, release, { bot });
-      decisions.push(protectionDecision(config, release, { ...request, ...record }));
+      const decision = protectionDecision(config, release, { ...request, ...record });
+      if (decision.state !== 'abstained') decisions.push(decision);
     }
     if (skipped) decisions.push({ state: 'rejected', comment: UNREADABLE });
 

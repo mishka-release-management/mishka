@@ -256,4 +256,6 @@ export {
   type ProtectionDecision,
   type ProtectionRecord,
   type ProtectionRequest,
+  type RecordedManifest,
+  type RecordedRepo,
 } from './release/protection.js';

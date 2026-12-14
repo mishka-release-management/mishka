@@ -6,7 +6,7 @@ import type { CentralConfig } from '../config/schema/v1.js';
 import { evaluateGates } from '../gates/evaluate.js';
 import { gatesFor } from '../gates/model.js';
 import type { GitHubClient } from '../github/client.js';
-import { trustFrom } from '../state/events.js';
+import { trustFrom, type AuditEvent } from '../state/events.js';
 import type { OpenRelease } from './find.js';
 import { notChecked, ownersOf, readRecord, type GateReport } from './record.js';
 
@@ -16,14 +16,30 @@ export interface EnvironmentGates {
   gates: readonly Pick<GateReport, 'id' | 'type' | 'status' | 'owners'>[];
 }
 
+export interface RecordedRepo {
+  sha: string;
+  /**
+   * Revision 1 recorded the repo with nothing to compare, and no later revision moved it. False
+   * whenever the events don't show that.
+   */
+  unchanged: boolean;
+}
+
+export interface RecordedManifest {
+  /** The revision of the latest `manifest.revised`. */
+  rev: number;
+  /** Keyed by the repo's `name` in `mishka.yml`. */
+  repos: ReadonlyMap<string, RecordedRepo>;
+}
+
 export interface ProtectionRecord {
   /** Set when a trusted event says the release has ended, though its issue is still open. */
   ended?: 'closed' | 'cancelled';
   /**
-   * The manifest as the trusted events have it: the revision of the latest `manifest.revised`
-   * and each repo's SHA. Unset without `release.opened` and a `manifest.revised`.
+   * The manifest as the trusted events have it. Unset without `release.opened` and a
+   * `manifest.revised`.
    */
-  recorded?: { rev: number; shas: ReadonlyMap<string, string> } | undefined;
+  recorded?: RecordedManifest | undefined;
   /** Every environment in `mishka.yml`. */
   gates: EnvironmentGates[];
 }
@@ -38,7 +54,8 @@ export interface ProtectionRequest extends ProtectionRecord {
 }
 
 export interface ProtectionDecision {
-  state: 'approved' | 'rejected';
+  /** `abstained`: the release does not change the repo, so it has no say. */
+  state: 'approved' | 'rejected' | 'abstained';
   /** Why, in markdown that is safe to post. */
   comment: string;
 }
@@ -94,7 +111,8 @@ function openGates(
 /**
  * Approves a deploy only of a changed repo's manifest SHA, as the trusted events record it, to
  * the release's current environment or an earlier one, once every gate of the environments
- * before the target has passed or been waived for the manifest's revision.
+ * before the target has passed or been waived for the manifest's revision. A release that does
+ * not change the repo abstains, when the events agree that it does not.
  */
 export function protectionDecision(
   config: Pick<CentralConfig, 'environments' | 'repos'>,
@@ -103,27 +121,39 @@ export function protectionDecision(
 ): ProtectionDecision {
   const release = `release ${plain(version)}`;
   const rejected = (comment: string): ProtectionDecision => ({ state: 'rejected', comment });
-
-  if (ended) return rejected(`${release} was ${ended}`);
+  const abstained: ProtectionDecision = {
+    state: 'abstained',
+    comment: `${plain(repo) || 'this repo'} is not part of ${release}`,
+  };
 
   const wanted = repo.toLowerCase();
-  const frozen = config.repos.flatMap((entry) => {
-    if (entry.repo.toLowerCase() !== wanted || !Object.hasOwn(manifest.repos, entry.name)) {
-      return [];
-    }
-    const { sha, status } = manifest.repos[entry.name]!;
-    return status === 'changed' ? [{ name: entry.name, sha }] : [];
-  });
-  if (!frozen.length) return rejected(`${plain(repo) || 'this repo'} is not part of ${release}`);
+  const listed = config.repos.flatMap((entry) =>
+    entry.repo.toLowerCase() === wanted ? [entry.name] : [],
+  );
+  if (!listed.length) return abstained;
 
-  // The issue body can be edited by hand, so it is believed only where the events agree.
-  if (
-    recorded?.rev !== manifest.rev ||
-    frozen.some(({ name, sha }) => recorded.shas.get(name) !== sha)
-  ) {
-    return rejected(UNRECORDED);
+  // The issue body can be edited by hand, so it is believed only where the events agree: else
+  // an edit could turn a release that changes the repo into one that abstains.
+  if (recorded?.rev !== manifest.rev) return rejected(UNRECORDED);
+  const shas: string[] = [];
+  for (const name of listed) {
+    const frozen = Object.hasOwn(manifest.repos, name) ? manifest.repos[name] : undefined;
+    const known = recorded.repos.get(name);
+    // Added to `mishka.yml` after the release opened.
+    if (!frozen && !known) continue;
+    if (
+      !frozen ||
+      !known ||
+      frozen.sha !== known.sha ||
+      (frozen.status === 'unchanged') !== known.unchanged
+    ) {
+      return rejected(UNRECORDED);
+    }
+    if (frozen.status === 'changed') shas.push(frozen.sha);
   }
-  const shas = frozen.map((entry) => entry.sha);
+  if (!shas.length) return abstained;
+
+  if (ended) return rejected(`${release} was ${ended}`);
 
   const commit = FULL_SHA.test(sha) ? sha.toLowerCase() : undefined;
   if (commit === undefined || !shas.includes(commit)) {
@@ -155,6 +185,27 @@ export function protectionDecision(
   }
 
   return { state: 'approved', comment: `${release}, ${plain(repo)} at ${commit.slice(0, 7)}` };
+}
+
+/**
+ * Each repo as the revisions have it. A revision names the repos it moved, so the last to name
+ * a repo gives its SHA. `release.opened` holds no SHAs, but revision 1 names every repo and
+ * gives a compare link to the changed ones only.
+ */
+function recordedRepos(
+  revisions: readonly Extract<AuditEvent, { type: 'manifest.revised' }>[],
+): Map<string, RecordedRepo> {
+  const repos = new Map<string, RecordedRepo>();
+  for (const { rev, repos: named } of revisions) {
+    for (const { repo, old_sha, new_sha, compare_url } of named) {
+      const moved =
+        compare_url !== undefined || (old_sha === null ? rev !== 1 : old_sha !== new_sha);
+      // Only revision 1 can show a repo as unchanged, and any later move ends that.
+      const unchanged = !moved && (repos.get(repo)?.unchanged ?? rev === 1);
+      repos.set(repo, { sha: new_sha, unchanged });
+    }
+  }
+  return repos;
 }
 
 /**
@@ -203,13 +254,10 @@ export async function protectionRecord(
     event.type === 'manifest.revised' ? [event] : [],
   );
   const latest = revisions.at(-1);
-  // Each revision names the repos it moved, so the last to name a repo gives its SHA.
   const recorded = latest &&
     events.some(({ event }) => event.type === 'release.opened') && {
       rev: latest.rev,
-      shas: new Map(
-        revisions.flatMap(({ repos }) => repos.map(({ repo, new_sha }) => [repo, new_sha])),
-      ),
+      repos: recordedRepos(revisions),
     };
 
   return {

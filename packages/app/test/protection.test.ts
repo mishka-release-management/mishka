@@ -429,6 +429,31 @@ describe('Deployment protection trusts the event record', () => {
     expect(only(app.answers).comment).toBe(UNRECORDED);
   });
 
+  const UNCHANGED = (body: string) => body.replace('"status":"changed"', '"status":"unchanged"');
+
+  it('does not abstain for a changed repo marked unchanged by hand', async () => {
+    const app = await setup();
+    app.parent.body = UNCHANGED(app.parent.body);
+
+    await app.deploy('uat');
+
+    expect(only(app.answers).comment).toBe(UNRECORDED);
+  });
+
+  it('does not abstain for a repo that a refresh moved, marked unchanged by hand', async () => {
+    const app = await setup();
+    const other = await openedRelease(CENTRAL, { unchanged: ['demo-api'] });
+    app.parent.body = other.parent.body;
+    app.parent.comments = other.parent.comments;
+    app.github.heads['demo-api'] = EDITED;
+    await refreshRelease(app.client, app.config, await app.release(), { at: NOW });
+    app.parent.body = UNCHANGED(app.parent.body);
+
+    await app.deploy('uat', { deployment: { sha: EDITED } });
+
+    expect(only(app.answers).comment).toBe(UNRECORDED);
+  });
+
   it.each(['release.opened', 'manifest.revised'] as const)(
     'rejects a release with no %s event',
     async (type) => {
@@ -463,10 +488,14 @@ describe('Deployment protection with several releases', () => {
 
   /**
    * A second release that lists the repo, as of another meta repo, with its own issue and
-   * record, where the repo's SHA is `sha`. A `load` that throws stands for one that fails.
+   * record. It is opened for real, on its own GitHub, with `demo-api` at `sha`, or unchanged.
+   * A `load` that throws stands for one that fails.
    */
-  async function two(sha: string, fail = false) {
-    const second = { number: 0 };
+  async function two({ sha = SHA, unchanged = false, fail = false } = {}) {
+    const other = await openedRelease(CENTRAL, {
+      unchanged: unchanged ? [REPO.split('/')[1]!] : [],
+    });
+    let second = 0;
     const app = await setup((runtime) => ({
       ...runtime,
       async releasesFor(installation, repo) {
@@ -477,31 +506,34 @@ describe('Deployment protection with several releases', () => {
         if (key !== `${ZETA}#1`) return runtime.load(client, key);
         if (fail) throw new Error('unreadable');
         const real = await runtime.load(client, `${META}#1`);
-        const manifest = {
-          ...real!.release.manifest,
-          repos: { api: { sha, status: 'changed' as const } },
+        const { manifest } = await other.release();
+        const issue = {
+          ...real!.release.issue,
+          number: second,
+          body: app.github.issues[second - 1]!.body,
         };
-        const issue = { ...real!.release.issue, number: second.number };
-        return { ...real!, release: { ...real!.release, issue, manifest } };
+        const repos = { api: { ...manifest.repos['api']!, sha } };
+        return { ...real!, release: { ...real!.release, issue, manifest: { ...manifest, repos } } };
       },
     }));
-    const { parent, github } = app;
-    second.number = github.issues.length + 1;
-    const body = parent.body.replaceAll(SHA, sha);
+    const { github } = app;
+    second = github.issues.length + 1;
+    const theirs = (text: string) => text.replaceAll(SHA, sha);
+    const body = theirs(other.parent.body);
     github.issues.push({
-      ...parent,
-      number: second.number,
+      ...other.parent,
+      number: second,
       body,
       // Not listed: in the real App it is in another repo.
       labels: [],
-      comments: parent.comments.map((c) => ({ ...c, body: c.body.replaceAll(SHA, sha) })),
+      comments: other.parent.comments.map((c) => ({ ...c, body: theirs(c.body) })),
       edits: [{ editor: 'octocat', body }],
     });
     return app;
   }
 
   it('Several releases: approves once when every one approves', async () => {
-    const app = await two(SHA);
+    const app = await two();
 
     await app.deploy('uat');
 
@@ -509,7 +541,7 @@ describe('Deployment protection with several releases', () => {
   });
 
   it('Several releases: one approval is not enough', async () => {
-    const app = await two(THEIRS);
+    const app = await two({ sha: THEIRS });
 
     await app.deploy('uat', { deployment: { sha: THEIRS } });
 
@@ -520,7 +552,7 @@ describe('Deployment protection with several releases', () => {
   });
 
   it('rejects once, with the reasons of all', async () => {
-    const app = await two(THEIRS);
+    const app = await two({ sha: THEIRS });
 
     await app.deploy('uat', { deployment: { sha: '4'.repeat(40) } });
 
@@ -530,11 +562,44 @@ describe('Deployment protection with several releases', () => {
   });
 
   it('sends no answer when one of them fails to load', async () => {
-    const app = await two(SHA, true);
+    const app = await two({ fail: true });
 
     await app.deploy('uat');
 
     expect(app.answers).toEqual([]);
+  });
+
+  it('Unchanged in one release: the others decide', async () => {
+    const app = await two({ unchanged: true });
+
+    await app.deploy('uat');
+
+    expect(only(app.answers)).toMatchObject({
+      state: 'approved',
+      comment: 'release 1.4.0, acme/demo-api at 9999999',
+    });
+  });
+
+  it('does not count an unchanged release in a rejection', async () => {
+    const app = await two({ unchanged: true });
+
+    await app.deploy('uat', { deployment: { sha: THEIRS } });
+
+    expect(only(app.answers).comment).toBe(`expected ${SHA}, got ${THEIRS}`);
+  });
+
+  it('finds no release when none of them changes the repo', async () => {
+    const app = await setup();
+    const other = await openedRelease(CENTRAL, { unchanged: ['demo-api'] });
+    app.parent.body = other.parent.body;
+    app.parent.comments = other.parent.comments;
+
+    await app.deploy('uat');
+
+    expect(only(app.answers)).toMatchObject({
+      state: 'rejected',
+      comment: 'no open release covers this deploy',
+    });
   });
 
   const listed = (bodies: string[]) => () =>
