@@ -9,7 +9,7 @@ import {
   renderEventComment,
   type AuditEvent,
 } from '../../src/index.js';
-import { fakeGitHub, META } from './fake-github.js';
+import { fakeGitHub, META, type FakeGitHubOptions } from './fake-github.js';
 
 export const NOW = '2026-12-13T12:00:00.000Z';
 
@@ -38,8 +38,8 @@ deploy_order: [api, worker]
 `;
 
 /** Parent is issue 1; Prechecks, Deploy and Testing are 2 to 4. */
-export async function openedRelease(central = CENTRAL) {
-  const github = fakeGitHub();
+export async function openedRelease(central = CENTRAL, options: FakeGitHubOptions = {}) {
+  const github = fakeGitHub(options);
   const client = await createGitHubClient({
     auth: { token: async () => 'ghs_REDACTED' },
     fetch: github.fetch,
