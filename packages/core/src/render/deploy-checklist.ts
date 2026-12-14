@@ -34,9 +34,11 @@ function deployRepo(repo: ResolvedRepo, manifest: Manifest, environment: string)
 
 export function buildDeployView(config: ResolvedConfig, manifest: Manifest): DeployView {
   const repos = new Map(config.repos.map((repo) => [repo.name, repo]));
+  const current = config.environments.findIndex(({ name }) => name === manifest.env);
   return {
-    environments: config.environments.map(({ name: environment }) => ({
+    environments: config.environments.map(({ name: environment }, position) => ({
       name: environment,
+      locked: current !== -1 && position > current,
       steps: config.deploy_order.map((step, index) => ({
         number: index + 1,
         // The config schema rejects a `deploy_order` name that `repos` does not list.

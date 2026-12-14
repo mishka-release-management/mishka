@@ -6,6 +6,11 @@ Deploy to each environment in step order. Repositories in a parallel step can de
 `,
   // The blank lines around a step's label keep it out of the previous step's list.
   environment: `### {{name}}
+{{#locked}}
+
+_Unlocks when the {{previous}} gates pass._
+{{/locked}}
+{{^locked}}
 {{#steps}}
 
 **{{label}}**
@@ -19,5 +24,6 @@ Deploy to each environment in step order. Repositories in a parallel step can de
 {{/skipped}}
 {{/repos}}
 {{/steps}}
+{{/locked}}
 `,
 };

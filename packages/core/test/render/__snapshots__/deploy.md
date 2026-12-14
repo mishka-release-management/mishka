@@ -17,12 +17,5 @@ Deploy to each environment in step order. Repositories in a parallel step can de
 <!-- mishka:begin deploy:prod -->
 ### prod
 
-**Step 1**
-
-- [ ] <!-- mishka:item deploy:prod:api 236eaedb2ac7 --> [api](https://github.com/acme/api/actions/workflows/deploy.yml): run `deploy.yml` with `environment: prod`, `service: api`
-
-**Step 2 (parallel)**
-
-- [ ] <!-- mishka:item deploy:prod:web ec29eeda9817 --> [web](https://github.com/acme/web/actions/workflows/deploy.yml): run `deploy.yml`
-- worker: No changes, skipped
+_Unlocks when the uat gates pass._
 <!-- mishka:end deploy:prod -->

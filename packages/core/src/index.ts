@@ -171,3 +171,11 @@ export {
   type PlanReleaseOptions,
   type ReleasePlan,
 } from './release/open.js';
+export { ReleaseUsageError, type GateReport } from './release/record.js';
+export {
+  GatesOpenError,
+  promoteRelease,
+  type PromotedRelease,
+  type PromoteOptions,
+} from './release/promote.js';
+export { waiveGate, type WaivedGate, type WaiveOptions } from './release/waive.js';

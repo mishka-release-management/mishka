@@ -7,10 +7,11 @@ import { publishedJsonSchemas } from '../config/json-schema.js';
 import type { CentralConfig } from '../config/schema/v1.js';
 import { tickersFromEditHistory } from '../gates/attribution.js';
 import { evaluateGates } from '../gates/evaluate.js';
-import { gatesFor, type Gate } from '../gates/model.js';
+import { gatesFor } from '../gates/model.js';
 import type { GitHubClient } from '../github/client.js';
 import { readIssueEvents, trustFrom, type IgnoredComment } from '../state/events.js';
 import type { OpenRelease } from './find.js';
+import { notChecked, ownersOf } from './record.js';
 
 const text = z.string().min(1);
 
@@ -41,14 +42,6 @@ export const ReleaseStatusV1 = z.strictObject({
 });
 
 export type ReleaseStatus = z.infer<typeof ReleaseStatusV1>;
-
-const ownersOf = (configured: Gate) =>
-  configured.type === 'signoff'
-    ? configured.approvers.map((approver) => `@${approver.replace(/^@/, '')}`)
-    : [configured.label];
-
-/** Status reports what is recorded; only `promote` runs command gates. */
-const notChecked = async () => ({ status: 'manual' as const, summary: 'not checked' });
 
 export async function releaseStatus(
   client: GitHubClient,

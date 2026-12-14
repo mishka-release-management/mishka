@@ -91,6 +91,21 @@ describe('deploy checklist', () => {
     ]);
   });
 
+  it('Prod locked during uat', () => {
+    const body = renderIssueBody('deploy', buildDeployView(config, manifest()));
+
+    expect(readSection(body, 'deploy:prod')).toBe(
+      '### prod\n\n_Unlocks when the uat gates pass._\n',
+    );
+    expect(readSection(body, 'deploy:uat')).toContain('- [ ]');
+  });
+
+  it('locks nothing once the release is in the last environment', () => {
+    const view = buildDeployView(config, { ...manifest(), env: 'prod' });
+
+    expect(view.environments.map(({ locked }) => locked)).toEqual([false, false]);
+  });
+
   it('gives each box the manifest SHA as its fact, so that a new one unticks it', () => {
     const [first] = buildDeployView(config, manifest()).environments[0]!.steps[0]!.repos;
 

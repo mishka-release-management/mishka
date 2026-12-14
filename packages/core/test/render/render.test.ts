@@ -112,6 +112,7 @@ const prechecks: PrechecksView = {
 const deploy: DeployView = {
   environments: ['uat', 'prod'].map((name) => ({
     name,
+    locked: name !== 'uat',
     steps: [
       {
         number: 1,
