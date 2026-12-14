@@ -133,6 +133,34 @@ describe('Deploy sync', () => {
     expect(item(release, 'api')).toMatch(/^- \[x\] /);
   });
 
+  it('leaves unticked a box a person unticked after Mishka ticked it', async () => {
+    const release = await opened(run(1));
+    await sync(release);
+    release.github.edit(3, 'ada', (body) => body.replace('- [x]', '- [ ]'));
+    release.github.writes.length = 0;
+
+    await sync(release);
+
+    expect(item(release, 'api')).toMatch(/^- \[ \] /);
+    expect(release.github.writes).toEqual([]);
+  });
+
+  it('keeps a mismatch warning after a failed run of the manifest SHA', async () => {
+    const release = await opened(run(1, { sha: OTHER }));
+    await sync(release);
+    release.github.runs.push(run(2, { conclusion: 'failure' }));
+
+    await sync(release);
+
+    expect(item(release, 'api')).toMatch(/^- \[ \] .*Deployed `abc9990`, not the manifest SHA$/);
+
+    release.github.runs.push(run(3));
+    await sync(release);
+
+    expect(item(release, 'api')).toMatch(/^- \[x\] /);
+    expect(item(release, 'api')).not.toContain('Warning');
+  });
+
   it('records a re-run that concluded differently, and ticks', async () => {
     const release = await opened(run(1, { conclusion: 'failure' }));
     await sync(release);
@@ -200,6 +228,21 @@ describe('Deploy sync', () => {
       'deploy.run',
     ]);
     expect(item(release, 'api')).toContain('Warning');
+  });
+
+  it('records on the next sync a run ticked by one that stopped before recording it', async () => {
+    const release = await opened(run(1));
+    release.github.failures.when = (_method, _path, body) =>
+      (body as { body?: string }).body?.includes('"type":"deploy.run"') ?? false;
+    await expect(sync(release)).rejects.toThrow('were not recorded');
+    expect(item(release, 'api')).toMatch(/^- \[x\] /);
+    expect(deployEvents(release)).toEqual([]);
+    release.github.failures.when = undefined;
+
+    await sync(release);
+
+    expect(deployEvents(release)).toMatchObject([{ type: 'deploy.run', run_id: 1 }]);
+    expect(item(release, 'api')).toMatch(/^- \[x\] /);
   });
 
   it('finishes a sync whose checklist write failed', async () => {

@@ -2,8 +2,10 @@
  * Recording what was deployed. Every completed run of a repo's deploy workflow since the release
  * opened is recorded once, and the Deploy checklist is drawn from those records.
  *
- * It can run again at any time: a run already recorded is not recorded again, and the checklist
- * is computed from the events, so a run that stopped partway is finished by the next one.
+ * It can run again at any time: a run already recorded is not recorded again. A box is ticked
+ * only by the sync that records the successful run, so that one a person unticks stays so. The
+ * checklist is therefore written before the events: a sync that stops partway leaves its runs
+ * unrecorded, and the next one records them.
  */
 import type { ResolvedConfig } from '../config/loader.js';
 import { getIssue, listSubIssues, postComment } from '../github/adapters/issues.js';
@@ -195,13 +197,15 @@ function newEvents(
 }
 
 /**
- * What the recorded runs say about each Deploy item: ticked when the manifest SHA was deployed
- * successfully, and warned about when the latest run was of another SHA.
+ * What this sync shows on each Deploy item. It is ticked when a run recorded just now deployed
+ * the manifest SHA successfully. It is warned about from a run of another SHA until a later run
+ * of the manifest SHA succeeds: a failed one leaves the other SHA deployed.
  */
 function itemStates(
   recorded: AuditEvent[],
   { manifest }: OpenRelease,
   found: Found[],
+  newRuns: SyncedRun[],
 ): Map<string, DeployItemState> {
   // The last record of each run.
   const latest = new Map<string, DeployRun>();
@@ -215,30 +219,34 @@ function itemStates(
   const when = ([key, event]: [string, DeployRun]) => Date.parse(finished.get(key) ?? event.at);
   const ordered = [...latest].sort((a, b) => when(a) - when(b)).map(([, event]) => event);
 
-  const states = new Map<string, DeployItemState>();
+  const warnings = new Map<string, string>();
   for (const { repo, environment, sha, conclusion } of ordered) {
     const released = manifest.repos[repo]?.sha;
     if (released === undefined) continue;
     const id = `deploy:${environment}:${repo}`;
-    const ticked = states.get(id)?.ticked || (sha === released && conclusion === 'success');
-    states.set(id, {
-      ...(ticked && { ticked }),
-      ...(sha !== released && {
-        warning: `Deployed \`${sha.slice(0, 7)}\`, not the manifest SHA`,
-      }),
-    });
+    if (sha !== released) {
+      warnings.set(id, `Deployed \`${sha.slice(0, 7)}\`, not the manifest SHA`);
+    } else if (conclusion === 'success') warnings.delete(id);
+  }
+
+  const states = new Map<string, DeployItemState>();
+  for (const [id, warning] of warnings) states.set(id, { warning });
+  for (const { repo, environment, conclusion, mismatch } of newRuns) {
+    if (mismatch || conclusion !== 'success') continue;
+    const id = `deploy:${environment}:${repo}`;
+    states.set(id, { ...states.get(id), ticked: true });
   }
   return states;
 }
 
 /**
- * Records every completed deploy run since the release opened as `deploy.run`, posts a
- * `deploy.mismatch` for a SHA outside the manifest, and ticks and warns the Deploy checklist.
+ * Ticks and warns the Deploy checklist, records every completed deploy run since the release
+ * opened as `deploy.run`, and posts a `deploy.mismatch` for a SHA outside the manifest.
  * Only environments the release has reached are looked at.
  *
  * @throws ReleaseUsageError when the release has no Deploy sub-issue or no `release.opened`
  * event, or its manifest changed while the runs were being read.
- * @throws UnpostedEventsError when the checklist was written but its event could not be posted.
+ * @throws UnpostedEventsError when the checklist was written but an event could not be posted.
  */
 export async function syncDeploys(
   client: GitHubClient,
@@ -278,21 +286,17 @@ export async function syncDeploys(
   });
   const { events, runs } = newEvents(found, recorded, options);
 
-  // What the runs were compared against must still be what the release says.
-  unchangedManifest(await getIssue(client, parent), release);
-  // Posted ahead of the checklist, which is drawn from them: a sync that stops partway is
-  // finished by the next one.
-  for (const event of events) {
-    await postComment(client, { ...parent, body: renderEventComment(event) });
-  }
-
-  const all = [...recorded, ...events];
-  const view = buildDeployView(config, manifest, itemStates(all, release, found));
+  const view = buildDeployView(
+    config,
+    manifest,
+    itemStates([...recorded, ...events], release, found, runs),
+  );
   const order = sectionOrder('deploy', view);
   const reached = new Set(environments.map((name) => `deploy:${name}`));
   const sections = renderSections('deploy', view).filter(({ id }) => reached.has(id));
   let lost: AuditEvent[] = [];
   await updateIssueGuarded(client, { repo, number: deploy.number }, async (body) => {
+    // What the runs were compared against must still be what the release says.
     unchangedManifest(await getIssue(client, parent), release);
     lost = [];
     let text = body.body;
@@ -303,12 +307,15 @@ export async function syncDeploys(
     }
     return { body: text };
   });
-  // Events live on the release issue, not on the sub-issue that was just written.
-  for (const [index, event] of lost.entries()) {
+
+  // Events live on the release issue, not on the sub-issue that was just written. A lost tick
+  // goes first, as no later sync would find it again.
+  const posted = [...lost, ...events];
+  for (const [index, event] of posted.entries()) {
     try {
       await postComment(client, { ...parent, body: renderEventComment(event) });
     } catch (error) {
-      throw new UnpostedEventsError(parent, lost.slice(index), (error as Error).message);
+      throw new UnpostedEventsError(parent, posted.slice(index), (error as Error).message);
     }
   }
 
@@ -317,7 +324,7 @@ export async function syncDeploys(
     issue: { number: issue.number, url: issue.url },
     deploy: { number: deploy.number, url: deploy.url },
     runs,
-    events: [...events, ...lost],
+    events: posted,
     warnings,
     ignored: read.ignored,
   };

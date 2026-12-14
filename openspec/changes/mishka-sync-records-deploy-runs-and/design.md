@@ -43,3 +43,18 @@ Already in develop: `findOpenRelease` (#49); trusted `readIssueEvents` and `requ
 ## Risks / Trade-offs
 
 - [Runs whose deploy job sets no environment can't be placed] → They're reported, not guessed.
+
+## As built
+
+Where the build differs from, or adds to, the decisions above:
+
+- A box is ticked only by the sync that records the successful run of the manifest SHA. Later syncs leave it as a person set it. So a run recorded while its SHA was outside the manifest does not tick the box after a later manifest revision takes that SHA in.
+- The checklist is written before the events are posted. A sync that stops in between leaves its runs unrecorded, and the next sync records and ticks them.
+- A mismatch warning is cleared only by a later successful run of the manifest SHA in that environment, not by a failed one.
+- A run is recorded again when a re-run concludes differently, since a re-run keeps its run ID.
+- `deploy.mismatch` is posted before its `deploy.run`, so that a sync that stops between the two does not lose it.
+- Runs in a locked or unlisted environment are warned about and not recorded.
+- Environment names are matched without regard to case.
+- The deployed SHA is the run's head commit. Workflows that deploy a SHA given as an input are not covered in the MVP.
+- A run is placed in one environment.
+- Concurrent syncs are not guarded against here. The App serialises them per release (#53). In self-managed mode, one owner runs sync at a time.
