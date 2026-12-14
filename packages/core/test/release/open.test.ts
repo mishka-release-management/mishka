@@ -115,7 +115,50 @@ describe('mishka open', () => {
     expect(parent!.body).not.toContain('gates:prod');
     expect(subs[2]!.body).toContain('Add retries');
     expect(opened.subIssues).toEqual({ prechecks: 2, deploy: 3, testing: 4 });
-    expect(opened.operations.filter(({ status }) => status === 'skipped')).toEqual([]);
+    // rc_tags is off, so there is no release candidate to tag.
+    expect(opened.operations.filter(({ status }) => status === 'skipped')).toEqual([
+      { name: 'tag-rc', status: 'skipped' },
+    ]);
+    expect(github.github.tags).toEqual({});
+  });
+
+  it('RC tags enabled', async () => {
+    const github = await setup();
+    const config = { ...github.config, release: { ...github.config.release, rc_tags: true } };
+
+    const opened = await open(github, {}, config);
+
+    expect(github.github.tags).toEqual({
+      api: { 'rel/1.4.0-rc.1': SHAS['api'] },
+      worker: { 'rel/1.4.0-rc.1': SHAS['worker'] },
+    });
+    expect(opened.operations).toContainEqual({ name: 'tag-rc', status: 'done' });
+    expect(eventsOn(github).filter(({ type }) => type === 'tag.created')).toMatchObject([
+      { repo: 'api', tag: 'rel/1.4.0-rc.1', sha: SHAS['api'] },
+      { repo: 'worker', tag: 'rel/1.4.0-rc.1', sha: SHAS['worker'] },
+    ]);
+
+    github.github.writes.length = 0;
+    const resumed = await open(github, { resume: true }, config);
+
+    expect(github.github.writes).toEqual([]);
+    expect(resumed.operations).toContainEqual({ name: 'tag-rc', status: 'skipped' });
+  });
+
+  it('finishes the release candidate tags when resumed after one failed', async () => {
+    const github = await setup();
+    const config = { ...github.config, release: { ...github.config.release, rc_tags: true } };
+    github.github.failures.when = (_method, path) => path === '/repos/acme/worker/git/refs';
+
+    await expect(open(github, {}, config)).rejects.toMatchObject({ operation: 'tag-rc' });
+    github.github.failures.when = undefined;
+    await open(github, { resume: true }, config);
+
+    expect(github.github.tags['worker']).toEqual({ 'rel/1.4.0-rc.1': SHAS['worker'] });
+    expect(eventsOn(github).filter(({ type }) => type === 'tag.created')).toMatchObject([
+      { repo: 'api' },
+      { repo: 'worker' },
+    ]);
   });
 
   it('plans the release without writing or running anything', async () => {
@@ -131,7 +174,7 @@ describe('mishka open', () => {
     ]);
     expect(plan.hooks).toEqual([{ repo: 'api', labels: ['Feature flags'] }]);
     expect(Object.keys(plan.bodies)).toEqual(['release', 'deploy', 'testing']);
-    expect(plan.operations).toHaveLength(8);
+    expect(plan.operations).toHaveLength(9);
   });
 
   it('records an unchanged repo, and runs no hook for it', async () => {

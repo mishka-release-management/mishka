@@ -16,10 +16,18 @@ export class TagConflictError extends GitHubApiError {
   /** The commit the caller asked to tag. */
   readonly requestedSha: string;
 
-  constructor(details: { repo: string; tag: string; existingSha: string; requestedSha: string }) {
+  constructor(details: {
+    repo: string;
+    tag: string;
+    existingSha: string;
+    requestedSha: string;
+    /** What the person can do about it. */
+    advice?: string;
+  }) {
     super(
       `${details.repo}: tag "${details.tag}" already points at ${details.existingSha}, ` +
-        `not ${details.requestedSha}; tags are never moved`,
+        `not ${details.requestedSha}; tags are never moved` +
+        (details.advice === undefined ? '' : `. ${details.advice}`),
       { status: 422 },
     );
     this.repo = details.repo;
@@ -30,7 +38,7 @@ export class TagConflictError extends GitHubApiError {
 }
 
 /** The commit an existing tag points at, or undefined when there is no such tag. */
-async function taggedCommit(
+export async function taggedCommit(
   client: GitHubClient,
   repo: string,
   tag: string,

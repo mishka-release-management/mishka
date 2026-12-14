@@ -186,3 +186,10 @@ export {
   type SyncedRun,
 } from './release/sync.js';
 export { reviseManifest, type RevisedManifest, type ReviseOptions } from './release/revise.js';
+export {
+  releaseTagName,
+  tagRevision,
+  tagShipped,
+  type CreatedTag,
+  type TagOptions,
+} from './release/tags.js';
