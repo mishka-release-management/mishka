@@ -272,3 +272,23 @@ export {
   type AppRepoInstallation,
   type MissingAppPermission,
 } from './app/installations.js';
+export {
+  applySandbox,
+  missingSandboxScopes,
+  NEW_ORG_URL,
+  planSandbox,
+  SANDBOX_SCOPES,
+  SANDBOX_TOPIC,
+  sandboxBlueprint,
+  SandboxError,
+} from './sandbox/index.js';
+export type {
+  AppliedSandbox,
+  AppliedStep,
+  PlanOptions,
+  SandboxBlueprint,
+  SandboxPlan,
+  SandboxStep,
+  StepResult,
+} from './sandbox/index.js';
+export { viewerIdentity, type ViewerIdentity } from './github/adapters/users.js';
