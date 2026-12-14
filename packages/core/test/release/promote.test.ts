@@ -239,6 +239,29 @@ describe('promoteRelease', () => {
     expect(section(opened.deploy.body, 'deploy:staging')).toContain('- [ ] ');
   });
 
+  it.each([
+    ['as this version writes it', (body: string) => body],
+    // As a release opened before names were escaped holds it.
+    ['with its name unescaped', (body: string) => body.replaceAll('pre\\_prod', 'pre_prod')],
+  ])('finishes a half-done promote into pre_prod, the checklist %s', async (_name, written) => {
+    const opened = await openedRelease(CENTRAL.replaceAll('staging', 'pre_prod'));
+    opened.tick('uat');
+    opened.github.failures.when = (method, path) => method === 'PATCH' && path.endsWith('/3');
+    await expect(promote(opened, 'pre_prod')).rejects.toThrow('Server Error');
+    opened.github.failures.when = undefined;
+    opened.deploy.body = written(opened.deploy.body);
+    opened.github.writes.length = 0;
+
+    await promote(opened, 'pre_prod', { runHook: answers('fail') });
+
+    expect(env(opened)).toBe('pre_prod');
+    expect(opened.github.writes).toEqual([`PATCH /repos/${META}/issues/3`]);
+    expect(section(opened.deploy.body, 'deploy:pre_prod')).toContain(
+      '- [ ] <!-- mishka:item deploy:pre_prod:api ',
+    );
+    await expect(promote(opened, 'pre_prod')).rejects.toThrow('the next environment is prod');
+  });
+
   it('keeps secrets out of the record, and long hook output out of the body', async () => {
     const opened = await openedRelease();
     opened.tick('uat');

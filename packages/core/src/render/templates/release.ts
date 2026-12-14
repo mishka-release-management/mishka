@@ -25,7 +25,7 @@ The record of this release. Mishka rewrites only its own sections, so notes adde
 
 {{#gates}}
 {{#signoff}}
-- [ ] <!-- mishka:item {{id}} {{fingerprint}} --> Sign-off by {{#approvers}}{{lead}}{{login}}{{/approvers}}{{#waiver}} (waived: {{.}}){{/waiver}}
+- [ ] <!-- mishka:item {{{id}}} {{fingerprint}} --> Sign-off by {{#approvers}}{{lead}}{{login}}{{/approvers}}{{#waiver}} (waived: {{.}}){{/waiver}}
 {{/signoff}}
 {{^signoff}}
 - **{{label}}:** {{outcome}}{{#summary}}: {{.}}{{/summary}}
@@ -38,7 +38,7 @@ No gates.
   backmerge: `### Post-release backmerge
 
 {{#items}}
-- [ ] <!-- mishka:item {{id}} {{fingerprint}} --> {{text}}
+- [ ] <!-- mishka:item {{{id}}} {{fingerprint}} --> {{text}}
 {{/items}}
 `,
 };

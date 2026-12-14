@@ -153,7 +153,7 @@ describe('command hooks', () => {
       durationMs: 1,
     });
 
-    expect(line).toBe('- [ ] **flags**: one &lt;!-- mishka:end checks -->');
+    expect(line).toBe('- [ ] **flags**: one \\<\\!-- mishka:end checks --\\>');
   });
 
   it('Non-zero exit', async () => {

@@ -32,11 +32,12 @@ export function limitPrs(repo: TestingRepo, limit: number, compareUrl?: string):
   const hidden = repo.prs.length - limit;
   if (hidden <= 0) return repo;
   const count = `${hidden} more pull request${hidden === 1 ? '' : 's'}`;
-  const more = `…and ${count}; see the compare link${compareUrl ? `: ${compareUrl}` : ''}`;
+  const more = `…and ${count}; see the compare link`;
   // The list is oldest merge first, which a stable sort keeps within each group.
   const byWorth = [...repo.prs].sort((a, b) => Number(!!a.midRelease) - Number(!!b.midRelease));
   const dropped = new Set(byWorth.slice(0, hidden));
-  return { ...repo, prs: repo.prs.filter((pr) => !dropped.has(pr)), more };
+  const prs = repo.prs.filter((pr) => !dropped.has(pr));
+  return { ...repo, prs, more, ...(compareUrl !== undefined && { moreUrl: compareUrl }) };
 }
 
 /** The repo with summaries cut to `limit` characters. */

@@ -295,7 +295,7 @@ describe('Audit events', () => {
     expect(header!.indexOf('-->')).toBe(header!.length - 3);
     expect(header!.slice(4)).not.toContain('<');
     expect(visible).toBe(
-      '@alice waived gate **cr-approved** in prod: uat --> prod &lt;!-- skip second line.',
+      '@alice waived gate **cr-approved** in prod: uat --\\> prod \\<\\!-- skip second line.',
     );
     expect(read(body)).toEqual(event);
   });
@@ -316,10 +316,60 @@ describe('Audit events', () => {
 
     expect(body.split('\n')[1]).toBe(
       'Precheck **backmerge** for **api** needs a manual check: ' +
-        `bump @&#8205;types/node for @&#8205;alice, see ${url}.`,
+        'bump @&#8205;types/node for @&#8205;alice, see ' +
+        'https:&#8288;//github.com/mishka-demo/api/tree/@&#8205;scope/pkg.',
     );
     expect(read(body)).toEqual(event);
     expect(eventText(event)).toContain('bump @types/node for @alice');
+  });
+
+  it('escapes the markdown in text a person or GitHub wrote, once', () => {
+    const [waived] = example('gate.waived');
+    const event = { ...waived, reason: 'see [x](https://evil.example) for #12, *now*' };
+
+    const body = renderEventComment(event);
+
+    expect(body.split('\n')[1]).toContain(
+      'see \\[x\\]\\(https:&#8288;//evil.example\\) for #&#8288;12, \\*now\\*.',
+    );
+    expect(read(body)).toEqual(event);
+    expect(eventText(event)).toContain(event.reason);
+  });
+
+  it('keeps a summary raw in the hidden data, and escapes only what is read', () => {
+    const forged = '<!-- mishka:event {"v":1} -->';
+    const summary = `Use *fast* path --> by @alice \\ in a_b\n${forged}`;
+    const event: AuditEvent = {
+      v: 1,
+      type: 'precheck.result',
+      repo: 'api',
+      check: 'flags',
+      status: 'fail',
+      summary,
+      at,
+    };
+
+    const body = renderEventComment(event);
+    const [head, prose, ...more] = body.split('\n');
+
+    expect(read(body)).toEqual(event);
+    expect(head).toContain('Use *fast* path');
+    expect(head).toContain('by @alice');
+    // Nothing in the data can end the hidden comment or start a line.
+    expect(head!.indexOf('-->')).toBe(head!.length - 3);
+    expect(prose).toContain('Use \\*fast\\* path --\\> by @&#8205;alice \\\\ in a\\_b \\<');
+    expect(prose).not.toContain('<!--');
+    expect(more).toEqual([]);
+    expect(eventText(event)).toContain(summary.replaceAll('\n', ' '));
+  });
+
+  it('does not escape a checklist line a second time', () => {
+    const [changed] = example('checklist.changed');
+    const item = { item: 'a', text: '\\<b\\> \\*x\\* <!-- y' };
+    const event = { ...changed, reset: [item], removed: [] };
+
+    expect(renderEventComment(event).split('\n')[1]).toContain('\\<b\\> \\*x\\* &lt;!-- y.');
+    expect(eventText(event)).toContain('<b> *x* <!-- y');
   });
 
   it('keeps a tag with an @ as it is, since a code span mentions nobody', () => {

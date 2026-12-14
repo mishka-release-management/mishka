@@ -126,7 +126,7 @@ describe('cancelRelease', () => {
 
     const body = opened.parent.comments.at(-1)!.body;
     expect(body.split('\n')[0]).not.toContain('<!-- ask');
-    expect(body.split('\n')[1]).toContain('&lt;!-- ask @&#8205;ada');
+    expect(body.split('\n')[1]).toContain('\\<\\!-- ask @&#8205;ada');
     expect(body).not.toContain(token);
     expect(cancelled.reason).not.toContain(token);
   });

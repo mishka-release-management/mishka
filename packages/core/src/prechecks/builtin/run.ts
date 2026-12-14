@@ -2,6 +2,7 @@
 import type { ResolvedRepo } from '../../config/loader.js';
 import { compareRefs } from '../../github/adapters/compare.js';
 import type { GitHubClient } from '../../github/client.js';
+import { worded } from '../../render/inline.js';
 import type { PrechecksView } from '../../render/render.js';
 import { AuditEventV1, type AuditEvent } from '../../state/events.js';
 import type { BuiltinPrecheck, PrecheckItem, PrecheckOutput } from './check.js';
@@ -49,8 +50,8 @@ async function runCheck(
     }
     return { ...output, events: (output.events ?? []).map((event) => AuditEventV1.parse(event)) };
   } catch (error) {
-    const summary = `Could not run: ${reason(error)}`;
-    return { items: [{ check: check.check, label: check.check, status: 'fail', summary }] };
+    const said = worded((theirs) => `Could not run: ${theirs(reason(error))}`);
+    return { items: [{ check: check.check, label: check.check, status: 'fail', ...said }] };
   }
 }
 
@@ -104,8 +105,9 @@ export async function runBuiltinPrechecks(
 
 type ViewItem = PrechecksView['repos'][number]['items'][number];
 
-function viewItem(repo: string, { check, label, status, summary, fact, url }: PrecheckItem) {
-  const shared = { label, summary, ...(url !== undefined && { url }) };
+function viewItem(repo: string, item: PrecheckItem) {
+  const { check, label, status, summary, markdown, fact, url } = item;
+  const shared = { label, summary: markdown ?? summary, ...(url !== undefined && { url }) };
   if (status !== 'manual') return { ...shared, status } satisfies ViewItem;
   // Without a fact a tick would outlive whatever it was given for.
   if (fact === undefined) throw new Error(`Manual precheck "${check}" of ${repo} has no fact`);

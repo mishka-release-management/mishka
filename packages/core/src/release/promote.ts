@@ -153,9 +153,10 @@ export async function promoteRelease(
   });
 
   if (resuming) {
-    const locked = deploySection(config, { ...manifest, env: from }, to);
-    const written = readSection(deploy.body, locked.id)?.replaceAll('\r\n', '\n');
-    if (written !== undefined && written !== locked.content) throw refusal;
+    // An unlocked checklist lists every repo; a locked one has no list. Its wording is not
+    // compared: names in it are escaped, and an older release may hold them unescaped.
+    const written = readSection(deploy.body, `deploy:${to}`);
+    if (written !== null && /^- /m.test(written)) throw refusal;
     const { gates } = await evaluate(from, issue.body, notChecked);
     posted.push(...(await unlockDeploy(client, config, release, manifest, deploy, options)));
     return result(gates);

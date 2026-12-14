@@ -208,7 +208,7 @@ describe('refreshMovedRepos', () => {
 
     expect(body(opened, PRECHECKS).length).toBeLessThanOrEqual(MAX_BODY);
     expect(body(opened, PRECHECKS)).toContain('(cut)');
-    expect(body(opened, PRECHECKS)).toContain('[REDACTED]');
+    expect(body(opened, PRECHECKS)).toContain('\\[REDACTED\\]');
     expect(body(opened, PRECHECKS)).not.toContain('ghp_FAKE');
     const comments = opened.parent.comments.map((comment) => comment.body).join('\n');
     expect(comments).not.toContain('ghp_FAKE');
