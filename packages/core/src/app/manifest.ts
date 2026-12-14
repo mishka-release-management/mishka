@@ -8,6 +8,8 @@ export const APP_PERMISSIONS = {
   issues: 'write',
   actions: 'read',
   deployments: 'write',
+  /** An organization permission: reads who is on the teams that approve sign-offs. */
+  members: 'read',
 } as const;
 
 /** The webhook events the Mishka App receives: the MVP spec's list. */

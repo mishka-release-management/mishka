@@ -18,6 +18,7 @@ import {
 } from '../state/events.js';
 import type { Manifest } from '../state/manifest.js';
 import { isTicked, type TickerOf } from './attribution.js';
+import type { TeamMembers } from './teams.js';
 import {
   gatesFor,
   gatesSectionId,
@@ -47,6 +48,11 @@ export interface EvaluateGatesOptions {
   /** Who is believed. An event by anyone else counts for nothing. */
   trust: EventTrust;
   tickerOf: TickerOf;
+  /**
+   * Whether the person who ticked a sign-off is on a team that approves it, as looked up by
+   * `resolveTeamMembers`. Without it, no team approver counts.
+   */
+  teamMembers?: TeamMembers;
   /** Runs a command gate's hook, such as `runHook` with `stage: "gate"`. */
   runCommandGate: (gate: CommandGate) => Promise<HookResult>;
   at: string;
@@ -95,6 +101,7 @@ export async function evaluateGates({
   events,
   trust,
   tickerOf,
+  teamMembers = () => undefined,
   runCommandGate,
   at,
 }: EvaluateGatesOptions): Promise<{ gates: GateState[]; events: AuditEvent[] }> {
@@ -117,6 +124,16 @@ export async function evaluateGates({
       return { status: 'passed', summary: reason, passed: { reason, actor: by } };
     }
 
+    // A team approver counts when the lookup says the person is on the team.
+    const teams = approvers.filter((approver) => approver.includes('/'));
+    const answers = teams.map((team) => ({ team, answer: teamMembers(team, by) }));
+    const via = answers.find(({ answer }) => answer === 'member');
+    if (via) {
+      const team = `@${normalizeLogin(via.team)}`;
+      const reason = `signed off by @${by}, of ${team}`;
+      return { status: 'passed', summary: reason, passed: { reason, actor: by } };
+    }
+
     const recorded = current.some(
       (event) =>
         event.type === 'signoff.ignored' &&
@@ -126,8 +143,13 @@ export async function evaluateGates({
     );
     if (!recorded) record({ type: 'signoff.ignored', gate: id, environment, by });
 
-    const teams = approvers.some((approver) => approver.includes('/'));
-    const note = teams ? '; team approvers are not supported yet' : '';
+    const notes = answers.map(({ team, answer }) => {
+      const name = `@${normalizeLogin(team)}`;
+      return answer === 'not-member'
+        ? `not an active member of ${name}`
+        : `${name} membership could not be read: the org "Members: read" permission is missing`;
+    });
+    const note = notes.length ? `; ${notes.join('; ')}` : '';
     return { status: 'open', summary: `ticked by ${by}, who is not an approver${note}` };
   }
 

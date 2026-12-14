@@ -37,7 +37,19 @@ export interface AppInstallationReport {
   repos: AppRepoInstallation[];
 }
 
-async function checkRepo(jwtClient: GitHubClient, repo: string): Promise<AppRepoInstallation> {
+/** Permissions that only some configs need: `members` reads teams, for team approvers only. */
+const ONLY_FOR_TEAMS = new Set(['members']);
+
+export interface CheckAppInstallationsOptions {
+  /** Whether a team is an approver, so that the `members` permission is needed. */
+  teams?: boolean;
+}
+
+async function checkRepo(
+  jwtClient: GitHubClient,
+  repo: string,
+  { teams = false }: CheckAppInstallationsOptions,
+): Promise<AppRepoInstallation> {
   const result: AppRepoInstallation = {
     repo,
     installed: true,
@@ -61,6 +73,7 @@ async function checkRepo(jwtClient: GitHubClient, repo: string): Promise<AppRepo
 
   const granted = installation.permissions as Record<string, string | undefined>;
   for (const [permission, needed] of Object.entries(APP_PERMISSIONS)) {
+    if (!teams && ONLY_FOR_TEAMS.has(permission)) continue;
     const has = granted[permission];
     if ((RANK[has ?? ''] ?? 0) >= RANK[needed]!) continue;
     result.missingPermissions.push({ permission, needed, ...(has ? { granted: has } : {}) });
@@ -79,13 +92,16 @@ async function checkRepo(jwtClient: GitHubClient, repo: string): Promise<AppRepo
 export async function checkAppInstallations(
   jwtClient: GitHubClient,
   repos: readonly string[],
+  options: CheckAppInstallationsOptions = {},
 ): Promise<AppInstallationReport> {
   // GitHub does not tell names apart by case.
   const unique = new Map<string, string>();
   for (const repo of repos) {
     if (!unique.has(repo.toLowerCase())) unique.set(repo.toLowerCase(), repo);
   }
-  const results = await Promise.all([...unique.values()].map((repo) => checkRepo(jwtClient, repo)));
+  const results = await Promise.all(
+    [...unique.values()].map((repo) => checkRepo(jwtClient, repo, options)),
+  );
   const ok = results.every(
     (r) => r.installed && !r.suspended && !r.missingPermissions.length && !r.missingEvents.length,
   );

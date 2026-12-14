@@ -32,6 +32,56 @@ const failures = ({ repos }: PermissionReport) =>
     checks.filter(({ status }) => status !== 'ok').map((found) => ({ repo, ...found })),
   );
 
+const teamConfig = parseCentralConfig(
+  `
+version: 1
+environments:
+  - name: prod
+    gates: [{ type: signoff, approvers: ['@acme/release-managers'] }]
+repos: [{ name: api, repo: acme/api, source: develop, target: main }]
+deploy_order: [api]
+`,
+  'mishka.yml',
+);
+
+describe('checkPermissions for team approvers', () => {
+  const MEMBERSHIP = 'GET /orgs/acme/teams/release-managers/memberships/octocat';
+  const run = async (routes: Record<string, string>) => {
+    const fake = doctorFetch({ ...healthy(), ...routes });
+    const client = await createGitHubClient({
+      auth: { token: async () => 'ghs_REDACTED' },
+      fetch: fake.fetch,
+    });
+    return checkPermissions(client, teamConfig, { metaRepo: META });
+  };
+
+  it('Doctor reports the needed permission', async () => {
+    const report = await run({ [MEMBERSHIP]: 'teams/membership-forbidden' });
+
+    expect(report.ok).toBe(false);
+    expect(report.teams).toEqual({
+      team: '@acme/release-managers',
+      check: { permission: 'Members: read', status: 'missing' },
+    });
+  });
+
+  it.each(['membership-not-found', 'membership-active'])(
+    'is satisfied by a read that answers %s',
+    async (fixture) => {
+      const report = await run({ [MEMBERSHIP]: `teams/${fixture}` });
+
+      expect(report.ok).toBe(true);
+      expect(report.teams?.check.status).toBe('ok');
+    },
+  );
+
+  it('probes nothing when no approver is a team', async () => {
+    const { report, exchanges } = await check();
+    expect(report.teams).toBeUndefined();
+    expect(exchanges.some(({ path }) => path.includes('/orgs/'))).toBe(false);
+  });
+});
+
 describe('checkPermissions with a fine-grained token', () => {
   it('reports every permission OK when GitHub rejects the write probes as invalid', async () => {
     const { report } = await check();
