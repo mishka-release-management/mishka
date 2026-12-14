@@ -182,6 +182,11 @@ export {
 } from './release/open.js';
 export { ReleaseUsageError, type GateReport } from './release/record.js';
 export { GatesOpenError } from './release/gate-check.js';
+export {
+  recordPassedGates,
+  type PassedGates,
+  type RecordPassedOptions,
+} from './release/record-passed.js';
 export { promoteRelease, type PromotedRelease, type PromoteOptions } from './release/promote.js';
 export { waiveGate, type WaivedGate, type WaiveOptions } from './release/waive.js';
 export {

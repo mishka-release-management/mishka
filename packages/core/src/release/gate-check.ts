@@ -6,7 +6,7 @@ import type { ResolvedConfig, ResolvedRepo } from '../config/loader.js';
 import { evaluateGates } from '../gates/evaluate.js';
 import { gatesFor, type CommandGate } from '../gates/model.js';
 import { compareRefs } from '../github/adapters/compare.js';
-import type { IssueRef } from '../github/adapters/issues.js';
+import type { Issue, IssueRef } from '../github/adapters/issues.js';
 import type { GitHubClient } from '../github/client.js';
 import type { HookInput, HookResult } from '../prechecks/contract.js';
 import { runHook } from '../prechecks/hooks.js';
@@ -214,14 +214,31 @@ export async function recordGates(
   config: ResolvedConfig,
   release: OpenRelease,
   checker: ReturnType<typeof gateChecker>,
-  { environment, to, at, actor }: { environment: string; to?: string; at: string; actor: string },
+  {
+    environment,
+    to,
+    at,
+    actor,
+    signal,
+    refuse,
+  }: {
+    environment: string;
+    to?: string;
+    at: string;
+    actor: string;
+    /** Once aborted, the body is not written. */
+    signal?: AbortSignal;
+    /** Asked about each fresh read, before any gate; it throws to stop the write. */
+    refuse?: (current: Issue) => Promise<void>;
+  },
 ): Promise<{ gates: GateReport[]; events: AuditEvent[]; changed: boolean }> {
   const { repo, issue, manifest } = release;
   const ref: IssueRef = { repo, number: issue.number };
   let gates: GateReport[] = [];
   let changed = false;
-  const { events } = await updateIssueGuarded(client, ref, async (body) => {
+  const change = async (body: Issue) => {
     unchangedManifest(body, release);
+    await refuse?.(body);
     const evaluated = await checker.passed(environment, body.body, to);
     gates = evaluated.gates;
     let event: AuditEvent | undefined;
@@ -240,6 +257,7 @@ export async function recordGates(
     });
     changed = written !== body.body;
     return { body: written, events: [...evaluated.events, ...(event ? [event] : [])] };
-  });
+  };
+  const { events } = await updateIssueGuarded(client, ref, change, { ...(signal && { signal }) });
   return { gates, events, changed: changed || events.length > 0 };
 }

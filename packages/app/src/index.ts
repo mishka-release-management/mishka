@@ -3,6 +3,7 @@ export { DeliveryLog, type DeliveryLogOptions } from './deliveries.js';
 export { releaseKey, ReleaseQueue } from './queue.js';
 export { protectionHandler } from './handlers/protection.js';
 export { reconcileRelease, startReconcile, type ReconcileOptions } from './reconcile.js';
+export { issuesHandler } from './handlers/issues.js';
 export { pushHandler } from './handlers/push.js';
 export { workflowRunHandler } from './handlers/workflow-run.js';
 export {
