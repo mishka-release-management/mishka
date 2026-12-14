@@ -5,6 +5,7 @@
  */
 import { getFileText } from '../../github/adapters/contents.js';
 import type { BuiltinPrecheck, PrecheckItem } from './check.js';
+import { codePath } from './migrations.js';
 
 const ASSIGNMENT = /^\s*(?:export\s+)?([A-Za-z_][A-Za-z0-9_.]*)\s*=\s*(.*)$/;
 
@@ -57,13 +58,6 @@ const onlyIn = (keys: Set<string>, others: Set<string>) =>
   [...keys].filter((key) => !others.has(key)).sort();
 
 const listed = (keys: string[]) => keys.map((key) => `\`${key}\``).join(', ');
-
-/**
- * A configured path as a markdown code span. Characters that could end the span, or that the
- * issue renderer rewrites, are percent-encoded.
- */
-const codePath = (path: string) =>
-  `\`${path.replace(/[`<>|&@\p{Cc}\p{Zl}\p{Zp}]/gu, encodeURIComponent)}\``;
 
 export const envKeysPrecheck: BuiltinPrecheck = {
   check: 'env',

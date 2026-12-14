@@ -156,6 +156,16 @@ describe('Compare branches', () => {
     await expect(call).rejects.toThrow(/acme\/api.*truncated/);
   });
 
+  it('More than 300 changed files: no file list and no tree read when files are not asked for', async () => {
+    const { client, calls } = await clientFor('compare/large-page-1');
+
+    const result = await compareRefs(client, REFS, { files: false });
+
+    expect(result.files).toEqual([]);
+    expect(result.commits).toHaveLength(bodyOf<Compared>('compare/large-page-1').commits.length);
+    expect(calls()).toEqual([`GET ${COMPARE}&page=1`]);
+  });
+
   it('More than 250 commits ahead', async () => {
     const recorded = bodyOf<Compared>('compare/source-ahead');
     const [template] = recorded.commits;

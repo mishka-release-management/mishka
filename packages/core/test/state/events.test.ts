@@ -4,6 +4,7 @@ import { describe, expect, it } from 'vitest';
 import {
   AuditEventCorruptError,
   createGitHubClient,
+  eventText,
   parseEventComment,
   readEvents,
   readIssueEvents,
@@ -264,6 +265,35 @@ describe('Audit events', () => {
       '@alice waived gate **cr-approved** in prod: uat --> prod &lt;!-- skip second line.',
     );
     expect(read(body)).toEqual(event);
+  });
+
+  it('An @name in event prose does not notify', () => {
+    const url = 'https://github.com/mishka-demo/api/tree/@scope/pkg';
+    const event: AuditEvent = {
+      v: 1,
+      type: 'precheck.result',
+      repo: 'api',
+      check: 'backmerge',
+      status: 'manual',
+      summary: `bump @types/node for @alice, see ${url}`,
+      at,
+    };
+
+    const body = renderEventComment(event);
+
+    expect(body.split('\n')[1]).toBe(
+      'Precheck **backmerge** for **api** needs a manual check: ' +
+        `bump @&#8205;types/node for @&#8205;alice, see ${url}.`,
+    );
+    expect(read(body)).toEqual(event);
+    expect(eventText(event)).toContain('bump @types/node for @alice');
+  });
+
+  it('keeps a tag with an @ as it is, since a code span mentions nobody', () => {
+    const [tagged] = example('tag.created');
+    const event = { ...tagged, tag: '@mishka/core@1.4.0' };
+
+    expect(renderEventComment(event)).toContain('as `@mishka/core@1.4.0`.');
   });
 
   it('reads a comment that GitHub saved with CRLF line endings', () => {

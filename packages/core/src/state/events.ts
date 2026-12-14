@@ -199,10 +199,19 @@ const PROSE: Prose = {
   },
 };
 
+/** A URL, which is kept whole, or an `@`. */
+const URL_OR_AT = /(https?:\/\/[^\s<>`"]+)|@/g;
+
+/** A zero-width joiner after an `@` stops GitHub from notifying anyone. */
+const noMentions = (value: string) =>
+  value.replace(URL_OR_AT, (_, url: string | undefined) => url ?? '@&#8205;');
+
 function describe(value: AuditEvent): string {
-  const safe = JSON.parse(JSON.stringify(value), (_, field: unknown) =>
-    typeof field === 'string' ? inline(field) : field,
-  ) as AuditEvent;
+  const safe = JSON.parse(JSON.stringify(value), (key, field: unknown) => {
+    if (typeof field !== 'string') return field;
+    // A tag is shown in a code span, which mentions nobody and would show the entity as text.
+    return inline(key === 'tag' ? field : noMentions(field));
+  }) as AuditEvent;
   return (PROSE[safe.type] as (event: AuditEvent) => string)(safe);
 }
 

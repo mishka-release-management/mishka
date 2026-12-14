@@ -121,6 +121,8 @@ export {
   ReleaseStatusV1,
   type ReleaseStatus,
 } from './release/status.js';
+export { listPullsBetween } from './github/adapters/pulls.js';
+export type { Pull, PullsBetween } from './github/adapters/pulls.js';
 export type {
   BuiltinPrecheck,
   PrecheckContext,
