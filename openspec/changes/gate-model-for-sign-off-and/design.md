@@ -25,13 +25,15 @@ GitHub doesn't record who ticked a checkbox, but it keeps every saved version of
 
 ### Rendering
 
-`GatesView = { environments: { name, gates: ({ kind: "signoff", id, item, fact, approvers: string[] } | { kind: "command", id, label, status?: "passed" | "failed" | "waived", summary? })[] }[] }`. The release layout gains one `gates:<environment>` section per environment, after `release:repos`. A sign-off renders as `- [ ] <item marker> Sign-off by @blaise or @po-handle`, with the `@` neutralised by #28's escape. A command gate renders as `- **Change request approved:** passed: CR-123 approved` (or "not checked yet").
+`GatesView = { environments: { name, gates: ({ kind: "signoff", id, item, fact, approvers: string[] } | { kind: "command", id, label, status?: "passed" | "failed" | "waived", summary? })[] }[] }`. The release layout gains one `gates:<environment>` section per environment, after `release:repos`. `buildGatesView(config, manifest, results)` in `render/gates.ts` builds the view, so that the box and the evaluator use the same item ID and fact. A sign-off renders as `- [ ] <item marker> Sign-off by @blaise or @po-handle`, with the `@` neutralised by #28's escape. A command gate renders as `- **Change request approved:** passed: CR-123 approved` (or "not checked yet").
 
 The sign-off item's fact is the environment name plus every manifest repo's SHA, in order. A new manifest revision that moves any SHA changes the fingerprint, and #38's merge unticks the box and records it. Signing off is always for specific code.
 
 ### Who ticked, in `packages/core/src/gates/attribution.ts`
 
-`tickersFromEditHistory(client, issue): Promise<(itemId: string) => string | undefined>` pages through `userContentEdits` (100 per page) once. Walking from newest to oldest version, it finds the newest version where the item is ticked and the version before it isn't (or doesn't have the item). The editor of that version is who ticked it. An item that isn't ticked now has no ticker. A version with no editor, such as a deleted account, gives `undefined`, which never matches an approver.
+`tickersFromEditHistory(client, issue): Promise<(itemId: string, fingerprint: string) => string | undefined>` pages through `userContentEdits` (100 per page) once. Walking from newest to oldest version, it finds the newest version where the item is ticked and the version before it isn't (or doesn't have the item). The editor of that version is who ticked it. An item that isn't ticked now has no ticker. A version with no editor, such as a deleted account, gives `undefined`, which never matches an approver.
+
+"Ticked" means ticked with that fingerprint, so editing the marker of a ticked box counts as ticking it. These also give `undefined`: a deleted revision or damaged markers met before the unticked version (skipping it would credit whoever saved next), and a box ticked in the oldest version.
 
 The App will supply the same function from the `issues.edited` webhook's sender (M5). The evaluator only sees the function.
 
@@ -39,7 +41,7 @@ The App will supply the same function from the `issues.edited` webhook's sender 
 
 `evaluateGates({ config, environment, manifest, body, events, tickerOf, runCommandGate, at }) → { gates: GateState[]; events: AuditEvent[] }`
 
-- **Current revision.** Only events after the latest `manifest.revised` count.
+- **Current revision.** Only events after the latest `manifest.revised` count. If its `rev` (1 when there is none) differs from the manifest's, the record was half written and no event counts.
 - **Waived.** A `gate.waived` for this gate and environment in the current revision makes it `waived`.
 - **Sign-off.** The item must be ticked in `body` with the current fingerprint, and `tickerOf(item)` must be one of the approvers (case-insensitive, `@` stripped). Then it's `passed`. Ticked by anyone else, it stays `open`, and the result includes a `signoff.ignored { gate, environment, by }` event, unless the current revision already has one for the same gate and person.
 - **Command.** Already passed in this revision: `passed`, and the hook isn't run again. Otherwise `runCommandGate(gate)` runs the hook (the caller passes #33's `runHook` with `stage: "gate"`). `pass` makes it `passed`. Anything else leaves it `open` with the summary.
