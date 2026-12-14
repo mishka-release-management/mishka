@@ -8,6 +8,7 @@ export function writableRepo(repo: string) {
     [`GET /repos/${repo}/contents`]: 'doctor/read-ok',
     [`GET /repos/${repo}/pulls`]: 'doctor/read-ok',
     [`GET /repos/${repo}/actions/runs`]: 'doctor/read-ok',
+    [`GET /repos/${repo}/deployments`]: 'doctor/read-ok',
     [`POST /repos/${repo}/issues`]: 'doctor/write-rejected-invalid',
     [`POST /repos/${repo}/git/refs`]: 'doctor/write-rejected-invalid',
   };
