@@ -48,6 +48,15 @@ export interface LoadedRelease {
   sha: string;
 }
 
+/** One release to work on, in its turn of the queue. */
+export interface ReleaseTask {
+  client: GitHubClient;
+  key: string;
+  loaded: LoadedRelease;
+  /** Once aborted, nothing more may be written. */
+  signal: AbortSignal;
+}
+
 export interface Runtime {
   /** Where the hooks of a release run. */
   hooks: HookWorkspaces;

@@ -90,6 +90,9 @@ async function pushThroughMain(hooks: string | undefined) {
       response = json(201, { token: 'ghs_REDACTED', expires_at: '2099-01-01T00:00:00Z' });
     } else if (path === '/app') {
       response = json(200, { slug: 'mishka' });
+    } else if (path === '/app/installations') {
+      // None, so that the reconcile at startup leaves the push to do the work.
+      response = json(200, []);
     } else if (path === '/installation/repositories') {
       const names = [META, 'acme/demo-api'];
       response = json(200, {
@@ -173,4 +176,66 @@ describe('Hooks are off by default', () => {
     expect(prechecks).toContain('run on the server');
     expect(downloads).toBe(1);
   }, 60_000);
+});
+
+/** Starts `main.ts` with `MISHKA_RECONCILE_MINUTES` as given, against a GitHub with nothing. */
+async function startWithInterval(minutes: string | undefined) {
+  const real = globalThis.fetch;
+  let listed = 0;
+  vi.stubGlobal('fetch', async (input: string | URL, init?: RequestInit) => {
+    const url = new URL(String(input));
+    if (url.hostname !== 'api.github.com') return real(input, init);
+    if (url.pathname === '/app/installations') listed += 1;
+    return Object.defineProperty(json(200, []), 'url', { value: String(input) });
+  });
+  vi.stubEnv('MISHKA_APP_ID', '1');
+  vi.stubEnv('MISHKA_PRIVATE_KEY', privateKey);
+  vi.stubEnv('MISHKA_WEBHOOK_SECRET', SECRET);
+  vi.stubEnv('MISHKA_RECONCILE_MINUTES', minutes);
+  vi.stubEnv('PORT', '0');
+  vi.spyOn(console, 'info').mockImplementation(() => {});
+  vi.spyOn(console, 'debug').mockImplementation(() => {});
+  const error = vi.spyOn(console, 'error').mockImplementation(() => {});
+  const timers = vi.spyOn(globalThis, 'setTimeout');
+  vi.resetModules();
+  await import('../src/main.js');
+  return {
+    error,
+    listed: () => listed,
+    /** Whether a timer of that many minutes was set, as the reconcile does after a tick. */
+    waits: (of: number) => timers.mock.calls.some(([, ms]) => ms === of * 60_000),
+  };
+}
+
+describe('MISHKA_RECONCILE_MINUTES', () => {
+  it.each([
+    ['unset', undefined, 60],
+    ['empty', '', 60],
+    ['set', '5', 5],
+    ['the longest a timer holds', '35791', 35_791],
+  ])('reconciles at startup, then after the interval, when %s', async (_, value, minutes) => {
+    const main = await startWithInterval(value);
+
+    await vi.waitFor(() => expect(main.waits(minutes)).toBe(true));
+    expect(main.listed()).toBe(1);
+    expect(servers[0]?.listening).toBe(true);
+    expect(main.error).not.toHaveBeenCalled();
+  });
+
+  it.each(['0', '-5', '1.5', '60m', 'hourly', '1e3', '35792'])(
+    'fails at startup on "%s"',
+    async (value) => {
+      const main = await startWithInterval(value);
+
+      await vi.waitFor(() =>
+        expect(main.error).toHaveBeenCalledWith(
+          'MISHKA_RECONCILE_MINUTES is not a whole number from 1 to 35791.',
+        ),
+      );
+      expect(process.exitCode).toBe(1);
+      process.exitCode = 0;
+      expect(servers).toEqual([]);
+      expect(main.listed()).toBe(0);
+    },
+  );
 });

@@ -3,9 +3,9 @@
  * would, by the bot. A push that changes a `mishka.yml` drops the meta repo index. The payload
  * only says which releases to look at: everything that is run or written is read from GitHub.
  */
-import { refreshRelease, type ListedRelease } from '@mishka/core';
+import { refreshRelease, type ListedRelease, type RefreshedRelease } from '@mishka/core';
 import { installationOf, type Handler, type WebhookPayload } from '../registry.js';
-import { parseKey, type Runtime } from '../runtime.js';
+import { parseKey, type ReleaseTask, type Runtime } from '../runtime.js';
 
 const BRANCH = 'refs/heads/';
 /** GitHub lists no more commits than this in one push. */
@@ -48,6 +48,35 @@ function releasesFrom({ config }: ListedRelease, repo: string, branch: string): 
   );
 }
 
+/** Refreshes a loaded release as the bot, with its hooks run as the App runs them. */
+export async function refreshAsBot(
+  runtime: Runtime,
+  { client, key, loaded, signal }: ReleaseTask,
+): Promise<RefreshedRelease> {
+  const { logger } = runtime;
+  const bot = await runtime.botLogin();
+  signal.throwIfAborted();
+  const workspace = runtime.hooks.open(client, parseKey(key).metaRepo, loaded.sha);
+  try {
+    // No actor: nobody asked for this.
+    const refreshed = await refreshRelease(client, loaded.config, loaded.release, {
+      at: new Date(runtime.now()).toISOString(),
+      bot,
+      signal,
+      runHook: workspace.runHook,
+    });
+    const { rev, moved, superseded, ignored } = refreshed;
+    for (const { url } of ignored) {
+      logger.warn(`${key}: ignored an event comment by an untrusted author: ${url}`);
+    }
+    for (const repo of superseded) logger.info(`${key}: ${repo} moved again meanwhile`);
+    logger.info(`${key}: refreshed; manifest rev ${rev}, ${moved.length} repo(s) moved`);
+    return refreshed;
+  } finally {
+    await workspace.close();
+  }
+}
+
 export function pushHandler(runtime: Runtime): Handler {
   const { logger } = runtime;
   return {
@@ -69,30 +98,7 @@ export function pushHandler(runtime: Runtime): Handler {
         logger.info(`${key}: the release is no longer open; nothing was refreshed`);
         return;
       }
-      const bot = await runtime.botLogin();
-      signal.throwIfAborted();
-      const workspace = runtime.hooks.open(client, parseKey(key).metaRepo, loaded.sha);
-      try {
-        // No actor: nobody asked for this.
-        const { rev, moved, superseded, ignored } = await refreshRelease(
-          client,
-          loaded.config,
-          loaded.release,
-          {
-            at: new Date(runtime.now()).toISOString(),
-            bot,
-            signal,
-            runHook: workspace.runHook,
-          },
-        );
-        for (const { url } of ignored) {
-          logger.warn(`${key}: ignored an event comment by an untrusted author: ${url}`);
-        }
-        for (const repo of superseded) logger.info(`${key}: ${repo} moved again meanwhile`);
-        logger.info(`${key}: refreshed; manifest rev ${rev}, ${moved.length} repo(s) moved`);
-      } finally {
-        await workspace.close();
-      }
+      await refreshAsBot(runtime, { client, key, loaded, signal });
     },
   };
 }
