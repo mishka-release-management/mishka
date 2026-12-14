@@ -86,3 +86,14 @@ export { parseHookInput } from './prechecks/contract.js';
 export { sampleHookInput, type SampleHookOptions } from './prechecks/sample.js';
 export { IssueConflictError, UnpostedEventsError, updateIssueGuarded } from './release/guard.js';
 export type { IssueChange } from './release/guard.js';
+export {
+  APP_EVENTS,
+  APP_HOMEPAGE,
+  APP_PERMISSIONS,
+  appManifest,
+  appManifestYaml,
+  type AppManifest,
+  type AppManifestOptions,
+} from './app/manifest.js';
+export { createAppFromManifest, type CreatedApp } from './github/adapters/apps.js';
+export { anonymousAuth } from './github/auth.js';

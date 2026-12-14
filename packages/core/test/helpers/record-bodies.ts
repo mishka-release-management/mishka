@@ -9,5 +9,5 @@ export function recordingFetch(...fixtures: (string | Fixture)[]) {
     return fake.fetch(input, init);
   };
   const sent = () => fake.requests.map(({ method, url }) => `${method} ${new URL(url).pathname}`);
-  return { fetch, bodies, sent };
+  return { fetch, bodies, sent, requests: fake.requests };
 }
