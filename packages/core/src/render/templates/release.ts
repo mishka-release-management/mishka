@@ -35,4 +35,10 @@ The record of this release. Mishka rewrites only its own sections, so notes adde
 No gates.
 {{/gates}}
 `,
+  backmerge: `### Post-release backmerge
+
+{{#items}}
+- [ ] <!-- mishka:item {{id}} {{fingerprint}} --> {{text}}
+{{/items}}
+`,
 };

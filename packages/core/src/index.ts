@@ -194,6 +194,12 @@ export {
   type TagOptions,
 } from './release/tags.js';
 export {
+  postReleaseBackmerge,
+  type MissingBackmerge,
+  type PostReleaseBackmerge,
+  type PostReleaseBackmergeOptions,
+} from './release/post-release.js';
+export {
   refreshMovedRepos,
   type RefreshedRepos,
   type RefreshReposOptions,

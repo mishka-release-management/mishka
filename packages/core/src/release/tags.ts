@@ -38,7 +38,7 @@ export function releaseTagName(
 }
 
 /** The config's repos that are `changed` in the manifest, in config order. */
-function changedRepos({ repos }: TagConfig, manifest: Manifest) {
+export function changedRepos({ repos }: TagConfig, manifest: Manifest) {
   const known = new Set(repos.map(({ name }) => name));
   // A changed repo that was since renamed or removed would otherwise go untagged unnoticed.
   const lost = Object.entries(manifest.repos).find(
