@@ -6,6 +6,7 @@ import type { PrechecksView } from '../../render/render.js';
 import { AuditEventV1, type AuditEvent } from '../../state/events.js';
 import type { BuiltinPrecheck, PrecheckItem, PrecheckOutput } from './check.js';
 import { BUILTIN_PRECHECKS } from './index.js';
+import { redact } from '../redact.js';
 
 export interface RepoPrechecks {
   /** The repo's `name` in `mishka.yml`. */
@@ -23,16 +24,13 @@ export interface RunPrechecksOptions {
   actor?: string;
 }
 
-/** GitHub tokens, and credentials written into a URL or an authorization header. */
-const SECRETS =
-  /\bgh[a-z]_[\w.-]+|\bgithub_pat_\w+|(?<=:\/\/)[^\s/@]+(?=@)|(?<=\b(?:bearer|token) )[\w.-]{16,}/gi;
 const MAX_REASON = 300;
 
 /** Why a check threw, fit to publish: it goes into the issue and the audit trail. */
 function reason(error: unknown): string {
   const message = error instanceof Error ? error.message : String(error);
   // Redacted before cutting, so that no part of a token outlives the cut.
-  const safe = message.replace(SECRETS, '[REDACTED]').replace(/\s+/g, ' ').trim();
+  const safe = redact(message).replace(/\s+/g, ' ').trim();
   return safe.length > MAX_REASON ? `${safe.slice(0, MAX_REASON - 1)}…` : safe;
 }
 

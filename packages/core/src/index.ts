@@ -27,7 +27,13 @@ export {
   renderCentralConfig,
   type ScaffoldAnswers,
 } from './config/scaffold.js';
-export { addTopic, createRepo, hasTopic, META_REPO_TOPIC } from './github/adapters/repos.js';
+export {
+  addTopic,
+  createRepo,
+  getBranchHead,
+  hasTopic,
+  META_REPO_TOPIC,
+} from './github/adapters/repos.js';
 export type { EnsuredRepo, NewRepo } from './github/adapters/repos.js';
 export { viewerLogin } from './github/adapters/users.js';
 export { originRepo, parseGitHubRemote, type GitRunner } from './github/remote.js';
@@ -150,3 +156,18 @@ export { getFileText } from './github/adapters/contents.js';
 export { latestReleaseTag } from './github/adapters/tags.js';
 export { listPullsMergedSince } from './github/adapters/pulls.js';
 export { buildTestingInventory, type TestingInventoryOptions } from './testing/inventory.js';
+export { isSemanticVersion } from './github/adapters/tags.js';
+export {
+  findRelease,
+  OPEN_OPERATIONS,
+  OpenFailedError,
+  openRelease,
+  planRelease,
+  ReleaseAlreadyOpenError,
+  type OpenedRelease,
+  type OpenOperationName,
+  type OpenOperationResult,
+  type OpenReleaseOptions,
+  type PlanReleaseOptions,
+  type ReleasePlan,
+} from './release/open.js';

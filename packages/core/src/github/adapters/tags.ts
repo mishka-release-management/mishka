@@ -108,6 +108,9 @@ function parseVersion(text: string): Version | undefined {
   };
 }
 
+/** Whether `text` is a version that release tags can be compared with, such as `1.4.0`. */
+export const isSemanticVersion = (text: string) => parseVersion(text) !== undefined;
+
 const order = <T>(a: T, b: T) => (a < b ? -1 : a > b ? 1 : 0);
 
 const compareNumbers = (a: Version, b: Version) =>

@@ -34,6 +34,8 @@ export interface GitHubClientOptions {
   logger?: Logger;
   /** Replaces the global `fetch`, for tests. */
   fetch?: typeof globalThis.fetch;
+  /** `false` sends requests without pacing or retries, for tests with many writes. */
+  throttle?: boolean;
 }
 
 /**
@@ -89,6 +91,7 @@ export async function createGitHubClient(options: GitHubClientOptions = {}): Pro
     log,
     request: { log, ...(options.fetch ? { fetch: options.fetch } : {}) },
     throttle: {
+      enabled: options.throttle ?? true,
       onSecondaryRateLimit: (retryAfter, request, _octokit, retryCount) =>
         retry('secondary', retryAfter, request, retryCount),
       // retryAfter is the time until reset plus one second of margin, added by the plugin.

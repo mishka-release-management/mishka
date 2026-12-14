@@ -1,0 +1,174 @@
+/**
+ * A GitHub that remembers: the reads `mishka open` makes of two service repos, and a meta repo
+ * that keeps the issues, comments and sub-issue links written to it. No network.
+ */
+export const META = 'acme/demo-meta';
+export const SHAS: Record<string, string> = {
+  api: 'a'.repeat(40),
+  worker: 'b'.repeat(40),
+};
+const BASE = 'c'.repeat(40);
+const TREE = 'd'.repeat(40);
+
+export interface FakeIssue {
+  number: number;
+  title: string;
+  body: string;
+  labels: string[];
+  comments: { author: string; body: string }[];
+  subIssues: number[];
+}
+
+export interface FakeGitHubOptions {
+  /** Each service repo's `.mishka.yml`, by repo name. */
+  repoFiles?: Record<string, string>;
+  /** Repos with nothing ahead of main. */
+  unchanged?: string[];
+  /** Merged pull requests per repo, by title. */
+  pulls?: Record<string, string[]>;
+}
+
+export function fakeGitHub({ repoFiles = {}, unchanged = [], pulls = {} }: FakeGitHubOptions = {}) {
+  const issues: FakeIssue[] = [];
+  /** Every request that changes something, as `METHOD /path`. */
+  const writes: string[] = [];
+  /** Set to make matching writes fail with a 500. */
+  const failures: {
+    when?: ((method: string, path: string, body: unknown) => boolean) | undefined;
+  } = {};
+  const heads: Record<string, string> = { ...SHAS };
+
+  const issueJson = (issue: FakeIssue) => ({
+    number: issue.number,
+    id: 1000 + issue.number,
+    title: issue.title,
+    body: issue.body,
+    updated_at: '2026-12-13T10:00:00Z',
+    state: 'open',
+    html_url: `https://github.com/${META}/issues/${issue.number}`,
+  });
+
+  const commit = (sha: string) => ({
+    sha,
+    commit: { message: 'change' },
+    author: { login: 'ada' },
+    parents: [{ sha: BASE }],
+  });
+
+  function compare(repo: string, basehead: string) {
+    const [, head = ''] = basehead.split('...');
+    const ahead = head !== 'main' && !unchanged.includes(repo) ? [commit(head)] : [];
+    return {
+      ahead_by: ahead.length,
+      behind_by: 0,
+      merge_base_commit: { sha: BASE, commit: { tree: { sha: TREE } } },
+      commits: ahead,
+      files: ahead.length ? [{ filename: 'src/index.ts', status: 'modified' }] : [],
+    };
+  }
+
+  function answer(method: string, url: URL, body: Record<string, unknown>): [number, unknown] {
+    const path = decodeURIComponent(url.pathname);
+    if (method === 'GET' && path === '/user') return [200, { login: 'octocat' }];
+
+    const [, , , repo = '', ...rest] = path.split('/');
+    const route = rest.join('/');
+
+    if (repo !== 'demo-meta') {
+      if (route.startsWith('branches/')) return [200, { commit: { sha: heads[repo] } }];
+      if (route.startsWith('compare/')) return [200, compare(repo, route.slice(8))];
+      if (route === 'contents/.mishka.yml') {
+        const text = repoFiles[repo];
+        if (text === undefined) return [404, { message: 'Not Found' }];
+        const content = Buffer.from(text).toString('base64');
+        return [200, { type: 'file', encoding: 'base64', content }];
+      }
+      if (route.startsWith('git/matching-refs/')) return [200, []];
+      if (route === 'pulls') {
+        return [
+          200,
+          (pulls[repo] ?? []).map((title, index) => ({
+            number: index + 1,
+            title,
+            html_url: `https://github.com/acme/${repo}/pull/${index + 1}`,
+            user: { login: 'ada' },
+            labels: [],
+            merge_commit_sha: BASE,
+            merged_at: new Date().toISOString(),
+            updated_at: new Date().toISOString(),
+          })),
+        ];
+      }
+    }
+
+    const [resource, number, child] = rest;
+    if (repo === 'demo-meta' && resource === 'issues') {
+      const issue = issues.find((other) => other.number === Number(number));
+      if (number === undefined && method === 'GET') {
+        const label = url.searchParams.get('labels') ?? '';
+        return [200, issues.filter((other) => other.labels.includes(label)).map(issueJson)];
+      }
+      if (number === undefined && method === 'POST') {
+        const created: FakeIssue = {
+          number: issues.length + 1,
+          title: body['title'] as string,
+          body: body['body'] as string,
+          labels: (body['labels'] as string[] | undefined) ?? [],
+          comments: [],
+          subIssues: [],
+        };
+        issues.push(created);
+        return [201, issueJson(created)];
+      }
+      if (issue && child === undefined) {
+        if (method === 'PATCH') issue.body = body['body'] as string;
+        return [200, issueJson(issue)];
+      }
+      if (issue && child === 'comments') {
+        const json = (comment: FakeIssue['comments'][number], id: number) => ({
+          id,
+          user: { login: comment.author },
+          body: comment.body,
+          created_at: '2026-12-13T10:00:00Z',
+          html_url: `https://github.com/${META}/issues/${issue.number}#issuecomment-${id}`,
+        });
+        if (method === 'GET') return [200, issue.comments.map(json)];
+        const comment = { author: 'octocat', body: body['body'] as string };
+        issue.comments.push(comment);
+        return [201, json(comment, issue.comments.length)];
+      }
+      if (issue && child === 'sub_issues') {
+        if (method === 'POST') {
+          issue.subIssues.push((body['sub_issue_id'] as number) - 1000);
+          return [201, issueJson(issue)];
+        }
+        return [200, issue.subIssues.map((sub) => issueJson(issues[sub - 1]!))];
+      }
+    }
+    return [404, { message: `The fake has no ${method} ${path}` }];
+  }
+
+  const fetch: typeof globalThis.fetch = async (input, init) => {
+    const url = new URL(String(input));
+    const method = init?.method ?? 'GET';
+    const body =
+      typeof init?.body === 'string' ? (JSON.parse(init.body) as Record<string, unknown>) : {};
+    let status: number;
+    let json: unknown;
+    if (method !== 'GET' && failures.when?.(method, url.pathname, body)) {
+      [status, json] = [500, { message: 'Server Error' }];
+    } else {
+      if (method !== 'GET') writes.push(`${method} ${url.pathname}`);
+      [status, json] = answer(method, url, body);
+    }
+    const response = new Response(JSON.stringify(json), {
+      status,
+      headers: { 'content-type': 'application/json' },
+    });
+    return Object.defineProperty(response, 'url', { value: String(input) });
+  };
+
+  const titled = (title: string) => issues.filter((issue) => issue.title === title);
+
+  return { fetch, issues, writes, failures, heads, titled };
+}

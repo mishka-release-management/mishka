@@ -486,3 +486,40 @@ describe('Trusted event authors', () => {
     expect(readEvents([by('')], { bot: '', owners: [''] }).events).toEqual([]);
   });
 });
+
+describe('precheck details and comment size', () => {
+  const result = {
+    v: 1,
+    type: 'precheck.result',
+    repo: 'api',
+    check: 'flags',
+    status: 'fail',
+    summary: 'Flags are missing',
+    at: '2026-12-13T10:00:00Z',
+  } as const;
+
+  it('Hook details recorded', () => {
+    const comment = renderEventComment({
+      ...result,
+      details: 'Missing `payments` for @acme <!-- see',
+    });
+
+    const [, ...text] = comment.split('\n');
+    expect(text.join('\n')).toContain('Missing `payments` for @‍acme <‍!-- see');
+    expect(parseEventComment({ body: comment, url: '' })).toMatchObject({
+      details: 'Missing `payments` for @acme <!-- see',
+    });
+  });
+
+  it('Oversized details cut', () => {
+    // `<` takes six characters in the header.
+    for (const details of ['d'.repeat(100_000), '<'.repeat(100_000), '😀'.repeat(50_000)]) {
+      const comment = renderEventComment({ ...result, summary: 's'.repeat(100_000), details });
+
+      expect(comment.length).toBeLessThanOrEqual(65_536);
+      expect(comment).toContain('The details were cut to fit the comment size limit');
+      const parsed = parseEventComment({ body: comment, url: '' });
+      expect(parsed).toMatchObject({ type: 'precheck.result', repo: 'api' });
+    }
+  });
+});

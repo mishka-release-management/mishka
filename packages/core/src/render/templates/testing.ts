@@ -16,5 +16,9 @@ _{{.}}_
 {{^prs}}
 No pull requests to test.
 {{/prs}}
+{{#more}}
+
+_{{.}}_
+{{/more}}
 `,
 };
