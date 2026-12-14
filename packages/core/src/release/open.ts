@@ -30,6 +30,7 @@ import {
   renderIssueBody,
   renderSections,
   sectionOrder,
+  withShas,
   type ReleaseView,
   type TestingView,
 } from '../render/render.js';
@@ -179,7 +180,7 @@ export async function planRelease(
     }),
     deploy: renderIssueBody('deploy', buildDeployView(config, manifest)),
     testing: testingBody(
-      testing,
+      withShas(testing, manifest),
       Object.fromEntries(
         releaseView.repos.flatMap((repo) =>
           repo.compareUrl ? [[repo.name, repo.compareUrl]] : [],
@@ -461,11 +462,14 @@ export async function openRelease(
   await operation('create-prechecks', () =>
     subIssue('prechecks', 'Prechecks', prechecksPart, () =>
       prechecksBody(
-        toPrechecksView(
-          plan.prechecks.map((result) => ({
-            ...result,
-            items: [...result.items, ...(hookItems.get(result.repo) ?? [])],
-          })),
+        withShas(
+          toPrechecksView(
+            plan.prechecks.map((result) => ({
+              ...result,
+              items: [...result.items, ...(hookItems.get(result.repo) ?? [])],
+            })),
+          ),
+          manifest,
         ),
       ),
     ),

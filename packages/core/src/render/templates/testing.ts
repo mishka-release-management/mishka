@@ -4,7 +4,10 @@ export const testing = {
 
 The pull requests to validate in this release. Tick each one once it has been tested.
 `,
-  repo: `### {{name}}
+  repo: `{{#sha}}
+<!-- mishka:sha {{.}} -->
+{{/sha}}
+### {{name}}
 
 {{#note}}
 _{{.}}_

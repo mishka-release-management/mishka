@@ -1,5 +1,5 @@
 /** Passing Ctrl-C on to a command that writes, so that it can stop and say how to carry on. */
-import { CloseFailedError } from '@mishka/core';
+import { CloseFailedError, UnpostedEventsError } from '@mishka/core';
 import type { CliContext } from './context.js';
 import { InterruptedError } from './errors.js';
 
@@ -21,7 +21,10 @@ export async function interruptible<Result>(
   try {
     return await work(controller.signal);
   } catch (error) {
-    if (controller.signal.aborted) throw new InterruptedError(`Stopped. ${again}`);
+    // The events that were not recorded are only in this error, so it is never replaced.
+    if (controller.signal.aborted && !(error instanceof UnpostedEventsError)) {
+      throw new InterruptedError(`Stopped. ${again}`);
+    }
     if (error instanceof CloseFailedError) {
       const reason = error.message.replace(/\.$/, '');
       throw Object.assign(new Error(`Failed at ${error.operation}: ${reason}. ${again}`), {

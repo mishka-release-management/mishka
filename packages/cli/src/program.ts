@@ -8,6 +8,7 @@ import { registerInit } from './commands/init.js';
 import { registerLog } from './commands/log.js';
 import { registerOpen } from './commands/open.js';
 import { registerPromote } from './commands/promote.js';
+import { registerRefresh } from './commands/refresh.js';
 import { registerStatus } from './commands/status.js';
 import { registerSync } from './commands/sync.js';
 import { registerValidate } from './commands/validate.js';
@@ -43,6 +44,7 @@ export async function run(argv: string[], context: CliContext): Promise<number> 
   registerOpen(program, execute);
   registerStatus(program, execute);
   registerLog(program, execute);
+  registerRefresh(program, execute);
   registerPromote(program, execute);
   registerWaive(program, execute);
   registerSync(program, execute);

@@ -202,6 +202,7 @@ export {
   type RefreshedRepos,
   type RefreshReposOptions,
 } from './release/refresh-repos.js';
+export { refreshRelease, type RefreshedRelease, type RefreshOptions } from './release/refresh.js';
 export {
   CLOSE_OPERATIONS,
   CloseFailedError,

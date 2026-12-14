@@ -57,7 +57,7 @@ export function fakeGitHub({
   files = {},
 }: FakeGitHubOptions = {}) {
   const issues: FakeIssue[] = [];
-  /** Every request that changes something, as `METHOD /path`. */
+  /** Every request that changes something, GraphQL mutations included, as `METHOD /path`. */
   const writes: string[] = [];
   /** Set to make matching writes fail with a 500. */
   const failures: {
@@ -285,8 +285,10 @@ export function fakeGitHub({
       typeof init?.body === 'string' ? (JSON.parse(init.body) as Record<string, unknown>) : {};
     let status: number;
     let json: unknown;
-    // A GraphQL query is sent as a POST but changes nothing.
-    const writing = method !== 'GET' && url.pathname !== '/graphql';
+    // Every GraphQL request is a POST, but only a mutation changes anything.
+    const writing =
+      method !== 'GET' &&
+      (url.pathname !== '/graphql' || /^\s*mutation\b/.test(body['query'] as string));
     if (writing && failures.when?.(method, url.pathname, body)) {
       [status, json] = [500, { message: 'Server Error' }];
     } else {

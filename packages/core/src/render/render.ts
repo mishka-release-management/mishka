@@ -68,6 +68,8 @@ export interface CheckboxItem {
 export interface PrechecksView {
   repos: {
     name: string;
+    /** The manifest SHA the section is about, kept in a hidden marker. */
+    sha?: string;
     /** Only a manual item has a checkbox. */
     items: ({
       label: string;
@@ -109,6 +111,8 @@ export interface DeployView {
 export interface TestingView {
   repos: {
     name: string;
+    /** The manifest SHA the section is about, kept in a hidden marker. */
+    sha?: string;
     note?: string;
     /** Said after the list, when it does not hold every pull request. */
     more?: string;
@@ -140,6 +144,23 @@ export interface RenderedSection {
 const RESULTS = { pass: 'Pass', fail: 'Fail', warn: 'Warning', manual: 'Manual' };
 
 const ITEM_ID = new RegExp(`^${ID}$`);
+
+/** The first line of a Prechecks or Testing section, as their templates write it. */
+const SECTION_SHA = /^<!-- mishka:sha ([0-9a-f]{40}) -->/;
+
+/** The manifest SHA a Prechecks or Testing section was written for, when it says. */
+export const sectionSha = (content: string) => SECTION_SHA.exec(content)?.[1];
+
+/** The view with each repo's section marked with its manifest SHA. */
+export function withShas<View extends { repos: { name: string }[] }>(
+  view: View,
+  manifest: { repos: Record<string, { sha: string }> },
+): View {
+  return {
+    ...view,
+    repos: view.repos.map((repo) => ({ ...repo, sha: manifest.repos[repo.name]!.sha })),
+  };
+}
 
 /** How a fact appears in an item's marker. */
 export const fingerprintOf = (fact: string) =>
@@ -223,11 +244,12 @@ const layouts: { [Kind in IssueKind]: Layout<IssueViews[Kind]> } = {
   prechecks: {
     frame: prechecks.frame,
     sections: ({ repos }) =>
-      repos.map(({ name, items }) => ({
+      repos.map(({ name, sha, items }) => ({
         id: `precheck:${name}`,
         template: prechecks.repo,
         data: {
           name,
+          sha,
           items: items.map((item) => ({
             ...(item.status === 'manual' ? marked(item) : item),
             url: item.url === undefined ? undefined : linkTo(item.url),
