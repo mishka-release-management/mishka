@@ -11,7 +11,7 @@ _{{.}}_
 
 {{/note}}
 {{#prs}}
-- [ ] <!-- mishka:item {{id}} {{fingerprint}} --> [#{{number}}]({{url}}) {{title}} (by {{author}})
+- [ ] <!-- mishka:item {{id}} {{fingerprint}} --> [#{{number}}]({{url}}) {{title}} (by {{author}}){{#midRelease}} — _added mid-release_{{/midRelease}}
 {{/prs}}
 {{^prs}}
 No pull requests to test.

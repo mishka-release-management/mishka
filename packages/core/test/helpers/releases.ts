@@ -47,7 +47,10 @@ export async function openedRelease(central = CENTRAL, options: FakeGitHubOption
   });
   const { config } = await loadConfig({
     readCentral: async () => ({ text: central, file: 'mishka.yml' }),
-    readRepoFile: async () => null,
+    readRepoFile: async (repo) => {
+      const text = options.repoFiles?.[repo.split('/')[1]!];
+      return text === undefined ? null : { text, file: `${repo}:.mishka.yml` };
+    },
   });
   const plan = await planRelease(client, config, { version: '1.4.0', now: new Date(NOW) });
   await openRelease(client, config, plan, { metaRepo: META });

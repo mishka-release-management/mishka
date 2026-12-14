@@ -177,6 +177,24 @@ const testing: TestingView = {
 };
 
 describe('templates', () => {
+  it('labels a pull request merged mid-release, without changing what a tick stands for', () => {
+    const late = { ...pr('api', 21, 'Fix timeouts', 'ada'), midRelease: true };
+    const [section] = renderSections('testing', {
+      repos: [{ name: 'api', prs: [pr('api', 12, 'Add retries', 'ada'), late] }],
+    });
+    const [plain] = renderSections('testing', {
+      repos: [{ name: 'api', prs: [{ ...late, midRelease: false }] }],
+    });
+
+    const [first, second] = section!.content.split('\n').filter((line) => line.startsWith('- [ ]'));
+    expect(first).toMatch(/\(by ada\)$/);
+    expect(second).toMatch(/\(by ada\) — _added mid-release_$/);
+    expect(plain!.content).not.toContain('mid-release');
+    expect(readItems(section!.content).get(late.id)!.fingerprint).toBe(
+      readItems(plain!.content).get(late.id)!.fingerprint,
+    );
+  });
+
   it('Default templates render', async () => {
     const bodies = {
       release: renderIssueBody('release', release),

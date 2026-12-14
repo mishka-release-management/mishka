@@ -5,7 +5,6 @@
  * making anything twice.
  */
 import type { ResolvedConfig, ResolvedRepo } from '../config/loader.js';
-import { compareRefs } from '../github/adapters/compare.js';
 import {
   addSubIssue,
   createIssue,
@@ -23,9 +22,8 @@ import {
   toPrechecksView,
   type RepoPrechecks,
 } from '../prechecks/builtin/run.js';
-import type { HookInput } from '../prechecks/contract.js';
-import { hookEvent, runHook, type HookOutcome } from '../prechecks/hooks.js';
-import { redact } from '../prechecks/redact.js';
+import type { runHook } from '../prechecks/hooks.js';
+import { runRepoHooks } from '../prechecks/run-hooks.js';
 import { buildDeployView } from '../render/deploy-checklist.js';
 import { buildGatesView } from '../render/gates.js';
 import {
@@ -259,29 +257,6 @@ export interface OpenedRelease {
   operations: OpenOperationResult[];
 }
 
-const slug = (label: string) =>
-  label
-    .toLowerCase()
-    .replace(/[^a-z0-9]+/g, '-')
-    .replace(/^-|-$/g, '') || 'hook';
-
-/** A hook's outcome as a line of the Prechecks issue. */
-function hookItem(id: string, outcome: HookOutcome): PrecheckItem {
-  const summary = redact(outcome.summary);
-  const url = outcome.links?.find((link) => link.startsWith('https://'));
-  return {
-    check: `hook:${id}`,
-    label: outcome.label,
-    status: outcome.status,
-    summary,
-    // A different answer unticks the box.
-    ...(outcome.status === 'manual' && {
-      fact: JSON.stringify([summary, outcome.details ?? '']),
-    }),
-    ...(url !== undefined && { url }),
-  };
-}
-
 /** What makes two events say the same thing, whenever and by whomever they were posted. */
 function saying(event: AuditEvent): string {
   if (event.type === 'precheck.result') {
@@ -308,7 +283,7 @@ export async function openRelease(
   client: GitHubClient,
   config: ResolvedConfig,
   plan: ReleasePlan,
-  { metaRepo, resume = false, signal, cwd, runHook: run = runHook }: OpenReleaseOptions,
+  { metaRepo, resume = false, signal, cwd, runHook }: OpenReleaseOptions,
 ): Promise<OpenedRelease> {
   const { version, manifest, at, actor } = plan;
   const who = actor === undefined ? {} : { actor };
@@ -422,40 +397,18 @@ export async function openRelease(
   async function runHooks(): Promise<AuditEvent[]> {
     const results: AuditEvent[] = [];
     for (const repo of config.repos) {
-      const { sha, status } = manifest.repos[repo.name]!;
-      if (status !== 'changed' || !repo.prechecks?.length) continue;
-      const comparison = await compareRefs(client, {
-        repo: repo.repo,
-        base: repo.target,
-        head: sha,
-      });
-      const input: HookInput = {
-        contract: 1,
+      if (manifest.repos[repo.name]!.status !== 'changed' || !repo.prechecks?.length) continue;
+      const { items, events: said } = await runRepoHooks(client, repo, {
         release: { version, id: plan.releaseId, issue: parent.number },
-        stage: 'precheck',
-        environment: manifest.env,
-        repo: { name: repo.name, full_name: repo.repo },
-        base: comparison.mergeBase,
-        head: sha,
-        manifest_rev: manifest.rev,
-        changed_files: comparison.files.map(({ path }) => path),
-      };
-      const items: PrecheckItem[] = [];
-      const ids = new Set<string>();
-      for (const hook of repo.prechecks) {
-        const outcome = await run(hook, input, {
-          ...(cwd !== undefined && { cwd }),
-          ...(signal && { signal }),
-        });
-        // A stopped hook is not a result: resuming runs it again.
-        signal?.throwIfAborted();
-        let id = slug(hook.label);
-        for (let n = 2; ids.has(id); n += 1) id = `${slug(hook.label)}-${n}`;
-        ids.add(id);
-        items.push(hookItem(id, outcome));
-        results.push(hookEvent(outcome, { repo: repo.name, at, actor }));
-      }
+        manifest,
+        at,
+        actor,
+        signal,
+        cwd,
+        runHook,
+      });
       hookItems.set(repo.name, items);
+      results.push(...said);
     }
     return results;
   }

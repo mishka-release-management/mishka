@@ -39,11 +39,21 @@ export interface FakeGitHubOptions {
   repoFiles?: Record<string, string>;
   /** Repos with nothing ahead of main. */
   unchanged?: string[];
-  /** Merged pull requests per repo, by title. */
-  pulls?: Record<string, string[]>;
+  /**
+   * Merged pull requests per repo, by title, numbered from 1; or in full. Read on each request, so
+   * a test can push one that merges later.
+   */
+  pulls?: Record<string, (string | { number: number; title: string; mergedAt: string })[]>;
+  /** The changed files of each repo's branch, by path. Read on each request too. */
+  files?: Record<string, string[]>;
 }
 
-export function fakeGitHub({ repoFiles = {}, unchanged = [], pulls = {} }: FakeGitHubOptions = {}) {
+export function fakeGitHub({
+  repoFiles = {},
+  unchanged = [],
+  pulls = {},
+  files = {},
+}: FakeGitHubOptions = {}) {
   const issues: FakeIssue[] = [];
   /** Every request that changes something, as `METHOD /path`. */
   const writes: string[] = [];
@@ -110,7 +120,9 @@ export function fakeGitHub({ repoFiles = {}, unchanged = [], pulls = {} }: FakeG
       behind_by: 0,
       merge_base_commit: { sha: BASE, commit: { tree: { sha: TREE } } },
       commits: ahead,
-      files: ahead.length ? [{ filename: 'src/index.ts', status: 'modified' }] : [],
+      files: ahead.length
+        ? (files[repo] ?? ['src/index.ts']).map((filename) => ({ filename, status: 'modified' }))
+        : [],
     };
   }
 
@@ -175,16 +187,21 @@ export function fakeGitHub({ repoFiles = {}, unchanged = [], pulls = {} }: FakeG
       if (route === 'pulls') {
         return [
           200,
-          (pulls[repo] ?? []).map((title, index) => ({
-            number: index + 1,
-            title,
-            html_url: `https://github.com/acme/${repo}/pull/${index + 1}`,
-            user: { login: 'ada' },
-            labels: [],
-            merge_commit_sha: BASE,
-            merged_at: new Date().toISOString(),
-            updated_at: new Date().toISOString(),
-          })),
+          (pulls[repo] ?? []).map((pull, index) => {
+            const now = new Date().toISOString();
+            const { number, title, mergedAt } =
+              typeof pull === 'string' ? { number: index + 1, title: pull, mergedAt: now } : pull;
+            return {
+              number,
+              title,
+              html_url: `https://github.com/acme/${repo}/pull/${number}`,
+              user: { login: 'ada' },
+              labels: [],
+              merge_commit_sha: BASE,
+              merged_at: mergedAt,
+              updated_at: mergedAt,
+            };
+          }),
         ];
       }
     }

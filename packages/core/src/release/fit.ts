@@ -21,19 +21,36 @@ export function largest(max: number, build: (n: number) => string): string {
   return build(fits);
 }
 
+type TestingRepo = TestingView['repos'][number];
+type PrechecksRepo = PrechecksView['repos'][number];
+
+/** The repo listing at most `limit` pull requests, and saying how many are left out. */
+export function limitPrs(repo: TestingRepo, limit: number, compareUrl?: string): TestingRepo {
+  const hidden = repo.prs.length - limit;
+  if (hidden <= 0) return repo;
+  const count = `${hidden} more pull request${hidden === 1 ? '' : 's'}`;
+  const more = `…and ${count}; see the compare link${compareUrl ? `: ${compareUrl}` : ''}`;
+  return { ...repo, prs: repo.prs.slice(0, limit), more };
+}
+
+/** The repo with summaries cut to `limit` characters. */
+export function cutSummaries(repo: PrechecksRepo, limit: number): PrechecksRepo {
+  return {
+    ...repo,
+    items: repo.items.map((item) =>
+      item.summary.length > limit
+        ? { ...item, summary: `${item.summary.slice(0, limit)}… (cut)` }
+        : item,
+    ),
+  };
+}
+
 /** The Testing body, listing as many pull requests per repo as fit. */
 export function testingBody(view: TestingView, compareUrls: Record<string, string>): string {
   const longest = Math.max(0, ...view.repos.map(({ prs }) => prs.length));
   return largest(longest, (limit) =>
     renderIssueBody('testing', {
-      repos: view.repos.map((repo) => {
-        const hidden = repo.prs.length - limit;
-        if (hidden <= 0) return repo;
-        const url = compareUrls[repo.name];
-        const count = `${hidden} more pull request${hidden === 1 ? '' : 's'}`;
-        const more = `…and ${count}; see the compare link${url ? `: ${url}` : ''}`;
-        return { ...repo, prs: repo.prs.slice(0, limit), more };
-      }),
+      repos: view.repos.map((repo) => limitPrs(repo, limit, compareUrls[repo.name])),
     }),
   );
 }
@@ -45,15 +62,6 @@ export function prechecksBody(view: PrechecksView): string {
     ...view.repos.flatMap(({ items }) => items.map(({ summary }) => summary.length)),
   );
   return largest(longest, (limit) =>
-    renderIssueBody('prechecks', {
-      repos: view.repos.map((repo) => ({
-        ...repo,
-        items: repo.items.map((item) =>
-          item.summary.length > limit
-            ? { ...item, summary: `${item.summary.slice(0, limit)}… (cut)` }
-            : item,
-        ),
-      })),
-    }),
+    renderIssueBody('prechecks', { repos: view.repos.map((repo) => cutSummaries(repo, limit)) }),
   );
 }
