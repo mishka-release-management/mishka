@@ -7,8 +7,10 @@ import {
   readSection,
   refreshRelease,
   ReleaseUsageError,
+  reviseManifest,
   syncDeploys,
   UnpostedEventsError,
+  waiveGate,
   type RefreshOptions,
 } from '../../src/index.js';
 import { limitPrs } from '../../src/release/fit.js';
@@ -145,6 +147,99 @@ describe('refreshRelease', () => {
 
     expect(isTicked(opened, 1, 'gates:uat', 'gate:uat:signoff')).toBe(false);
     expect(opened.eventsOfType('checklist.changed')).toMatchObject([{ section: 'gates:uat' }]);
+  });
+
+  describe('a manifest.revised that could not be posted', () => {
+    const loseComments = (opened: Opened) =>
+      (opened.github.failures.when = (_, path) => path.endsWith('/comments'));
+    const revisions = (opened: Opened) =>
+      opened.eventsOfType('manifest.revised').filter((e) => e.type === 'manifest.revised');
+    const compare = (old: string, sha: string) =>
+      `https://github.com/acme/api/compare/${old}...${sha}`;
+
+    /** Revises to each head in turn, losing every event. */
+    async function lose(opened: Opened, ...heads: string[]) {
+      loseComments(opened);
+      for (const head of heads) {
+        opened.github.heads['api'] = head;
+        await expect(
+          reviseManifest(opened.client, opened.config, await opened.release(), { at: LATER }),
+        ).rejects.toThrow(UnpostedEventsError);
+      }
+      opened.github.failures.when = undefined;
+    }
+
+    it('is posted by the next run, so that waivers count again', async () => {
+      const opened = await openedRelease();
+      opened.github.heads['api'] = NEW_HEAD;
+      loseComments(opened);
+      await expect(refresh(opened)).rejects.toThrow(UnpostedEventsError);
+      opened.github.failures.when = undefined;
+
+      const again = await refresh(opened);
+
+      const posted = {
+        type: 'manifest.revised',
+        rev: 2,
+        repos: [
+          {
+            repo: 'api',
+            old_sha: SHAS['api'],
+            new_sha: NEW_HEAD,
+            compare_url: compare(SHAS['api']!, NEW_HEAD),
+          },
+        ],
+        at: LATER,
+        actor: 'octocat',
+      };
+      expect(revisions(opened).slice(1)).toMatchObject([posted]);
+      expect(again.events[0]).toMatchObject(posted);
+      await waiveGate(opened.client, opened.config, await opened.release(), {
+        gate: 'cr-approved',
+        reason: 'CAB approved offline',
+        at: LATER,
+        actor: 'octocat',
+      });
+      opened.github.writes.length = 0;
+      await refresh(opened);
+      expect(opened.github.writes).toEqual([]);
+      expect(readSection(body(opened, 1), 'gates:uat')).toContain('waived');
+    });
+
+    it('is posted once for the current revision when several are missing', async () => {
+      const opened = await openedRelease();
+      await lose(opened, NEW_HEAD, NEWER_HEAD);
+
+      await refresh(opened);
+
+      expect(revisions(opened).map(({ rev }) => rev)).toEqual([1, 3]);
+      expect(revisions(opened)[1]!.repos).toEqual([
+        {
+          repo: 'api',
+          old_sha: SHAS['api'],
+          new_sha: NEWER_HEAD,
+          compare_url: compare(SHAS['api']!, NEWER_HEAD),
+        },
+      ]);
+      opened.github.writes.length = 0;
+      await refresh(opened);
+      expect(opened.github.writes).toEqual([]);
+    });
+
+    it('names every repo when the missing revisions undid one another', async () => {
+      const opened = await openedRelease();
+      await lose(opened, NEW_HEAD, SHAS['api']!);
+
+      await refresh(opened);
+
+      expect(revisions(opened)[1]).toMatchObject({ rev: 3 });
+      expect(revisions(opened)[1]!.repos).toEqual(
+        ['api', 'worker'].map((repo) => ({ repo, old_sha: SHAS[repo], new_sha: SHAS[repo] })),
+      );
+      opened.github.writes.length = 0;
+      await refresh(opened);
+      expect(opened.github.writes).toEqual([]);
+    });
   });
 
   it('records a candidate tag whose event could not be posted', async () => {

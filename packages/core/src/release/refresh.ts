@@ -11,6 +11,7 @@ import type { GitHubClient } from '../github/client.js';
 import { sectionSha } from '../render/render.js';
 import { readSection } from '../render/sections.js';
 import {
+  AuditEventV1,
   isOwner,
   readIssueEvents,
   renderEventComment,
@@ -48,7 +49,10 @@ export interface RefreshedRelease {
   superseded: string[];
   /** The release candidate tags this run created. */
   tags: CreatedTag[];
-  /** The events posted by this run, other than `manifest.revised` and `tag.created`. */
+  /**
+   * The events posted by this run, other than `tag.created` and a new revision's
+   * `manifest.revised`. One that an earlier run could not post is included.
+   */
   events: AuditEvent[];
   ignored: IgnoredComment[];
 }
@@ -73,6 +77,57 @@ async function currentManifest({ client, release }: Context): Promise<Manifest> 
   const manifest = parseManifest((await getIssue(client, ref)).body, ref);
   if (!manifest) throw new ManifestCorruptError(ref, 'the block is missing');
   return manifest;
+}
+
+/**
+ * Posts the `manifest.revised` of the manifest's revision when no trusted one records it, as
+ * after a run that wrote the revision and could not post. Until then every gate event and waiver
+ * is ignored. It is rebuilt from the record: a repo's old SHA is what the last recorded revision
+ * to name it moved it to, and only repos that differ from that are listed. When revisions that
+ * were never recorded undid one another and none differs, all are listed, as the event must name
+ * a repo.
+ */
+async function repostRevision(
+  { client, config, release, options }: Context,
+  recorded: AuditEvent[],
+): Promise<AuditEvent[]> {
+  const { at, actor } = options;
+  const { manifest } = release;
+  const revisions = recorded.filter((event) => event.type === 'manifest.revised');
+  // With none recorded, the gates take the release to be at revision 1.
+  if (manifest.rev <= Math.max(1, ...revisions.map(({ rev }) => rev))) return [];
+
+  const before = new Map<string, string>();
+  for (const { repos } of revisions) {
+    for (const { repo, new_sha } of repos) before.set(repo, new_sha);
+  }
+  const all = Object.entries(manifest.repos).map(([name, { sha }]) => {
+    const old = before.get(name) ?? null;
+    const fullName = config.repos.find((repo) => repo.name === name)?.repo;
+    return {
+      repo: name,
+      old_sha: old,
+      new_sha: sha,
+      ...(old !== null &&
+        old !== sha &&
+        fullName !== undefined && {
+          compare_url: `https://github.com/${fullName}/compare/${old}...${sha}`,
+        }),
+    };
+  });
+  const differing = all.filter(({ old_sha, new_sha }) => old_sha !== new_sha);
+
+  const event = AuditEventV1.parse({
+    v: 1,
+    type: 'manifest.revised',
+    rev: manifest.rev,
+    repos: differing.length ? differing : all,
+    at,
+    ...(actor !== undefined && { actor }),
+  });
+  const ref = { repo: release.repo, number: release.issue.number };
+  await postEvents(client, ref, [event], [renderEventComment(event)]);
+  return [event];
 }
 
 /**
@@ -193,7 +248,8 @@ async function tagCandidate(context: Context): Promise<CreatedTag[]> {
 }
 
 /**
- * Records the source branches that moved as a new manifest revision. Then, for those and for any
+ * Posts the current revision's `manifest.revised` if an earlier run could not. Records the
+ * source branches that moved as a new manifest revision. Then, for those and for any
  * repo whose sections are behind the manifest, runs the prechecks and lists the pull requests to
  * test again; renders the gates and Deploy checklists for the current SHAs; and tags the release
  * candidate. A second run right after writes nothing.
@@ -253,6 +309,9 @@ export async function refreshRelease(
   }) as [number, number, number];
 
   signal?.throwIfAborted();
+  // Before anything else: a new revision's event must not land ahead of a missing one.
+  const reposted = await repostRevision(context, recorded);
+  signal?.throwIfAborted();
   const revised = await reviseManifest(client, config, release, {
     at,
     ...(actor !== undefined && { actor }),
@@ -295,7 +354,7 @@ export async function refreshRelease(
     refreshed: stale.filter((name) => !repos.superseded.includes(name)),
     superseded: repos.superseded,
     tags,
-    events: [...repos.events, ...gates, ...deploys],
+    events: [...reposted, ...repos.events, ...gates, ...deploys],
     ignored,
   };
 }
