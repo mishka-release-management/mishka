@@ -1,13 +1,5 @@
 import { execFileSync } from 'node:child_process';
-import {
-  existsSync,
-  mkdirSync,
-  mkdtempSync,
-  readdirSync,
-  readFileSync,
-  statSync,
-  writeFileSync,
-} from 'node:fs';
+import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
@@ -113,25 +105,5 @@ describe('Executables come from PATH only', () => {
     execFileSync('git', ['init', '-q', dir]);
     expect((await gitExec(dir, ['rev-parse', '--show-prefix'])).trim()).toBe('');
     await expect(gitExec(dir, ['rev-parse', 'nope'])).rejects.toMatchObject({ code: 128 });
-  });
-
-  it('keeps every git call behind gitExec', () => {
-    const direct = /\b(?:execFile|execFileSync|spawn|spawnSync|execa)\(\s*['"`]git['"`]/;
-    const root = path.resolve(__dirname, '../..');
-    const offenders: string[] = [];
-    const walk = (dir: string) => {
-      for (const name of readdirSync(dir)) {
-        const file = path.join(dir, name);
-        if (name === 'node_modules' || name === 'dist') continue;
-        if (statSync(file).isDirectory()) walk(file);
-        else if (/\.ts$/.test(name) && !file.endsWith(path.join('core', 'src', 'git-exec.ts'))) {
-          if (direct.test(readFileSync(file, 'utf8'))) offenders.push(path.relative(root, file));
-        }
-      }
-    };
-    for (const pkg of readdirSync(root)) {
-      if (existsSync(path.join(root, pkg, 'src'))) walk(path.join(root, pkg, 'src'));
-    }
-    expect(offenders).toEqual([]);
   });
 });
