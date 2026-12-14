@@ -222,3 +222,14 @@ export {
   type CancelOperationName,
   type CancelOptions,
 } from './release/cancel.js';
+export {
+  appBotLogin,
+  appClientFromEnv,
+  appInstallationAuth,
+  appJwt,
+  appJwtAuth,
+  installationForRepo,
+  type AppClientOptions,
+  type AppCredentials,
+  type AppInstallationAuthOptions,
+} from './github/app-auth.js';

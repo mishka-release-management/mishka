@@ -19,11 +19,17 @@ export class GitHubApiError extends Error {
   readonly status: number | undefined;
   /** Set when the request failed because of a rate limit. */
   readonly rateLimit: RateLimit | undefined;
+  /** True when no answer came from GitHub, so `status` is not one it sent. */
+  readonly network: boolean;
 
-  constructor(message: string, details: { status?: number; rateLimit?: RateLimit } = {}) {
+  constructor(
+    message: string,
+    details: { status?: number; rateLimit?: RateLimit; network?: boolean } = {},
+  ) {
     super(message);
     this.status = details.status;
     this.rateLimit = details.rateLimit;
+    this.network = details.network ?? false;
   }
 }
 
@@ -46,6 +52,8 @@ export class GitHubConflictError extends GitHubApiError {
 interface OctokitFailure {
   message?: string;
   status?: number;
+  /** For a failed `fetch`: its error, whose own cause says what went wrong. */
+  cause?: { cause?: { code?: string } };
   response?: {
     headers?: Record<string, string | number | undefined>;
     data?: { errors?: { type?: string }[] };
@@ -74,7 +82,8 @@ export function toGitHubError(error: unknown, redact: (text: string) => string):
 
   const failure = (error ?? {}) as OctokitFailure;
   const rateLimit = rateLimitOf(failure);
-  let message = failure.message ?? String(error);
+  // Node leaves the message empty when every address of a host refuses; the code still says why.
+  let message = failure.message || failure.cause?.cause?.code || String(error);
   if (rateLimit) {
     const reset = rateLimit.resetAt ? `; resets at ${rateLimit.resetAt.toISOString()}` : '';
     message = `GitHub rate limit exceeded${reset}: ${message}`;
@@ -82,6 +91,8 @@ export function toGitHubError(error: unknown, redact: (text: string) => string):
 
   return new GitHubApiError(redact(message), {
     ...(failure.status === undefined ? {} : { status: failure.status }),
+    // Octokit gives a request that never got an answer the status 500.
+    ...(failure.status !== undefined && !failure.response ? { network: true } : {}),
     ...(rateLimit ? { rateLimit } : {}),
   });
 }
