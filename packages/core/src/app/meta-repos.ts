@@ -146,13 +146,13 @@ export function createMetaRepoIndex(
 /**
  * The open release of each meta repo that lists `serviceRepo`, with that meta repo's full
  * config. A meta repo with none open is skipped. One whose release or config cannot be read is
- * logged and skipped.
+ * logged and skipped, and named to `onSkip`, for a caller that must not miss one.
  */
 export async function releasesForRepo(
   client: GitHubClient,
   index: MetaRepoIndex,
   serviceRepo: string,
-  { logger = noopLogger }: { logger?: Logger } = {},
+  { logger = noopLogger, onSkip }: { logger?: Logger; onSkip?: (metaRepo: string) => void } = {},
 ): Promise<ListedRelease[]> {
   const listing = await index.metaReposListing(serviceRepo);
   const found = await Promise.all(
@@ -165,6 +165,7 @@ export async function releasesForRepo(
         if (error instanceof NoOpenReleaseError) return undefined;
         if (!skipsOnlyThisRepo(error)) throw error;
         logger.error(`Skipped the release of ${repo}: ${error.message}`);
+        onSkip?.(repo);
         return undefined;
       }
     }),

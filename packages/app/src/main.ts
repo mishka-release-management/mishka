@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 /** `mishka-app`: reads the environment and serves the App's webhooks. */
 import { appJwtAuth, createGitHubClient, type Logger } from '@mishka/core';
+import { protectionHandler } from './handlers/protection.js';
 import { pushHandler } from './handlers/push.js';
 import { workflowRunHandler } from './handlers/workflow-run.js';
 import { MAX_TIMEOUT_MS } from './deadline.js';
@@ -77,7 +78,8 @@ async function main(): Promise<void> {
     handlers: new HandlerRegistry()
       .on('workflow_run', 'completed', workflowRunHandler(runtime))
       // A push has no action.
-      .on('push', '*', pushHandler(runtime)),
+      .on('push', '*', pushHandler(runtime))
+      .on('deployment_protection_rule', 'requested', protectionHandler(runtime)),
     clientFor,
     logger,
     queue,
