@@ -22,9 +22,18 @@
 
 ### `postReleaseBackmerge(client, config, release, { at, actor })`, in `release/post-release.ts`
 
-1. For each repo with manifest status `changed`, call `compareRefs` (base `source`, head: the manifest SHA, `{ files: false }`). The SHA is contained in the source branch when `aheadBy` is 0. Otherwise the `commits` are the missing ones.
-2. If no repo drifted, return without any writes.
-3. Otherwise, through `updateIssueGuarded` on the release issue, write the `release:backmerge` section with `rerenderSection`. It's placed after the gates sections and has one manual item per drifted repo: ID `backmerge:<repo>`, text "Post-release backmerge: merge `<sha7>` (N commits) from <target> into <source>", and the shipped SHA plus the missing SHAs as its fact. The events are one `backmerge.required { repo, commits }` per drifted repo, skipped when a trusted event with the same repo and commits already exists.
+1. For each repo with manifest status `changed`, find what `source` lacks, with `compareRefs`:
+   - **On the target:** base `source`, head `target`, `{ files: false }`. A hotfix made directly on the target shows here. Manifest SHAs are source-branch heads, so comparing the SHA alone would miss it. When there are commits, compare again with files; with no files they are only merge commits and don't count (the rule of the backmerge precheck, #30).
+   - **Lost by the source:** base `source`, head the manifest SHA, `{ files: false }`. This catches a source branch that no longer contains what shipped.
+2. If no repo lacks anything, return without any writes.
+3. Otherwise, through `updateIssueGuarded` on the release issue, write the `release:backmerge` section with `rerenderSection`. It's placed after the gates sections and has one manual item per repo, however many of the two checks found something. Its commits are the union of both, each named once.
+   - ID `backmerge:<repo>`.
+   - Text "Post-release backmerge for <repo>: merge <target> into <source> (N commits)", followed by "; shipped `<sha7>` is not on <source>" when the source lost the SHA.
+   - Fact: the sorted missing SHAs.
+
+   The events are one `backmerge.required { repo, commits }` per such repo, skipped when a trusted event with the same repo and commits already exists (an identical one from `open` counts; the item is still added). An event names at most the newest 1,000 commits, so that its comment can be posted.
+
+The function also takes `bot`, the App's bot login, to trust its events. It throws if the manifest changed while it was comparing.
 
 `ReleaseView` gains an optional `backmerge: { items: (CheckboxItem & { text: string })[] }`, and the release template renders the section only when it's present.
 

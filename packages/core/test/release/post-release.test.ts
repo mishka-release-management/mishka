@@ -11,7 +11,7 @@ import {
 import { META, SHAS } from '../helpers/fake-github.js';
 import { CENTRAL, NOW, openedRelease, type Opened } from '../helpers/releases.js';
 
-const [API, WORKER] = [SHAS['api']!, SHAS['worker']!];
+const API = SHAS['api']!;
 const HOTFIX = '1'.repeat(40);
 const LATER = '2'.repeat(40);
 const SECTION = 'release:backmerge';
@@ -35,10 +35,13 @@ const tickItem = (opened: Opened, id: string) =>
     body.replace(`- [ ] <!-- mishka:item ${id}`, `- [x] <!-- mishka:item ${id}`),
   );
 
-/** A release whose api has a hotfix that develop lacks. */
-async function drifted(central = CENTRAL) {
-  const opened = await openedRelease(central);
-  opened.github.missing['api'] = [HOTFIX, API];
+const fix = (sha: string) => ({ sha, files: ['src/fix.ts'] });
+const merge = (sha: string) => ({ sha, files: [] });
+
+/** A release after which api's main has a hotfix that develop lacks. */
+async function drifted() {
+  const opened = await openedRelease();
+  opened.github.mainOnly['api'] = [fix(HOTFIX)];
   return opened;
 }
 
@@ -49,13 +52,13 @@ describe('postReleaseBackmerge', () => {
 
     const result = await detect(opened);
 
-    expect(result.missing).toEqual([{ repo: 'api', sha: API, commits: [HOTFIX, API] }]);
+    expect(result.missing).toEqual([{ repo: 'api', sha: API, commits: [HOTFIX] }]);
     expect(readSection(opened.parent.body, SECTION)).toContain('### Post-release backmerge');
     expect(items(opened)).toMatchObject([
       {
         id: 'backmerge:api',
         checked: false,
-        text: `Post-release backmerge for api: merge \`${API.slice(0, 7)}\` (2 commits) from main into develop`,
+        text: 'Post-release backmerge for api: merge main into develop (1 commit)',
       },
     ]);
     expect(required(opened)).toEqual([
@@ -63,7 +66,7 @@ describe('postReleaseBackmerge', () => {
         v: 1,
         type: 'backmerge.required',
         repo: 'api',
-        commits: [HOTFIX, API],
+        commits: [HOTFIX],
         at: NOW,
         actor: 'octocat',
       },
@@ -98,12 +101,56 @@ describe('postReleaseBackmerge', () => {
     expect(required(opened)).toHaveLength(1);
   });
 
+  it('adds nothing for merge commits that change nothing', async () => {
+    const opened = await openedRelease();
+    opened.github.mainOnly['api'] = [merge(HOTFIX)];
+
+    await expect(detect(opened)).resolves.toMatchObject({ missing: [] });
+    expect(opened.github.writes).toEqual([]);
+  });
+
+  it('counts the merge commits that come with a fix', async () => {
+    const opened = await openedRelease();
+    opened.github.mainOnly['api'] = [merge(LATER), fix(HOTFIX)];
+
+    await expect(detect(opened)).resolves.toMatchObject({
+      missing: [{ commits: [LATER, HOTFIX] }],
+    });
+  });
+
+  it('lists a shipped SHA that the source branch lost', async () => {
+    const opened = await openedRelease();
+    opened.github.missing['api'] = [API];
+
+    await detect(opened);
+
+    expect(items(opened)).toMatchObject([
+      {
+        text: `Post-release backmerge for api: merge main into develop (1 commit); shipped \`${API.slice(0, 7)}\` is not on develop`,
+      },
+    ]);
+    expect(required(opened)).toMatchObject([{ repo: 'api', commits: [API] }]);
+  });
+
+  it('makes one item when both checks find commits, naming each commit once', async () => {
+    const opened = await openedRelease();
+    opened.github.missing['api'] = [API];
+    opened.github.mainOnly['api'] = [fix(API), fix(HOTFIX)];
+
+    await detect(opened);
+
+    expect(items(opened)).toMatchObject([
+      { id: 'backmerge:api', text: expect.stringContaining('(2 commits); shipped') },
+    ]);
+    expect(required(opened)).toMatchObject([{ commits: [API, HOTFIX] }]);
+  });
+
   it('keeps ticks and notes when another repo drifts later', async () => {
     const opened = await drifted();
     await detect(opened);
     tickItem(opened, 'backmerge:api');
     opened.github.edit(1, 'ada', (body) => `${body}\nA note.\n`);
-    opened.github.missing['worker'] = [WORKER];
+    opened.github.mainOnly['worker'] = [fix(LATER)];
 
     await detect(opened);
 
@@ -123,7 +170,7 @@ describe('postReleaseBackmerge', () => {
     const opened = await drifted();
     await detect(opened);
     tickItem(opened, 'backmerge:api');
-    opened.github.missing['api'] = [HOTFIX, LATER, API];
+    opened.github.mainOnly['api'] = [fix(HOTFIX), fix(LATER)];
 
     await detect(opened);
 
@@ -136,7 +183,7 @@ describe('postReleaseBackmerge', () => {
 
   it('skips a repo that shipped unchanged', async () => {
     const opened = await openedRelease(CENTRAL, { unchanged: ['worker'] });
-    opened.github.missing['worker'] = [WORKER];
+    opened.github.mainOnly['worker'] = [fix(HOTFIX)];
 
     await expect(detect(opened)).resolves.toMatchObject({ missing: [] });
     expect(opened.github.writes).toEqual([]);
@@ -145,7 +192,7 @@ describe('postReleaseBackmerge', () => {
   it('does not believe an event from someone who is not trusted', async () => {
     const opened = await drifted();
     opened.comment(
-      { v: 1, type: 'backmerge.required', repo: 'api', commits: [HOTFIX, API], at: NOW },
+      { v: 1, type: 'backmerge.required', repo: 'api', commits: [HOTFIX], at: NOW },
       'mallory',
     );
 
@@ -158,7 +205,7 @@ describe('postReleaseBackmerge', () => {
   it("believes the App bot's event", async () => {
     const opened = await drifted();
     opened.comment(
-      { v: 1, type: 'backmerge.required', repo: 'api', commits: [HOTFIX, API], at: NOW },
+      { v: 1, type: 'backmerge.required', repo: 'api', commits: [HOTFIX], at: NOW },
       'mishka[bot]',
     );
 
@@ -194,7 +241,7 @@ describe('postReleaseBackmerge', () => {
   it('names a very long list of commits in a comment GitHub accepts', async () => {
     const opened = await openedRelease();
     const commits = Array.from({ length: 2000 }, (_, i) => i.toString(16).padStart(40, '0'));
-    opened.github.missing['api'] = commits;
+    opened.github.mainOnly['api'] = commits.map(fix);
 
     const result = await detect(opened);
     await detect(opened);

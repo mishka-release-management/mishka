@@ -54,6 +54,11 @@ export function fakeGitHub({ repoFiles = {}, unchanged = [], pulls = {} }: FakeG
   const heads: Record<string, string> = { ...SHAS };
   /** The commits each repo's compared SHA has that develop lacks, oldest first. */
   const missing: Record<string, string[]> = {};
+  /**
+   * The commits on each repo's main that develop lacks, oldest first. A merge commit that
+   * changes nothing has no files.
+   */
+  const mainOnly: Record<string, { sha: string; files: string[] }[]> = {};
   const runs: FakeRun[] = [];
   /** Each service repo's tags, by repo name and then tag name. */
   const tags: Record<string, Record<string, string>> = {};
@@ -106,14 +111,22 @@ export function fakeGitHub({ repoFiles = {}, unchanged = [], pulls = {} }: FakeG
 
   function compare(repo: string, basehead: string) {
     const [base, head = ''] = basehead.split('...');
-    const beyondMain = head !== 'main' && !unchanged.includes(repo) ? [commit(head)] : [];
-    const ahead = base === 'develop' ? (missing[repo] ?? []).map(commit) : beyondMain;
+    const beyondMain = head !== 'main' && !unchanged.includes(repo) ? [head] : [];
+    const onMain = mainOnly[repo] ?? [];
+    let shas = beyondMain;
+    let files = beyondMain.length ? ['src/index.ts'] : [];
+    if (base === 'develop' && head === 'main') {
+      shas = onMain.map(({ sha }) => sha);
+      files = [...new Set(onMain.flatMap((made) => made.files))];
+    } else if (base === 'develop') {
+      shas = missing[repo] ?? [];
+    }
     return {
-      ahead_by: ahead.length,
+      ahead_by: shas.length,
       behind_by: 0,
       merge_base_commit: { sha: BASE, commit: { tree: { sha: TREE } } },
-      commits: ahead,
-      files: ahead.length ? [{ filename: 'src/index.ts', status: 'modified' }] : [],
+      commits: shas.map(commit),
+      files: files.map((filename) => ({ filename, status: 'modified' })),
     };
   }
 
@@ -264,5 +277,5 @@ export function fakeGitHub({ repoFiles = {}, unchanged = [], pulls = {} }: FakeG
 
   const titled = (title: string) => issues.filter((issue) => issue.title === title);
 
-  return { fetch, issues, writes, failures, heads, missing, runs, tags, titled, edit };
+  return { fetch, issues, writes, failures, heads, missing, mainOnly, runs, tags, titled, edit };
 }

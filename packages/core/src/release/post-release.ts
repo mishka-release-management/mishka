@@ -1,6 +1,6 @@
 /**
- * After a release, a fix that shipped without being on its source branch has to flow back, or
- * the next release undoes it.
+ * After a release, a fix that is on a target branch and not on its source branch has to flow
+ * back, or the next release undoes it.
  */
 import type { CentralConfig } from '../config/schema/v1.js';
 import { gatesSectionId } from '../gates/model.js';
@@ -39,7 +39,7 @@ export interface MissingBackmerge {
   repo: string;
   /** The shipped SHA. */
   sha: string;
-  /** SHAs of the commits the source branch lacks, oldest first. */
+  /** SHAs of the commits the source branch lacks: the shipped ones, then the target's others. */
   commits: string[];
 }
 
@@ -50,10 +50,28 @@ export interface PostReleaseBackmerge {
 }
 
 /**
- * Checks that each changed repo's source branch contains the SHA the release shipped. For those
- * that do not, writes one manual item each in the release issue's backmerge section, and posts
- * one `backmerge.required` per repo, unless the same one is already recorded. When every source
- * branch contains its SHA, nothing is written.
+ * What the source branch lacks. `shipped` is what the shipped SHA has that the source branch
+ * lost. `target` is what the target branch has, such as a hotfix made on it directly; merge
+ * commits that change nothing are not counted.
+ */
+async function lackedBySource(
+  client: GitHubClient,
+  { repo, source, target, sha }: { repo: string; source: string; target: string; sha: string },
+): Promise<{ shipped: string[]; target: string[] }> {
+  const shipped = await compareRefs(client, { repo, base: source, head: sha }, { files: false });
+  const onTarget = { repo, base: source, head: target };
+  let ahead = await compareRefs(client, onTarget, { files: false });
+  // The files are read only when there are commits to judge.
+  if (ahead.commits.length) ahead = await compareRefs(client, onTarget);
+  const shas = (commits: typeof ahead.commits) => commits.map((commit) => commit.sha);
+  return { shipped: shas(shipped.commits), target: ahead.files.length ? shas(ahead.commits) : [] };
+}
+
+/**
+ * Checks, for each changed repo, that the source branch contains the SHA the release shipped and
+ * has what the target branch has. For each repo where it does not, writes one manual item in the
+ * release issue's backmerge section and posts one `backmerge.required`, unless the same one is
+ * already recorded. When no source branch lacks anything, nothing is written.
  *
  * @throws GitHubApiError when a repo cannot be compared; nothing is written.
  * @throws ReleaseUsageError when the manifest changed while this was running.
@@ -69,22 +87,21 @@ export async function postReleaseBackmerge(
   const items: { id: string; fact: string; text: string }[] = [];
 
   for (const { name, repo, source, target, sha } of changedRepos(config, release.manifest)) {
-    // What the shipped SHA has that the source branch does not.
-    const { commits } = await compareRefs(
-      client,
-      { repo, base: source, head: sha },
-      { files: false },
-    );
+    const lacked = await lackedBySource(client, { repo, source, target, sha });
+    const commits = [...new Set([...lacked.shipped, ...lacked.target])];
     if (!commits.length) continue;
 
-    const shas = commits.map((commit) => commit.sha);
-    missing.push({ repo: name, sha, commits: shas });
-    const count = `${shas.length} commit${shas.length === 1 ? '' : 's'}`;
+    missing.push({ repo: name, sha, commits });
+    const count = `${commits.length} commit${commits.length === 1 ? '' : 's'}`;
+    // Merging the target may not bring this one back, so it is named.
+    const lost = lacked.shipped.length
+      ? `; shipped \`${sha.slice(0, 7)}\` is not on ${source}`
+      : '';
     items.push({
       id: `backmerge:${name}`,
       // Another missing commit unticks the box.
-      fact: [sha, ...shas].join(','),
-      text: `Post-release backmerge for ${name}: merge \`${sha.slice(0, 7)}\` (${count}) from ${target} into ${source}`,
+      fact: [...commits].sort().join(','),
+      text: `Post-release backmerge for ${name}: merge ${target} into ${source} (${count})${lost}`,
     });
   }
   if (!missing.length) return { missing, ignored: [] };
