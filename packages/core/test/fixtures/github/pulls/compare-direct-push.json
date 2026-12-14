@@ -1,0 +1,110 @@
+{
+  "status": 200,
+  "headers": {
+    "content-type": "application/json; charset=utf-8",
+    "x-ratelimit-remaining": "4999"
+  },
+  "body": {
+    "status": "ahead",
+    "ahead_by": 2,
+    "behind_by": 0,
+    "total_commits": 2,
+    "base_commit": {
+      "sha": "01f561ac4ab15d6a23a57976bba4dbcc423b9cbb",
+      "commit": {
+        "message": "Release 1.3.0",
+        "author": {
+          "name": "Mona Octocat",
+          "email": "octocat@example.com",
+          "date": "2026-12-01T10:00:00Z"
+        },
+        "tree": {
+          "sha": "cd7c8815b1e795deb11eda022c190165e26796bc"
+        }
+      },
+      "author": {
+        "login": "octocat",
+        "id": 1
+      },
+      "parents": [
+        {
+          "sha": "51de2b835bd35a67eb32dbcd3d77d4b96e5aa39d"
+        }
+      ]
+    },
+    "merge_base_commit": {
+      "sha": "01f561ac4ab15d6a23a57976bba4dbcc423b9cbb",
+      "commit": {
+        "message": "Release 1.3.0",
+        "author": {
+          "name": "Mona Octocat",
+          "email": "octocat@example.com",
+          "date": "2026-12-01T10:00:00Z"
+        },
+        "tree": {
+          "sha": "cd7c8815b1e795deb11eda022c190165e26796bc"
+        }
+      },
+      "author": {
+        "login": "octocat",
+        "id": 1
+      },
+      "parents": [
+        {
+          "sha": "51de2b835bd35a67eb32dbcd3d77d4b96e5aa39d"
+        }
+      ]
+    },
+    "commits": [
+      {
+        "sha": "7dc74e9d584010104c12bad5afe8a8dc42e521b8",
+        "commit": {
+          "message": "Add invoices table (#12)",
+          "author": {
+            "name": "Mona Octocat",
+            "email": "octocat@example.com",
+            "date": "2026-12-01T10:00:00Z"
+          },
+          "tree": {
+            "sha": "a3d19ec3d8c61d45f464875250d56d329c04689e"
+          }
+        },
+        "author": {
+          "login": "octocat",
+          "id": 1
+        },
+        "parents": [
+          {
+            "sha": "01f561ac4ab15d6a23a57976bba4dbcc423b9cbb"
+          }
+        ]
+      },
+      {
+        "sha": "bd9c0e56a8ca6101af4a111e1c30acee0fe04827",
+        "commit": {
+          "message": "Bump timeout\n\nPushed straight to develop.",
+          "author": {
+            "name": "Mona Octocat",
+            "email": "octocat@example.com",
+            "date": "2026-12-01T10:00:00Z"
+          },
+          "tree": {
+            "sha": "627b12c45db3e7e40c7ecab7ab46cfc19176945b"
+          }
+        },
+        "author": null,
+        "parents": [
+          {
+            "sha": "7dc74e9d584010104c12bad5afe8a8dc42e521b8"
+          }
+        ]
+      }
+    ],
+    "files": [
+      {
+        "filename": "src/billing.ts",
+        "status": "modified"
+      }
+    ]
+  }
+}

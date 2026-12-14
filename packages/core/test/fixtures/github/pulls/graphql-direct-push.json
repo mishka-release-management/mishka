@@ -1,0 +1,59 @@
+{
+  "status": 200,
+  "headers": {
+    "content-type": "application/json; charset=utf-8",
+    "x-ratelimit-remaining": "4999"
+  },
+  "body": {
+    "data": {
+      "repository": {
+        "c0": {
+          "associatedPullRequests": {
+            "pageInfo": {
+              "hasNextPage": false,
+              "endCursor": null
+            },
+            "nodes": [
+              {
+                "number": 12,
+                "title": "Add invoices table",
+                "url": "https://github.com/acme/api/pull/12",
+                "author": {
+                  "login": "octocat"
+                },
+                "labels": {
+                  "pageInfo": {
+                    "hasNextPage": false
+                  },
+                  "nodes": [
+                    {
+                      "name": "feature"
+                    },
+                    {
+                      "name": "db"
+                    }
+                  ]
+                },
+                "mergeCommit": {
+                  "oid": "7dc74e9d584010104c12bad5afe8a8dc42e521b8"
+                },
+                "mergedAt": "2026-12-02T09:00:00Z",
+                "baseRefName": "develop",
+                "merged": true
+              }
+            ]
+          }
+        },
+        "c1": {
+          "associatedPullRequests": {
+            "pageInfo": {
+              "hasNextPage": false,
+              "endCursor": null
+            },
+            "nodes": []
+          }
+        }
+      }
+    }
+  }
+}
