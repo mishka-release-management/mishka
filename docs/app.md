@@ -1,6 +1,6 @@
 # Running the Mishka App service
 
-The service receives your GitHub App's webhooks: it refreshes release issues, records deploys and answers deployment protection rules, all as the App's bot. You host it yourself, from the `Dockerfile` at the root of this repository. No image is published yet.
+The service receives your GitHub App's webhooks: it refreshes release issues, records passed gates and deploys, and answers deployment protection rules, all as the App's bot. You host it yourself, from the `Dockerfile` at the root of this repository. No image is published yet.
 
 ## Before you start
 
@@ -71,7 +71,7 @@ On SIGTERM or SIGINT the service stops the reconcile, answers new deliveries and
 
 Give it longer than that before it is killed. Docker waits only 10 seconds by default, hence `--stop-timeout 30` above (`stop_grace_period: 30s` in Compose). Kubernetes waits 30 seconds by default.
 
-**GitHub does not send a failed delivery again by itself.** A delivery that arrives while the service is stopping or down stays failed until you redeliver it, in the App's settings under **Advanced > Recent Deliveries**. The scheduled reconcile catches up on missed pushes and deploy runs, but it does not answer a protection rule request: that deploy job stays waiting until the delivery is redelivered or the job is run again.
+**GitHub does not send a failed delivery again by itself.** A delivery that arrives while the service is stopping or down stays failed until you redeliver it, in the App's settings under **Advanced > Recent Deliveries**. The scheduled reconcile catches up on missed pushes, deploy runs and ticked boxes, but it does not answer a protection rule request: that deploy job stays waiting until the delivery is redelivered or the job is run again.
 
 ## Behind a reverse proxy
 
