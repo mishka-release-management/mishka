@@ -8,11 +8,16 @@ import type { GitHubClient } from './client.js';
 import { GitHubApiError } from './errors.js';
 
 export type Permission =
-  'Issues: write' | 'Contents: read' | 'Contents: write' | 'Pull requests: read' | 'Actions: read';
+  | 'Issues: write'
+  | 'Contents: read'
+  | 'Contents: write'
+  | 'Pull requests: read'
+  | 'Actions: read'
+  | 'Deployments: read';
 
 export const REQUIRED_PERMISSIONS: Readonly<Record<'meta' | 'service', readonly Permission[]>> = {
   meta: ['Issues: write', 'Contents: read'],
-  service: ['Contents: write', 'Pull requests: read', 'Actions: read'],
+  service: ['Contents: write', 'Pull requests: read', 'Actions: read', 'Deployments: read'],
 };
 
 export interface PermissionCheck {
@@ -69,6 +74,7 @@ const PROBES: Record<Permission, Probe> = {
   'Pull requests: read': (client, at) => client.rest.pulls.list({ ...at, per_page: 1 }),
   'Actions: read': (client, at) =>
     client.rest.actions.listWorkflowRunsForRepo({ ...at, per_page: 1 }),
+  'Deployments: read': (client, at) => client.rest.repos.listDeployments({ ...at, per_page: 1 }),
 };
 
 /** A 403 or 404 that is GitHub's answer about access, not a rate limit. */
@@ -93,7 +99,9 @@ async function probe(
     }
     const { status, message } = error;
     if (status === 401) throw error;
-    if (status === 403) return { permission, status: 'missing' };
+    // The repository itself was just read, so a 404 for its deployments is a refusal too.
+    const hidden = status === 404 && permission === 'Deployments: read';
+    if (status === 403 || hidden) return { permission, status: 'missing' };
     // An empty repository has no contents to return, but the token was let in to ask.
     const empty = status === 404 && /repository is empty/i.test(message);
     if ((writes && status === 422) || empty) return { permission, status: 'ok' };
