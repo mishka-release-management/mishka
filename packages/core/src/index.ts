@@ -97,3 +97,12 @@ export { listWorkflowRuns } from './github/adapters/runs.js';
 export type { WorkflowRun } from './github/adapters/runs.js';
 export { compareRefs } from './github/adapters/compare.js';
 export type { ChangedFile, ComparedCommit, Comparison } from './github/adapters/compare.js';
+export { listOpenIssues } from './github/adapters/issues.js';
+export { AUDIT_EVENT_TYPES, eventText } from './state/events.js';
+export { findOpenRelease, NoOpenReleaseError, type OpenRelease } from './release/find.js';
+export {
+  releaseStatus,
+  releaseStatusJsonSchemas,
+  ReleaseStatusV1,
+  type ReleaseStatus,
+} from './release/status.js';

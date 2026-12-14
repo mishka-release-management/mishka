@@ -1,0 +1,30 @@
+version: 1
+environments:
+  - name: uat
+    gates:
+      - type: signoff
+        approvers: ['@blaise']
+      - type: command
+        id: smoke
+        run: smoke.sh
+        label: Smoke tests
+  - name: prod
+    gates:
+      - type: signoff
+        approvers: ['@blaise', '@po-handle']
+      - type: command
+        id: cr-approved
+        run: check_cr.sh
+        label: CR approved
+repos:
+  - name: api
+    repo: acme/api
+    source: develop
+    target: main
+  - name: worker
+    repo: acme/worker
+    source: develop
+    target: main
+deploy_order:
+  - api
+  - worker
