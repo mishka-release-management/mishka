@@ -1,6 +1,7 @@
 export { withDeadline } from './deadline.js';
 export { DeliveryLog, type DeliveryLogOptions } from './deliveries.js';
 export { releaseKey, ReleaseQueue } from './queue.js';
+export { protectionHandler } from './handlers/protection.js';
 export { pushHandler } from './handlers/push.js';
 export { workflowRunHandler } from './handlers/workflow-run.js';
 export {
