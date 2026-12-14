@@ -5,9 +5,9 @@
  */
 import type { CentralConfig } from '../config/schema/v1.js';
 import { postComment } from '../github/adapters/issues.js';
-import { createTag, taggedCommit } from '../github/adapters/tags.js';
+import { createTag, TagConflictError, taggedCommit } from '../github/adapters/tags.js';
 import type { GitHubClient } from '../github/client.js';
-import { readIssueEvents, renderEventComment, trustFrom } from '../state/events.js';
+import { renderEventComment } from '../state/events.js';
 import type { Manifest } from '../state/manifest.js';
 import type { OpenRelease } from './find.js';
 
@@ -18,8 +18,6 @@ export interface TagOptions {
   at: string;
   /** Login of who is tagging. */
   actor?: string;
-  /** The App's bot login, in App mode, whose events `tagRevision` then trusts. */
-  bot?: string;
 }
 
 export interface CreatedTag {
@@ -104,13 +102,12 @@ export async function tagShipped(
 }
 
 /**
- * When `release.rc_tags` is on, tags the repos that revision `manifest.rev` moved with
- * `<id>-rc.<rev>`. Which repos moved is read from the revision's `manifest.revised` event, so
- * that event must be posted first. A repo that did not move keeps its earlier candidate tag.
+ * When `release.rc_tags` is on, tags every changed repo with `<id>-rc.<rev>` at its SHA in
+ * `manifest`, whether or not this revision moved it, so that one candidate name stands for the
+ * whole release candidate.
  *
  * @returns the tags that were created.
- * @throws TagConflictError as `tagShipped` does.
- * @throws Error when the release issue has no `manifest.revised` for the revision.
+ * @throws TagConflictError as `tagShipped` does, saying what to do about the stray tag.
  */
 export async function tagRevision(
   client: GitHubClient,
@@ -120,22 +117,15 @@ export async function tagRevision(
   options: TagOptions,
 ): Promise<CreatedTag[]> {
   if (!config.release.rc_tags) return [];
-  const issue = { repo: release.repo, number: release.issue.number };
-  const { bot } = options;
-  const trust = trustFrom(config, bot === undefined ? {} : { bot });
-  const { events } = await readIssueEvents(client, issue, trust);
-  const revisions = events.flatMap(({ event }) =>
-    event.type === 'manifest.revised' && event.rev === manifest.rev ? [event] : [],
-  );
-  if (!revisions.length) {
-    throw new Error(`The release issue has no manifest.revised for revision ${manifest.rev}`);
-  }
-  const moved = new Set(
-    revisions.flatMap(({ repos }) =>
-      repos.flatMap(({ repo, old_sha, new_sha }) => (old_sha === new_sha ? [] : [repo])),
-    ),
-  );
-  const repos = changedRepos(config, manifest).filter(({ name }) => moved.has(name));
+  const repos = changedRepos(config, manifest);
   const tag = releaseTagName(config, release.version, manifest.rev);
-  return tagRepos(client, repos, tag, release, options);
+  try {
+    return await tagRepos(client, repos, tag, release, options);
+  } catch (error) {
+    if (!(error instanceof TagConflictError)) throw error;
+    // A candidate tag on another commit is left over from an earlier use of the version.
+    const { repo, existingSha, requestedSha } = error;
+    const advice = 'Choose a new version, or delete the stray tag on purpose';
+    throw new TagConflictError({ repo, tag, existingSha, requestedSha, advice });
+  }
 }

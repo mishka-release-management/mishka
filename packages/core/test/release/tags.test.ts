@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   releaseTagName,
+  reviseManifest,
   TagConflictError,
   tagRevision,
   tagShipped,
@@ -103,22 +104,11 @@ describe('Release tags', () => {
 });
 
 describe('Release candidate tags', () => {
-  /** Records revision `rev` as moving these repos, and tags it. */
-  async function revise(opened: Opened, rev: number, moved: Record<string, string>) {
+  /** Moves these repos' source branches, revises the manifest and tags the revision. */
+  async function revise(opened: Opened, moved: Record<string, string>) {
+    Object.assign(opened.github.heads, moved);
     const release = await opened.release();
-    const manifest: Manifest = { ...release.manifest, rev, repos: { ...release.manifest.repos } };
-    for (const [name, sha] of Object.entries(moved)) manifest.repos[name] = changed(sha);
-    opened.comment({
-      v: 1,
-      type: 'manifest.revised',
-      rev,
-      repos: Object.entries(moved).map(([repo, sha]) => ({
-        repo,
-        old_sha: release.manifest.repos[repo]!.sha,
-        new_sha: sha,
-      })),
-      at: NOW,
-    });
+    const { manifest } = await reviseManifest(opened.client, opened.config, release, OPTIONS);
     return tagRevision(opened.client, opened.config, release, manifest, OPTIONS);
   }
 
@@ -126,8 +116,8 @@ describe('Release candidate tags', () => {
     // Opening tags revision 1.
     const opened = await openedRelease(RC);
 
-    await revise(opened, 2, { api: DEF });
-    await revise(opened, 3, { api: OTHER, worker: DEF });
+    await revise(opened, { api: DEF });
+    await revise(opened, { api: OTHER, worker: DEF });
 
     expect(opened.github.tags).toEqual({
       api: {
@@ -135,30 +125,34 @@ describe('Release candidate tags', () => {
         'rel/1.4.0-rc.2': DEF,
         'rel/1.4.0-rc.3': OTHER,
       },
-      // It did not move in revision 2, so its revision 1 tag still stands for it.
-      worker: { 'rel/1.4.0-rc.1': SHAS['worker'], 'rel/1.4.0-rc.3': DEF },
+      worker: {
+        'rel/1.4.0-rc.1': SHAS['worker'],
+        // It did not move in revision 2, and is part of that candidate all the same.
+        'rel/1.4.0-rc.2': SHAS['worker'],
+        'rel/1.4.0-rc.3': DEF,
+      },
     });
-    expect(tagged(opened)).toHaveLength(5);
+    expect(tagged(opened)).toHaveLength(6);
   });
 
   it('does nothing when rc_tags is off', async () => {
     const opened = await openedRelease();
 
-    const created = await revise(opened, 2, { api: DEF });
+    const created = await revise(opened, { api: DEF });
 
     expect(created).toEqual([]);
     expect(opened.github.tags).toEqual({});
-    expect(opened.github.writes).toEqual([]);
+    expect(tagged(opened)).toEqual([]);
   });
 
-  it('refuses a revision that the release issue has not recorded', async () => {
+  it('says to choose a new version when a candidate tag is stray', async () => {
     const opened = await openedRelease(RC);
-    const release = await opened.release();
-    opened.github.writes.length = 0;
+    opened.github.tags['api']!['rel/1.4.0-rc.2'] = OTHER;
 
-    await expect(
-      tagRevision(opened.client, opened.config, release, { ...release.manifest, rev: 2 }, OPTIONS),
-    ).rejects.toThrow('no manifest.revised for revision 2');
-    expect(opened.github.writes).toEqual([]);
+    const call = revise(opened, { api: DEF });
+
+    await expect(call).rejects.toThrow(TagConflictError);
+    await expect(call).rejects.toThrow('Choose a new version, or delete the stray tag on purpose');
+    expect(opened.github.tags['api']!['rel/1.4.0-rc.2']).toBe(OTHER);
   });
 });

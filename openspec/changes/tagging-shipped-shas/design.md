@@ -22,7 +22,7 @@ Already in develop: `findOpenRelease` (#49); trusted `readIssueEvents` and `requ
 
 - `releaseTagName(config, version, rev?)`: `release.id` with `{version}` replaced, plus `-rc.<rev>` when `rev` is given.
 - `tagShipped(client, config, release, { at, actor })`: for each repo whose manifest status is `changed`, in config order, call `createTag` with the final tag. Collect a `tag.created` `{ repo, tag, sha }` for each tag created and post them in order. A `TagConflictError` stops the run; tags already created keep their events, which are posted before the error is rethrown.
-- `tagRevision(client, config, release, manifest, { at, actor })`: does nothing unless `release.rc_tags`. Otherwise it does the same for `-rc.<manifest.rev>`, but only for repos whose SHA changed in this revision. Repos that didn't move keep their previous RC tag as the record.
+- `tagRevision(client, config, release, manifest, { at, actor })`: does nothing unless `release.rc_tags`. Otherwise it does the same for `-rc.<manifest.rev>`: every repo whose manifest status is `changed` is tagged at its SHA in that revision, including repos the revision didn't move, so `rc.N` names the whole release candidate. A `TagConflictError` here also says to choose a new version, or to delete the stray tag on purpose.
 
 Events are posted with `postComment` and `renderEventComment`, after the tags.
 
