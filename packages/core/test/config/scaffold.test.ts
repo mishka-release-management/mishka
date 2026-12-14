@@ -15,10 +15,11 @@ const repos = [
 
 describe('renderCentralConfig', () => {
   it('renders two repos into a version 1 config that parses', () => {
-    const text = renderCentralConfig({ repos, approver: '@octocat' });
+    const text = renderCentralConfig({ repos, approver: '@octocat', owner: '@octocat' });
 
     expect(parseCentralConfig(text)).toMatchObject({
       version: 1,
+      release: { owners: ['@octocat'] },
       environments: [
         { name: 'uat', gates: [{ type: 'signoff', approvers: ['@octocat'] }] },
         { name: 'prod', gates: [{ type: 'signoff', approvers: ['@octocat'] }] },
@@ -31,7 +32,7 @@ describe('renderCentralConfig', () => {
   });
 
   it('shows a commented precheck example that parses once uncommented', () => {
-    const text = renderCentralConfig({ repos, approver: '@octocat' });
+    const text = renderCentralConfig({ repos, approver: '@octocat', owner: '@octocat' });
 
     expect(parseCentralConfig(text)).not.toHaveProperty('prechecks');
     const uncommented = text.slice(text.indexOf('# prechecks:')).replace(/^# /gm, '');
@@ -44,6 +45,7 @@ describe('renderCentralConfig', () => {
     const text = renderCentralConfig({ repos });
 
     expect(text).toContain('# Replace @your-handle');
+    expect(parseCentralConfig(text).release.owners).toEqual(['@your-handle']);
     expect(parseCentralConfig(text).environments[0]?.gates?.[0]).toMatchObject({
       approvers: ['@your-handle'],
     });

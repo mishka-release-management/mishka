@@ -126,18 +126,20 @@ export function createRuntime({
     return index;
   }
 
+  function botLogin(): Promise<string> {
+    if (!bot) {
+      bot = appBotLogin(jwtClient);
+      bot.catch(() => (bot = undefined));
+    }
+    return bot;
+  }
+
   return {
     hooks,
     indexFor,
     // Dropped rather than told to refresh: it may not have been created yet.
     invalidate: (installationId) => void indexes.delete(installationId),
-    botLogin() {
-      if (!bot) {
-        bot = appBotLogin(jwtClient);
-        bot.catch(() => (bot = undefined));
-      }
-      return bot;
-    },
+    botLogin,
     async releasesFor(installationId, serviceRepo, onSkip) {
       const [client, index] = await Promise.all([
         clientFor(installationId),
@@ -165,6 +167,14 @@ export function createRuntime({
       const sha = await getDefaultBranchHead(client, metaRepo);
       const reader = createGitHubConfigReader(client, { repo: metaRepo, ref: sha });
       const { config } = await loadConfig(reader);
+      const configured = config.release.bot;
+      if (configured !== undefined) {
+        // Once per load: the CLI would trust a login this App never posts as.
+        const own = await botLogin().catch(() => undefined);
+        if (own !== undefined && own.toLowerCase() !== configured.toLowerCase()) {
+          logger.warn(`${key}: release.bot is ${configured}, but this App posts as ${own}`);
+        }
+      }
       return { config, release, sha };
     },
     now,
