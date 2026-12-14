@@ -22,6 +22,9 @@ export class ConfigError extends Error {
   }
 }
 
+/** There is no `mishka.yml`, as opposed to one that is wrong. */
+export class ConfigNotFoundError extends ConfigError {}
+
 /** Every repo file that failed to parse, so all of them can be fixed in one pass. */
 export class ConfigLoadError extends Error {
   override readonly name = 'ConfigLoadError';

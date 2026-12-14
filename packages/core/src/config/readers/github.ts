@@ -1,6 +1,6 @@
 import type { GitHubClient } from '../../github/client.js';
 import { GitHubApiError } from '../../github/errors.js';
-import { ConfigError } from '../errors.js';
+import { ConfigError, ConfigNotFoundError } from '../errors.js';
 import type { ConfigReader, ConfigSource } from './reader.js';
 
 /** The repo that holds `mishka.yml`. */
@@ -58,7 +58,7 @@ export function createGitHubConfigReader(
       const source = await read(meta.repo, 'mishka.yml', meta.ref);
       if (!source) {
         const file = label(meta.repo, 'mishka.yml', meta.ref);
-        throw new ConfigError(file, [{ path: '', message: 'File not found' }]);
+        throw new ConfigNotFoundError(file, [{ path: '', message: 'File not found' }]);
       }
       return source;
     },

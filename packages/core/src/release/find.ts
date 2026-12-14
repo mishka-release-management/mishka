@@ -19,12 +19,15 @@ export class NoOpenReleaseError extends Error {
   override readonly name = 'NoOpenReleaseError';
 }
 
+/** More than one release matches, so none of them can be picked. */
+export class AmbiguousReleaseError extends Error {}
+
 /**
  * The open issue labelled `release` whose body holds a manifest and whose title is
  * "Release <version>". With `version`, only that release counts.
  *
  * @throws NoOpenReleaseError when none matches.
- * @throws Error naming each candidate when more than one does.
+ * @throws AmbiguousReleaseError naming each candidate when more than one does.
  * @throws ManifestCorruptError when a labelled issue's manifest block is damaged.
  */
 export async function findOpenRelease(
@@ -58,5 +61,7 @@ export async function findOpenRelease(
     version === undefined && new Set(matches.map((release) => release.version)).size > 1
       ? 'Pick one with --version'
       : 'Close the duplicates';
-  throw new Error(`More than one release is open in ${metaRepo}: ${names.join(', ')}. ${advice}.`);
+  throw new AmbiguousReleaseError(
+    `More than one release is open in ${metaRepo}: ${names.join(', ')}. ${advice}.`,
+  );
 }
