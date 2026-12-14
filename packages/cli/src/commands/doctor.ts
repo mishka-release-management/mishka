@@ -114,7 +114,10 @@ export async function doctor(options: DoctorOptions, context: CliContext): Promi
   if (options.app) {
     const jwtClient = await context.appGithub(await appCredentials(context));
     const repos = [metaRepo, ...config.repos.map(({ repo }) => repo)];
-    report = await checkAppInstallations(jwtClient, repos);
+    const teams = config.environments.some(({ gates = [] }) =>
+      gates.some((gate) => gate.type === 'signoff' && gate.approvers.some((a) => a.includes('/'))),
+    );
+    report = await checkAppInstallations(jwtClient, repos, { teams });
   } else {
     report = await checkPermissions(await context.github(), config, { metaRepo });
   }

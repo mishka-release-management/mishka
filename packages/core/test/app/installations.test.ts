@@ -9,6 +9,7 @@ const REPOS = ['acme/demo-meta', 'acme/demo-api', 'acme/demo-worker'];
 async function check(
   answers: Parameters<typeof installationsFetch>[0],
   repos: readonly string[] = REPOS,
+  options: { teams?: boolean } = {},
 ) {
   const fake = installationsFetch(answers);
   const client = await createGitHubClient({
@@ -16,7 +17,7 @@ async function check(
     fetch: fake.fetch,
     throttle: false,
   });
-  return { report: await checkAppInstallations(client, repos), requests: fake.requests };
+  return { report: await checkAppInstallations(client, repos, options), requests: fake.requests };
 }
 
 const healthy = () => Object.fromEntries(REPOS.map((repo) => [repo, complete()]));
@@ -24,6 +25,23 @@ const healthy = () => Object.fromEntries(REPOS.map((repo) => [repo, complete()])
 const fine = { installed: true, suspended: false, missingPermissions: [], missingEvents: [] };
 
 describe('checkAppInstallations', () => {
+  it('needs the members permission only when a team approves', async () => {
+    const older = Object.fromEntries(
+      REPOS.map((repo) => {
+        const answer = complete();
+        delete answer.permissions['members'];
+        return [repo, answer];
+      }),
+    );
+
+    expect((await check(older)).report.ok).toBe(true);
+    const { report } = await check(older, REPOS, { teams: true });
+    expect(report.ok).toBe(false);
+    expect(report.repos[0]?.missingPermissions).toEqual([
+      { permission: 'members', needed: 'read' },
+    ]);
+  });
+
   it('passes when every repository has everything, and only reads', async () => {
     const { report, requests } = await check(healthy());
 
