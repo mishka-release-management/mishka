@@ -52,6 +52,9 @@ const RELEASE_LABEL = 'release';
 /** Marks the sub-issues, so that one created but not yet linked can be found again. */
 export const PART_LABEL = 'release-part';
 
+/** Ties a sub-issue to its release, so that one left over from another is never taken. */
+export const partMarker = (parent: number) => `<!-- mishka:part-of ${parent} -->`;
+
 export const OPEN_OPERATIONS = [
   { name: 'create-parent', description: 'Create the release issue with manifest revision 1' },
   { name: 'post-release-opened', description: 'Record release.opened on the release issue' },
@@ -378,14 +381,13 @@ export async function openRelease(
 
   let linked: Issue[] | undefined;
   const linkedSubIssues = async () => (linked ??= await listSubIssues(client, issue));
-  /** Ties a sub-issue to its release, so that one left over from another is never taken. */
-  const partMarker = `<!-- mishka:part-of ${parent.number} -->`;
+  const marker = partMarker(parent.number);
   /** The sub-issue with this title, whether it is linked yet or was left unlinked. */
   async function part(title: string): Promise<{ number: number; linked: boolean } | undefined> {
     const under = (await linkedSubIssues()).find((sub) => sub.title === title);
     if (under) return { number: under.number, linked: true };
     const open = await listOpenIssues(client, { repo: metaRepo, label: PART_LABEL });
-    const orphan = open.find((other) => other.title === title && other.body.includes(partMarker));
+    const orphan = open.find((other) => other.title === title && other.body.includes(marker));
     return orphan && { number: orphan.number, linked: false };
   }
   const titleOf = (name: string) => `Release ${version}: ${name}`;
@@ -442,7 +444,7 @@ export async function openRelease(
       const created = await createIssue(client, {
         repo: metaRepo,
         title: titleOf(name),
-        body: `${body()}\n${partMarker}\n`,
+        body: `${body()}\n${marker}\n`,
         labels: [PART_LABEL],
       });
       found = { number: created.number, linked: false };

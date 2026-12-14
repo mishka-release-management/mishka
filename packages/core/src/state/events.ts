@@ -86,6 +86,12 @@ export const AuditEventV1 = z.discriminatedUnion('type', [
     /** SHAs missing from the source branch. */
     commits: z.array(FullSha).min(1),
   }),
+  event('release.closed', {
+    version: text,
+    /** The release tag on each changed repo; none when no repo changed. */
+    tags: z.array(z.strictObject({ repo: text, tag: text, sha: FullSha })),
+  }),
+  event('release.cancelled', { version: text, reason: prose }),
   event('checklist.changed', {
     section: text,
     /** Ticked items left unticked because what they check changed. */
@@ -151,6 +157,13 @@ type Prose = {
 const PROSE: Prose = {
   'release.opened': ({ version, repos, environments }) =>
     `Release **${version}** opened for ${list(repos)}, going through ${list(environments)}.`,
+  'release.closed': ({ version, tags }) => {
+    const tagged = tags.map(({ repo, tag, sha }) => `**${repo}** ${shortSha(sha)} as \`${tag}\``);
+    const what = tagged.length ? `Tagged ${list(tagged)}.` : 'No repo changed, so none is tagged.';
+    return `Release **${version}** closed. ${what}`;
+  },
+  'release.cancelled': ({ version, reason }) =>
+    `Release **${version}** cancelled: ${sentence(reason)}`,
   'manifest.revised': ({ rev, repos }) => {
     const changes = repos.map(({ repo, old_sha, new_sha, compare_url }) => {
       const shas = old_sha

@@ -139,6 +139,23 @@ export async function updateIssueBody(
   return data.updated_at;
 }
 
+export type CloseReason = 'completed' | 'not_planned';
+
+/**
+ * Closes the issue with the reason. One already closed with that reason is left alone, and
+ * false is returned.
+ */
+export async function closeIssue(
+  client: GitHubClient,
+  { repo, number, reason }: IssueRef & { reason: CloseReason },
+): Promise<boolean> {
+  const params = issueParams({ repo, number });
+  const { data } = await client.rest.issues.get(params);
+  if (data.state === 'closed' && data.state_reason === reason) return false;
+  await client.rest.issues.update({ ...params, state: 'closed', state_reason: reason });
+  return true;
+}
+
 /** Every open issue that carries the label. Pull requests, which GitHub lists too, are left out. */
 export async function listOpenIssues(
   client: GitHubClient,

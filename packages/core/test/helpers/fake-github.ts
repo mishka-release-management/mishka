@@ -17,6 +17,8 @@ export interface FakeIssue {
   labels: string[];
   comments: { author: string; body: string }[];
   subIssues: number[];
+  /** Set once the issue is closed. */
+  closed?: 'completed' | 'not_planned';
   /** Every saved version of the body and who saved it, newest first, as GraphQL lists them. */
   edits: { editor: string; body: string }[];
 }
@@ -108,7 +110,8 @@ export function fakeGitHub({
     title: issue.title,
     body: issue.body,
     updated_at: '2026-12-13T10:00:00Z',
-    state: 'open',
+    state: issue.closed ? 'closed' : 'open',
+    state_reason: issue.closed ?? null,
     html_url: `https://github.com/${META}/issues/${issue.number}`,
   });
 
@@ -225,7 +228,9 @@ export function fakeGitHub({
       const issue = issues.find((other) => other.number === Number(number));
       if (number === undefined && method === 'GET') {
         const label = url.searchParams.get('labels') ?? '';
-        return [200, issues.filter((other) => other.labels.includes(label)).map(issueJson)];
+        // GitHub lists only open issues unless asked otherwise.
+        const open = issues.filter((other) => !other.closed && other.labels.includes(label));
+        return [200, open.map(issueJson)];
       }
       if (number === undefined && method === 'POST') {
         const created: FakeIssue = {
@@ -241,7 +246,12 @@ export function fakeGitHub({
         return [201, issueJson(created)];
       }
       if (issue && child === undefined) {
-        if (method === 'PATCH') save(issue, 'octocat', body['body'] as string);
+        if (method === 'PATCH') {
+          if (typeof body['body'] === 'string') save(issue, 'octocat', body['body']);
+          if (body['state'] === 'closed') {
+            issue.closed = body['state_reason'] as NonNullable<FakeIssue['closed']>;
+          }
+        }
         return [200, issueJson(issue)];
       }
       if (issue && child === 'comments') {
