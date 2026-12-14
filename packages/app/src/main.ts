@@ -5,7 +5,7 @@ import { pushHandler } from './handlers/push.js';
 import { workflowRunHandler } from './handlers/workflow-run.js';
 import { MAX_TIMEOUT_MS } from './deadline.js';
 import { ReleaseQueue } from './queue.js';
-import { startReconcile } from './reconcile.js';
+import { DEFAULT_RECONCILE_CONCURRENCY, startReconcile } from './reconcile.js';
 import { HandlerRegistry, installationClients } from './registry.js';
 import { createRuntime } from './runtime.js';
 import { createServer } from './server.js';
@@ -46,6 +46,15 @@ function reconcileIntervalMs(): number {
   return ms;
 }
 
+function reconcileConcurrency(): number {
+  const value = process.env['MISHKA_RECONCILE_CONCURRENCY']?.trim();
+  if (!value) return DEFAULT_RECONCILE_CONCURRENCY;
+  if (!/^[1-9]\d*$/.test(value) || !Number.isSafeInteger(Number(value))) {
+    throw new Error('MISHKA_RECONCILE_CONCURRENCY is not a whole number of at least 1.');
+  }
+  return Number(value);
+}
+
 async function main(): Promise<void> {
   const credentials = {
     appId: required('MISHKA_APP_ID'),
@@ -58,6 +67,7 @@ async function main(): Promise<void> {
   const runtime = createRuntime({ clientFor, jwtClient, logger, env: process.env });
 
   const intervalMs = reconcileIntervalMs();
+  const concurrency = reconcileConcurrency();
   // Shared by the webhooks and the reconcile, so that one release has one order.
   const queue = new ReleaseQueue();
 
@@ -80,7 +90,15 @@ async function main(): Promise<void> {
   server.listen(listenOn, () => {
     logger.info(`mishka-app is listening on port ${listenOn}`);
     // Only once it serves: a server that cannot listen must be able to exit.
-    const stop = startReconcile({ runtime, jwtClient, clientFor, queue, intervalMs, logger });
+    const stop = startReconcile({
+      runtime,
+      jwtClient,
+      clientFor,
+      queue,
+      intervalMs,
+      concurrency,
+      logger,
+    });
     server.once('close', stop);
   });
 

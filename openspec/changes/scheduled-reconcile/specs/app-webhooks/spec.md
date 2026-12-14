@@ -25,3 +25,13 @@ While a release is open, a scheduled reconcile SHALL repair anything a missed we
 - **GIVEN** a push handler is running for release 1.4.0
 - **WHEN** reconcile reaches release 1.4.0
 - **THEN** its task runs after the push handler finishes, never at the same time
+
+#### Scenario: Refresh fails
+- **GIVEN** the refresh of release 1.4.0 fails
+- **WHEN** reconcile runs
+- **THEN** the failure is logged and the release's deploy runs are still synced
+
+#### Scenario: Many open releases
+- **GIVEN** more releases are open than the concurrency limit, 4 by default
+- **WHEN** reconcile runs
+- **THEN** no more than the limit are reconciled at once

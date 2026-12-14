@@ -23,7 +23,9 @@ import { captureLogger, deferred, settle, startServer, stopServer } from './help
 
 const BOT = 'mishka[bot]';
 const INSTALLATION = 7001;
-const OTHER_META = 'acme/broken-meta';
+const OTHER_META = 'acme/broken-1-meta';
+/** The first read of a broken release's load. */
+const BROKEN_LOAD = /^GET \/repos\/acme\/broken-\d-meta$/;
 const FIX = '1'.repeat(40);
 const RUN_SHA = 'e'.repeat(40);
 const INTERVAL = 60 * 60 * 1000;
@@ -76,12 +78,17 @@ async function until(done: () => boolean): Promise<void> {
 interface SetupOptions {
   /** The installations GitHub lists, in order. */
   installations?: { id: number; suspended_at?: string }[];
-  /** A second meta repo, listed first, whose release can be found but not loaded. */
-  broken?: boolean;
+  /** More meta repos, listed first, whose releases can be found but not loaded. */
+  broken?: number;
+  concurrency?: number;
 }
 
 /** Release 1.4.0 open and current, and everything `startReconcile` needs. */
-async function setup({ installations = [{ id: INSTALLATION }], broken }: SetupOptions = {}) {
+async function setup({
+  installations = [{ id: INSTALLATION }],
+  broken = 0,
+  concurrency,
+}: SetupOptions = {}) {
   const opened = await openedRelease(CENTRAL);
   const { github } = opened;
   // From here on, what is written is written by the App.
@@ -117,7 +124,8 @@ async function setup({ installations = [{ id: INSTALLATION }], broken }: SetupOp
     } else if (path === '/app/installations') {
       response = outage.listing ? json(500, { message: 'Server Error' }) : json(200, installations);
     } else if (path === '/installation/repositories') {
-      const names = [...(broken ? [OTHER_META] : []), META, 'acme/demo-api', 'acme/demo-web'];
+      const others = Array.from({ length: broken }, (_, i) => `acme/broken-${i + 1}-meta`);
+      const names = [...others, META, 'acme/demo-api', 'acme/demo-web'];
       response = json(200, {
         total_count: names.length,
         repositories: names.map((full_name) => ({ full_name, archived: false, disabled: false })),
@@ -125,10 +133,10 @@ async function setup({ installations = [{ id: INSTALLATION }], broken }: SetupOp
     } else if (path.endsWith('-meta/contents/mishka.yml')) {
       const content = Buffer.from(CENTRAL).toString('base64');
       response = json(200, { type: 'file', encoding: 'base64', content });
-    } else if (path === `/repos/${OTHER_META}/issues`) {
+    } else if (/^\/repos\/acme\/broken-\d-meta\/issues$/.test(path)) {
       const { body, title } = opened.parent;
       response = json(200, [{ number: 1, id: 1, title, body, state: 'open', labels: [] }]);
-    } else if (path.startsWith(`/repos/${OTHER_META}`)) {
+    } else if (path.startsWith('/repos/acme/broken-')) {
       // The text of an error is logged, so a token in it must not be.
       response = json(500, { message: 'broken ghs_REDACTEDsecret' });
     }
@@ -151,6 +159,7 @@ async function setup({ installations = [{ id: INSTALLATION }], broken }: SetupOp
       clientFor,
       queue,
       intervalMs: INTERVAL,
+      ...(concurrency !== undefined && { concurrency }),
       logger,
     });
     stops.push(stop);
@@ -386,7 +395,7 @@ describe('Reconcile', () => {
 
   it('a release that fails does not stop the others, and its token is not logged', async () => {
     fakeTimers();
-    const app = await setup({ broken: true });
+    const app = await setup({ broken: 1 });
     app.github.heads['demo-api'] = FIX;
 
     app.start();
@@ -451,5 +460,93 @@ describe('Reconcile', () => {
     release();
     for (let turn = 0; turn < 200; turn += 1) await settle();
     expect(app.changes()).toEqual([]);
+    expect(app.sent.filter((line) => line.includes('/actions/'))).toEqual([]);
+  });
+
+  it('Refresh fails', async () => {
+    fakeTimers();
+    const app = await setup();
+    app.github.heads['demo-api'] = FIX;
+    app.run();
+    // The revision cannot be written.
+    app.github.failures.when = (method, path) => method === 'PATCH' && path.endsWith('/issues/1');
+
+    app.start();
+    await app.ticked();
+
+    expect(app.errors()).toHaveLength(1);
+    expect(app.errors()[0]).toContain(`Reconcile: ${KEY} refresh failed:`);
+    expect(app.revisions()).toEqual([]);
+    expect(app.ofType('deploy.run')).toHaveLength(1);
+    expect(app.lines).toContain(`info: ${KEY}: recorded 1 deploy run(s)`);
+  });
+
+  it('a release closed by the time its refresh failed is not synced', async () => {
+    fakeTimers();
+    const app = await setup();
+    app.github.heads['demo-api'] = FIX;
+    app.run();
+    app.github.failures.when = (method, path) => {
+      if (method !== 'PATCH' || !path.endsWith('/issues/1')) return false;
+      app.parent.closed = 'completed';
+      return true;
+    };
+
+    app.start();
+    await app.ticked();
+
+    expect(app.lines).toContain(
+      `info: ${KEY}: the release is no longer open; nothing was reconciled`,
+    );
+    expect(app.sent.filter((line) => line.includes('/actions/'))).toEqual([]);
+    expect(app.ofType('deploy.run')).toEqual([]);
+  });
+
+  it('Many open releases', async () => {
+    fakeTimers();
+    const app = await setup({ broken: 6 });
+    app.github.heads['demo-api'] = FIX;
+    app.hold(BROKEN_LOAD);
+    const loading = () => app.sent.filter((line) => BROKEN_LOAD.test(line)).length;
+
+    app.start();
+    await until(() => loading() === 4);
+    for (let turn = 0; turn < 200; turn += 1) await settle();
+    // Four at once by default: two broken ones and the good one wait for a slot.
+    expect(loading()).toBe(4);
+    expect(app.sent).not.toContain(`GET /repos/${META}`);
+
+    // Timing out frees their slots.
+    await vi.advanceTimersByTimeAsync(TIMEOUT);
+    await until(() => loading() === 6 && app.revisions().length === 1);
+    await vi.advanceTimersByTimeAsync(TIMEOUT);
+    await app.ticked();
+    expect(app.errors()).toHaveLength(6);
+  });
+
+  it('a release that fails frees its slot', async () => {
+    fakeTimers();
+    const app = await setup({ broken: 3, concurrency: 1 });
+    app.github.heads['demo-api'] = FIX;
+
+    app.start();
+    await app.ticked();
+
+    expect(app.errors()).toHaveLength(3);
+    expect(app.revisions()).toHaveLength(1);
+  });
+
+  it('a release waiting for a slot does not hold up its webhooks', async () => {
+    fakeTimers();
+    const app = await setup({ broken: 1, concurrency: 1 });
+    app.hold(BROKEN_LOAD);
+    app.start();
+    await until(() => app.sent.some((line) => BROKEN_LOAD.test(line)));
+    for (let turn = 0; turn < 200; turn += 1) await settle();
+
+    let ran = false;
+    await app.queue.run(KEY, async () => void (ran = true));
+
+    expect(ran).toBe(true);
   });
 });

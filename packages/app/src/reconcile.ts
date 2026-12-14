@@ -15,6 +15,8 @@ import { keyFor, type Runtime } from './runtime.js';
 import { HANDLER_TIMEOUT_MS } from './server.js';
 
 const PAGE_SIZE = 100;
+/** How many releases one tick works on at once, so that it does not use up the rate limit. */
+export const DEFAULT_RECONCILE_CONCURRENCY = 4;
 
 export interface ReconcileOptions {
   runtime: Runtime;
@@ -26,6 +28,8 @@ export interface ReconcileOptions {
   /** From the end of one tick to the start of the next. */
   intervalMs: number;
   logger: Logger;
+  /** At most this many releases are reconciled at once; four by default. */
+  concurrency?: number;
   /** How long one release, or one read while looking for them, may take; five minutes. */
   timeoutMs?: number;
 }
@@ -45,12 +49,38 @@ export async function reconcileRelease(
   const loaded = await runtime.load(client, key);
   if (!loaded) return gone();
   signal.throwIfAborted();
-  const { rev } = await refreshAsBot(runtime, { client, key, loaded, signal });
-  // A sync refuses a release whose manifest the issue no longer holds.
+  let rev: number | undefined;
+  try {
+    ({ rev } = await refreshAsBot(runtime, { client, key, loaded, signal }));
+  } catch (error) {
+    if (signal.aborted) throw error;
+    // Close and the protection rule read the deploy records: they must not wait for a refresh.
+    runtime.logger.error(`Reconcile: ${key} refresh failed: ${describeError(error)}`);
+  }
+  // A sync refuses a release whose manifest the issue no longer holds, and after a failure
+  // there is no telling what was written.
   const current = rev === loaded.release.manifest.rev ? loaded : await runtime.load(client, key);
   if (!current) return gone();
   signal.throwIfAborted();
   await syncAsBot(runtime, { client, key, loaded: current, signal });
+}
+
+/** Runs what it is given, at most `max` at a time, in the order given. */
+function limit(max: number): (work: () => Promise<void>) => Promise<void> {
+  let free = max;
+  const waiting: (() => void)[] = [];
+  return async (work) => {
+    if (free > 0) free -= 1;
+    else await new Promise<void>((resolve) => waiting.push(resolve));
+    try {
+      await work();
+    } finally {
+      // The slot passes straight to the next in line, so that nothing gets in ahead of it.
+      const next = waiting.shift();
+      if (next) next();
+      else free += 1;
+    }
+  };
 }
 
 /**
@@ -65,8 +95,13 @@ export function startReconcile({
   queue,
   intervalMs,
   logger,
+  concurrency = DEFAULT_RECONCILE_CONCURRENCY,
   timeoutMs = HANDLER_TIMEOUT_MS,
 }: ReconcileOptions): () => void {
+  // With no slot, a tick would never finish.
+  if (!(Number.isSafeInteger(concurrency) && concurrency >= 1)) {
+    throw new Error(`Not a usable concurrency: ${concurrency}.`);
+  }
   let stopped = false;
   let timer: NodeJS.Timeout | undefined;
 
@@ -75,17 +110,18 @@ export function startReconcile({
   /** So that a read that never answers cannot end the schedule. */
   const within = <T>(work: () => Promise<T>) => withDeadline(timeoutMs, work);
 
-  const enqueue = (client: GitHubClient, key: string) =>
-    queue
-      .run(key, async () => {
-        if (stopped) return;
-        await withDeadline(timeoutMs, (signal) => reconcileRelease(runtime, client, key, signal));
-      })
-      .catch(failed(key));
+  const reconcile = (client: GitHubClient, key: string) =>
+    queue.run(key, async () => {
+      if (stopped) return;
+      await withDeadline(timeoutMs, (signal) => reconcileRelease(runtime, client, key, signal));
+    });
 
   /** Queues every open release, and settles when all of them have been reconciled. */
   async function tick(): Promise<void> {
     const tasks: Promise<void>[] = [];
+    // A slot is taken before the release's turn in the queue, never inside it, so that a
+    // release waiting for one does not hold up its webhooks.
+    const inSlot = limit(concurrency);
     const installations = await within(() =>
       jwtClient.paginate(jwtClient.rest.apps.listInstallations, { per_page: PAGE_SIZE }),
     );
@@ -102,7 +138,8 @@ export function startReconcile({
           if (stopped) break;
           try {
             const { issue } = await within(() => findOpenRelease(client, repo));
-            tasks.push(enqueue(client, keyFor(repo, issue.number)));
+            const key = keyFor(repo, issue.number);
+            tasks.push(inSlot(() => reconcile(client, key)).catch(failed(key)));
           } catch (error) {
             if (!(error instanceof NoOpenReleaseError)) {
               failed(`finding the release of ${repo}`)(error);
