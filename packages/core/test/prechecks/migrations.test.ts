@@ -205,5 +205,6 @@ describe('migrations precheck', () => {
     expect(renderEventComment(event).split('\n')).toHaveLength(2);
     expect(renderEventComment(event).match(/<!--/g)).toHaveLength(1);
     expect(eventText(event)).toContain('%40ops');
+    expect(renderEventComment(event)).not.toContain('&#8205;');
   });
 });

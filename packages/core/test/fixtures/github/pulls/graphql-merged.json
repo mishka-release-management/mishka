@@ -1,0 +1,178 @@
+{
+  "status": 200,
+  "headers": {
+    "content-type": "application/json; charset=utf-8",
+    "x-ratelimit-remaining": "4999"
+  },
+  "body": {
+    "data": {
+      "repository": {
+        "c0": {
+          "associatedPullRequests": {
+            "pageInfo": {
+              "hasNextPage": false,
+              "endCursor": null
+            },
+            "nodes": [
+              {
+                "number": 12,
+                "title": "Add invoices table",
+                "url": "https://github.com/acme/api/pull/12",
+                "author": {
+                  "login": "octocat"
+                },
+                "labels": {
+                  "pageInfo": {
+                    "hasNextPage": false
+                  },
+                  "nodes": [
+                    {
+                      "name": "feature"
+                    },
+                    {
+                      "name": "db"
+                    }
+                  ]
+                },
+                "mergeCommit": {
+                  "oid": "7dc74e9d584010104c12bad5afe8a8dc42e521b8"
+                },
+                "mergedAt": "2026-12-02T09:00:00Z",
+                "baseRefName": "develop",
+                "merged": true
+              }
+            ]
+          }
+        },
+        "c1": {
+          "associatedPullRequests": {
+            "pageInfo": {
+              "hasNextPage": false,
+              "endCursor": null
+            },
+            "nodes": [
+              {
+                "number": 14,
+                "title": "Billing page",
+                "url": "https://github.com/acme/api/pull/14",
+                "author": {
+                  "login": "hubot"
+                },
+                "labels": {
+                  "pageInfo": {
+                    "hasNextPage": false
+                  },
+                  "nodes": [
+                    {
+                      "name": "feature"
+                    }
+                  ]
+                },
+                "mergeCommit": {
+                  "oid": "1de670ebb99b6b6c4e45a143800740d7c46cb5bd"
+                },
+                "mergedAt": "2026-12-03T09:00:00Z",
+                "baseRefName": "develop",
+                "merged": true
+              }
+            ]
+          }
+        },
+        "c2": {
+          "associatedPullRequests": {
+            "pageInfo": {
+              "hasNextPage": false,
+              "endCursor": null
+            },
+            "nodes": [
+              {
+                "number": 14,
+                "title": "Billing page",
+                "url": "https://github.com/acme/api/pull/14",
+                "author": {
+                  "login": "hubot"
+                },
+                "labels": {
+                  "pageInfo": {
+                    "hasNextPage": false
+                  },
+                  "nodes": [
+                    {
+                      "name": "feature"
+                    }
+                  ]
+                },
+                "mergeCommit": {
+                  "oid": "1de670ebb99b6b6c4e45a143800740d7c46cb5bd"
+                },
+                "mergedAt": "2026-12-03T09:00:00Z",
+                "baseRefName": "develop",
+                "merged": true
+              }
+            ]
+          }
+        },
+        "c3": {
+          "associatedPullRequests": {
+            "pageInfo": {
+              "hasNextPage": false,
+              "endCursor": null
+            },
+            "nodes": [
+              {
+                "number": 15,
+                "title": "Fix health check",
+                "url": "https://github.com/acme/api/pull/15",
+                "author": {
+                  "login": "octocat"
+                },
+                "labels": {
+                  "pageInfo": {
+                    "hasNextPage": false
+                  },
+                  "nodes": []
+                },
+                "mergeCommit": {
+                  "oid": "133331c53b836ea951715355b597df7cda9dc1e8"
+                },
+                "mergedAt": "2026-12-04T09:00:00Z",
+                "baseRefName": "develop",
+                "merged": true
+              }
+            ]
+          }
+        },
+        "c4": {
+          "associatedPullRequests": {
+            "pageInfo": {
+              "hasNextPage": false,
+              "endCursor": null
+            },
+            "nodes": [
+              {
+                "number": 15,
+                "title": "Fix health check",
+                "url": "https://github.com/acme/api/pull/15",
+                "author": {
+                  "login": "octocat"
+                },
+                "labels": {
+                  "pageInfo": {
+                    "hasNextPage": false
+                  },
+                  "nodes": []
+                },
+                "mergeCommit": {
+                  "oid": "133331c53b836ea951715355b597df7cda9dc1e8"
+                },
+                "mergedAt": "2026-12-04T09:00:00Z",
+                "baseRefName": "develop",
+                "merged": true
+              }
+            ]
+          }
+        }
+      }
+    }
+  }
+}

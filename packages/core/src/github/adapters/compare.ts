@@ -105,11 +105,14 @@ async function diffTrees(
  * the merge base's tree with the head's instead, which cannot tell a rename from a removal and an
  * addition.
  *
+ * With `files: false` the file list is not built: `files` is empty, and no tree is read.
+ *
  * @throws GitHubApiError when a ref is not found, or the whole answer cannot be read.
  */
 export async function compareRefs(
   client: GitHubClient,
   { repo, base, head }: { repo: string; base: string; head: string },
+  { files: withFiles = true }: { files?: boolean } = {},
 ): Promise<Comparison> {
   const [owner = '', name = ''] = repo.split('/');
   const params: Repo = { owner, repo: name };
@@ -149,7 +152,7 @@ export async function compareRefs(
   // A push between pages adds commits at the end; keep to the ones the first page counted.
   commits.splice(first.ahead_by);
 
-  let files = (first.files ?? []).map(toFile);
+  let files = withFiles ? (first.files ?? []).map(toFile) : [];
   if (files.length >= COMPARE_FILE_LIMIT) {
     // The head is the one commit ahead that no other commit ahead builds on. Taking it from this
     // answer, not by looking `head` up again, keeps a later push out of the result.
