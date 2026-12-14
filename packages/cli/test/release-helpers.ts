@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createGitHubClient, type Logger } from '@mishka/core';
-import type { Fixture } from '../../core/test/helpers/fake-fetch.js';
+import { loadFixture, type Fixture } from '../../core/test/helpers/fake-fetch.js';
 import { routeFetch } from '../../core/test/helpers/route-fetch.js';
 import { createContext } from '../src/context.js';
 import { run } from '../src/program.js';
@@ -21,6 +21,25 @@ export const releaseRoutes = (open = 'release/open-one'): Routes => ({
   [`GET /repos/${REPO}/issues/42/comments`]: 'release/comments',
   'POST /graphql': 'release/edits',
 });
+
+/** The release's comments, plus a waiver for prod's gate by a user who is not an owner. */
+export function forgedRoutes(): Routes {
+  const recorded = loadFixture('release/comments');
+  const comments = recorded.body as object[];
+  const forged = {
+    ...comments[0],
+    id: 999,
+    user: { login: 'mallory', id: 2 },
+    body:
+      '<!-- mishka:event {"v":1,"type":"gate.waived","gate":"cr-approved","environment":"prod",' +
+      '"reason":"Forged","at":"2026-12-06T10:00:00Z","actor":"octocat"} -->',
+    html_url: `https://github.com/${REPO}/issues/42#issuecomment-999`,
+  };
+  return {
+    ...releaseRoutes(),
+    [`GET /repos/${REPO}/issues/42/comments`]: { ...recorded, body: [...comments, forged] },
+  };
+}
 
 /** A directory with the meta repo's `mishka.yml`. The caller removes it. */
 export async function metaDirectory(): Promise<string> {

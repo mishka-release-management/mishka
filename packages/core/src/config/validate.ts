@@ -2,7 +2,7 @@
 import type { GitHubClient } from '../github/client.js';
 import { GitHubApiError } from '../github/errors.js';
 import { ConfigError, ConfigLoadError } from './errors.js';
-import { loadConfig, type ConfigWarning } from './loader.js';
+import { centralWarnings, loadConfig, type ConfigWarning } from './loader.js';
 import { parseCentralConfig } from './parse.js';
 import { createGitHubConfigReader } from './readers/github.js';
 import type { ConfigReader } from './readers/reader.js';
@@ -126,7 +126,9 @@ async function checkRepoFiles(
         problems.push(...messages.filter((message) => !problems.includes(message)));
       }
     }
-    return { warnings: [], configErrors };
+    // The loader gives no warnings when it fails, and this one needs no repo file.
+    const { text, file } = await central;
+    return { warnings: centralWarnings(parseCentralConfig(text, file), file), configErrors };
   }
 }
 

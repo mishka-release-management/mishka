@@ -153,6 +153,7 @@ describe('Central precedence over a deploy block', () => {
     loadConfig({
       readCentral: async () => ({
         text: `version: 1
+release: { owners: [octocat] }
 environments: [{ name: prod }]
 repos: [{ name: api, repo: acme/api, source: develop, target: main, deploy: ${central} }]
 deploy_order: [api]

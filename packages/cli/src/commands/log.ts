@@ -3,14 +3,17 @@ import {
   eventText,
   findOpenRelease,
   readIssueEvents,
+  trustFrom,
   type AuditEvent,
 } from '@mishka/core';
 import type { Command } from 'commander';
+import { readCentralConfig } from '../central-config.js';
 import type { CliContext } from '../context.js';
 import { UsageError } from '../errors.js';
 import { requireMetaRepo } from '../meta-repo.js';
 import { printableJson, printableLine } from '../output.js';
 import type { Execute } from '../program.js';
+import { warnIgnored } from '../trust.js';
 
 export interface LogOptions {
   version?: string;
@@ -26,6 +29,7 @@ export async function log(options: LogOptions, context: CliContext): Promise<voi
   if (unknown !== undefined) {
     throw new UsageError(`Unknown event type "${unknown}". Valid types: ${known.join(', ')}.`);
   }
+  const config = await readCentralConfig(context.cwd);
   const metaRepo = await requireMetaRepo(context, 'log');
 
   const client = await context.github();
@@ -34,7 +38,10 @@ export async function log(options: LogOptions, context: CliContext): Promise<voi
     metaRepo,
     options.version === undefined ? {} : { version: options.version },
   );
-  const all = await readIssueEvents(client, { repo: metaRepo, number: issue.number });
+  const ref = { repo: metaRepo, number: issue.number };
+  const { events: posted, ignored } = await readIssueEvents(client, ref, trustFrom(config));
+  warnIgnored(context.output, ignored);
+  const all = posted.map(({ event }) => event);
   const events = options.type.length
     ? all.filter((event) => options.type.includes(event.type))
     : all;

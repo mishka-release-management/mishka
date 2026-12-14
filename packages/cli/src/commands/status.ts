@@ -1,15 +1,11 @@
-import {
-  createLocalConfigReader,
-  findOpenRelease,
-  parseCentralConfig,
-  releaseStatus,
-  type ReleaseStatus,
-} from '@mishka/core';
+import { findOpenRelease, releaseStatus, type ReleaseStatus } from '@mishka/core';
 import type { Command } from 'commander';
+import { readCentralConfig } from '../central-config.js';
 import type { CliContext } from '../context.js';
 import { requireMetaRepo } from '../meta-repo.js';
 import { printableJson, printableLine } from '../output.js';
 import type { Execute } from '../program.js';
+import { warnIgnored } from '../trust.js';
 
 export interface StatusOptions {
   version?: string;
@@ -47,9 +43,7 @@ function statusLines(status: ReleaseStatus, metaRepo: string): string[] {
 }
 
 export async function status(options: StatusOptions, context: CliContext): Promise<void> {
-  // Read before connecting, so that a bad file is reported without a token.
-  const { text, file } = await createLocalConfigReader({ dir: context.cwd }).readCentral();
-  const config = parseCentralConfig(text, file);
+  const config = await readCentralConfig(context.cwd);
   const metaRepo = await requireMetaRepo(context, 'status');
 
   const client = await context.github();
@@ -58,7 +52,8 @@ export async function status(options: StatusOptions, context: CliContext): Promi
     metaRepo,
     options.version === undefined ? {} : { version: options.version },
   );
-  const report = await releaseStatus(client, config, release);
+  const { status: report, ignored } = await releaseStatus(client, config, release);
+  warnIgnored(context.output, ignored);
 
   if (options.json) context.output.note(printableJson(report));
   else {

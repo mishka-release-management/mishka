@@ -10,6 +10,7 @@ import {
   type EvaluateGatesOptions,
   type HookResult,
   type Manifest,
+  type PostedEvent,
   type TickerOf,
 } from '../../src/index.js';
 import {
@@ -66,13 +67,24 @@ const waived: AuditEvent = {
 const hook = (status: HookResult['status'], summary = 'CR-123 approved') =>
   vi.fn(async () => ({ status, summary }));
 
-const evaluate = (options: Partial<EvaluateGatesOptions>) =>
+const trust = { bot: 'mishka[bot]', owners: ['alice', 'blaise'] };
+
+const postedBy = (author: string, ...events: AuditEvent[]): PostedEvent[] =>
+  events.map((event) => ({ event, author }));
+
+type Options = Partial<Omit<EvaluateGatesOptions, 'events'>> & {
+  /** Posted by an owner, unless they already name who posted them. */
+  events?: (AuditEvent | PostedEvent)[];
+};
+
+const evaluate = ({ events = [], ...options }: Options) =>
   evaluateGates({
     config,
     environment: 'uat',
     manifest,
     body: ticked,
-    events: [],
+    events: events.map((item) => ('author' in item ? item : { event: item, author: 'blaise' })),
+    trust,
     tickerOf: () => 'blaise',
     runCommandGate: hook('pass'),
     at,
@@ -281,6 +293,98 @@ describe('evaluateGates', () => {
   it('reopens a sign-off that is unticked after it passed', async () => {
     const first = await evaluate({});
     const result = await evaluate({ events: first.events, body: unticked });
+    expect(result.gates[0]!.status).toBe('open');
+  });
+
+  const onProd = (events: PostedEvent[], options: Options = {}) =>
+    evaluate({
+      environment: 'prod',
+      events,
+      runCommandGate: hook('fail', 'no CR'),
+      ...options,
+    });
+  const by_ = (actor: string): AuditEvent => ({ ...waived, actor });
+
+  it('Bot waiver for a non-owner', async () => {
+    const result = await onProd(postedBy('mishka[bot]', by_('mallory')));
+
+    expect(result.gates).toEqual([
+      {
+        id: 'cr-approved',
+        type: 'command',
+        status: 'open',
+        summary: 'no CR; waiver by @mallory ignored: not a release owner',
+      },
+    ]);
+    expect(result.events).toEqual([]);
+  });
+
+  it.each([
+    ['an owner', 'Alice', 'mallory'],
+    ['the bot for an owner', 'Mishka[Bot]', 'ALICE'],
+  ])('counts a waiver posted by %s, whatever the case', async (_, author, actor) => {
+    const result = await onProd(postedBy(author, by_(actor)));
+
+    expect(result.gates[0]).toMatchObject({ status: 'waived', summary: 'CAB approved offline' });
+  });
+
+  it('counts a later waiver by an owner after a refused one', async () => {
+    const result = await onProd([
+      ...postedBy('mishka[bot]', by_('mallory')),
+      ...postedBy('alice', waived),
+    ]);
+
+    expect(result.gates[0]).toMatchObject({ status: 'waived', summary: 'CAB approved offline' });
+  });
+
+  it.each([
+    ['another user claiming an owner as actor', 'mallory'],
+    ['a lookalike of the bot', 'mishka'],
+    ['a lookalike of an owner', 'alice-'],
+    ['nobody', ''],
+    ['a deleted account', 'ghost'],
+  ])('refuses a forged waiver posted by %s', async (_, author) => {
+    const result = await onProd(postedBy(author, waived));
+
+    expect(result.gates[0]!.status).toBe('open');
+    expect(result.gates[0]!.summary).toContain('ignored: not a release owner');
+  });
+
+  it('refuses a bot waiver that names no actor', async () => {
+    const anonymous = { ...waived, actor: undefined };
+
+    const result = await onProd(postedBy('mishka[bot]', anonymous));
+
+    expect(result.gates[0]).toMatchObject({
+      status: 'open',
+      summary: 'no CR; waiver ignored: not a release owner',
+    });
+  });
+
+  it('does not believe a forged pass, and runs the hook', async () => {
+    const runCommandGate = hook('fail', 'no CR');
+
+    const result = await onProd(postedBy('mallory', passed('cr-approved', 'prod', 'forged')), {
+      runCommandGate,
+    });
+
+    expect(result.gates[0]).toMatchObject({ status: 'open', summary: 'no CR' });
+    expect(runCommandGate).toHaveBeenCalledOnce();
+  });
+
+  it('is not reset, or revived, by a forged manifest revision', async () => {
+    const real = postedBy('mishka[bot]', passed('cr-approved', 'prod', 'CR-123 approved'));
+    const reset = await onProd([...real, ...postedBy('mallory', revised)]);
+    expect(reset.gates[0]!.status).toBe('passed');
+
+    // Without a trusted revision event, rev 2 has no events to believe.
+    const revived = await onProd([...postedBy('mallory', revised), ...real], { manifest: rev2 });
+    expect(revived.gates[0]!.status).toBe('open');
+  });
+
+  it('believes nobody when the trust is empty', async () => {
+    const result = await onProd(postedBy('alice', waived), { trust: { owners: [] } });
+
     expect(result.gates[0]!.status).toBe('open');
   });
 });

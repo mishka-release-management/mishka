@@ -13,11 +13,11 @@ export type ResolvedConfig = Omit<CentralConfig, 'repos'> & { repos: ResolvedRep
 
 /** A value in a repo file that is not used because the central file decides it. */
 export interface ConfigWarning {
-  /** The repo's name in `mishka.yml`. */
-  repo: string;
-  /** The overridden key, such as `deploy.workflow`. */
+  /** The repo's name in `mishka.yml`. Absent for a warning about `mishka.yml` itself. */
+  repo?: string;
+  /** The key the warning is about, such as `deploy.workflow`. */
   key: string;
-  /** The repo file that holds the ignored value. */
+  /** The file that holds the ignored value, or lacks the missing one. */
   file: string;
   message: string;
 }
@@ -70,6 +70,13 @@ function mergeRepo(central: CentralRepo, own: RepoConfig, file: string): MergedR
   return { repo, warnings };
 }
 
+/** What `mishka.yml` alone gives cause to warn about. */
+export function centralWarnings(central: CentralConfig, file: string): ConfigWarning[] {
+  if (central.release.owners?.length) return [];
+  const message = `"release.owners" is not set in ${file}: only the Mishka bot's events will be trusted`;
+  return [{ key: 'release.owners', file, message }];
+}
+
 /**
  * Loads the config every command works from. An unreadable or invalid central file fails at
  * once; invalid repo files are collected into one `ConfigLoadError`.
@@ -97,6 +104,9 @@ export async function loadConfig(reader: ConfigReader): Promise<LoadedConfig> {
 
   return {
     config: { ...central, repos: merged.map(({ repo }) => repo) },
-    warnings: merged.flatMap(({ warnings }) => warnings),
+    warnings: [
+      ...centralWarnings(central, source.file),
+      ...merged.flatMap(({ warnings }) => warnings),
+    ],
   };
 }

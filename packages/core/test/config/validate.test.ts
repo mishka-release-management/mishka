@@ -124,6 +124,46 @@ describe('validateSetup', () => {
     expect(result.warnings).toMatchObject([{ repo: 'api', key: 'deploy.workflow' }]);
   });
 
+  it('Owners missing', async () => {
+    const without = VALID.replace("release:\n  owners: ['@octocat']\n", '');
+
+    const { result } = await validate(routes(), without);
+
+    expect(result.ok).toBe(true);
+    expect(result.warnings).toEqual([
+      {
+        key: 'release.owners',
+        file: 'mishka.yml',
+        message:
+          '"release.owners" is not set in mishka.yml: only the Mishka bot\'s events will be trusted',
+      },
+    ]);
+  });
+
+  it('still warns about missing or empty owners when a repo file is invalid', async () => {
+    const empty = VALID.replace("owners: ['@octocat']", 'owners: []');
+
+    const { result } = await validate(
+      { ...routes(), 'GET /repos/acme/api/contents/.mishka.yml': 'validate/repo-file-invalid' },
+      empty,
+    );
+
+    expect(result.ok).toBe(false);
+    expect(result.warnings).toMatchObject([{ key: 'release.owners' }]);
+  });
+
+  it.each(['@acme/release-managers', 'mishka[bot]', '@', ''])(
+    'refuses %o as an owner',
+    async (owner) => {
+      const bad = VALID.replace("'@octocat'", `'${owner}'`);
+
+      const { result } = await validate(routes(), bad);
+
+      expect(result.ok).toBe(false);
+      expect(result.configErrors[0]?.message).toContain('Must be a GitHub login');
+    },
+  );
+
   it.each([
     ['a 401', 'GET /repos/acme/api', 'validate/unauthorized'],
     ['a 5xx on a branch', 'GET /repos/acme/web/branches/main', 'validate/server-error'],

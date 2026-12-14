@@ -1,6 +1,7 @@
-import { rm } from 'node:fs/promises';
+import { rm, writeFile } from 'node:fs/promises';
+import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { metaDirectory, mishka } from './release-helpers.js';
+import { forgedRoutes, metaDirectory, mishka } from './release-helpers.js';
 
 let cwd: string;
 
@@ -57,6 +58,32 @@ describe('mishka log', () => {
       { type: 'release.opened', version: '1.4.0' },
       { type: 'gate.passed', gate: 'signoff', environment: 'uat' },
     ]);
+  });
+
+  it('warns about a forged event and leaves it out', async () => {
+    const result = await mishka(cwd, ['log', '--type', 'gate.waived'], forgedRoutes());
+
+    expect(result.code).toBe(0);
+    expect(result.stdout).not.toContain('Forged');
+    expect(result.stdout.trim().split('\n')).toHaveLength(2);
+    expect(result.stderr).toBe(
+      'Warning: Ignored an audit event posted by @mallory, who is not a release owner: ' +
+        'https://github.com/acme/demo-meta/issues/42#issuecomment-999\n',
+    );
+  });
+
+  it('ignores every event when there are no release owners', async () => {
+    await writeFile(
+      join(cwd, 'mishka.yml'),
+      'version: 1\nenvironments: [{ name: prod }]\n' +
+        'repos: [{ name: api, repo: acme/api, source: develop, target: main }]\n' +
+        'deploy_order: [api]\n',
+    );
+
+    const result = await mishka(cwd, ['log']);
+
+    expect(result).toMatchObject({ code: 0, stdout: '' });
+    expect(result.stderr.trim().split('\n')).toHaveLength(5);
   });
 
   it('refuses an unknown type before asking GitHub, and lists the valid ones', async () => {
