@@ -92,6 +92,8 @@ export { evaluateGates, type EvaluateGatesOptions, type GateState } from './gate
 export { buildGatesView } from './render/gates.js';
 export { IssueConflictError, UnpostedEventsError, updateIssueGuarded } from './release/guard.js';
 export type { IssueChange } from './release/guard.js';
+export { compareRefs } from './github/adapters/compare.js';
+export type { ChangedFile, ComparedCommit, Comparison } from './github/adapters/compare.js';
 export { listOpenIssues } from './github/adapters/issues.js';
 export { AUDIT_EVENT_TYPES, eventText } from './state/events.js';
 export { findOpenRelease, NoOpenReleaseError, type OpenRelease } from './release/find.js';

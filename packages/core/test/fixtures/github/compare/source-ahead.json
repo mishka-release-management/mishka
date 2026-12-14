@@ -1,0 +1,150 @@
+{
+  "status": 200,
+  "headers": {
+    "content-type": "application/json; charset=utf-8",
+    "x-ratelimit-remaining": "4999"
+  },
+  "body": {
+    "status": "ahead",
+    "ahead_by": 3,
+    "behind_by": 0,
+    "total_commits": 3,
+    "base_commit": {
+      "sha": "1405df66cbe219b0bf6355bc3d60361a8376b6b4",
+      "commit": {
+        "message": "Tip of the target",
+        "author": {
+          "name": "Mona Octocat",
+          "email": "octocat@example.com",
+          "date": "2026-12-01T10:00:00Z"
+        },
+        "tree": {
+          "sha": "c628008815277630fb7c14369c6216bdc1d64ecd"
+        }
+      },
+      "author": {
+        "login": "octocat",
+        "id": 1
+      },
+      "parents": [
+        {
+          "sha": "dc76e9f0c0006e8f919e0c515c66dbba3982f785"
+        }
+      ]
+    },
+    "merge_base_commit": {
+      "sha": "1405df66cbe219b0bf6355bc3d60361a8376b6b4",
+      "commit": {
+        "message": "Where they diverged",
+        "author": {
+          "name": "Mona Octocat",
+          "email": "octocat@example.com",
+          "date": "2026-12-01T10:00:00Z"
+        },
+        "tree": {
+          "sha": "c628008815277630fb7c14369c6216bdc1d64ecd"
+        }
+      },
+      "author": {
+        "login": "octocat",
+        "id": 1
+      },
+      "parents": [
+        {
+          "sha": "dc76e9f0c0006e8f919e0c515c66dbba3982f785"
+        }
+      ]
+    },
+    "commits": [
+      {
+        "sha": "2f22765d04931a078909145ca628d2264c852d7d",
+        "commit": {
+          "message": "Add invoices table",
+          "author": {
+            "name": "Mona Octocat",
+            "email": "octocat@example.com",
+            "date": "2026-12-01T10:00:00Z"
+          },
+          "tree": {
+            "sha": "d0b5be27476f0a932590c75cb5294484ce4299b6"
+          }
+        },
+        "author": {
+          "login": "octocat",
+          "id": 1
+        },
+        "parents": [
+          {
+            "sha": "1405df66cbe219b0bf6355bc3d60361a8376b6b4"
+          }
+        ]
+      },
+      {
+        "sha": "6b1f53303a732ccc8c6aae6640399827c15250e3",
+        "commit": {
+          "message": "Read INVOICE_URL\n\nNeeded by the billing page.",
+          "author": {
+            "name": "Mona Octocat",
+            "email": "octocat@example.com",
+            "date": "2026-12-01T10:00:00Z"
+          },
+          "tree": {
+            "sha": "d9dc5afc14ab4c5df66fa967ffe52d2629e8dbe5"
+          }
+        },
+        "author": null,
+        "parents": [
+          {
+            "sha": "2f22765d04931a078909145ca628d2264c852d7d"
+          }
+        ]
+      },
+      {
+        "sha": "a625406f6977d45c1391b078f4d3656e0b75bfcb",
+        "commit": {
+          "message": "Drop the old client",
+          "author": {
+            "name": "Mona Octocat",
+            "email": "octocat@example.com",
+            "date": "2026-12-01T10:00:00Z"
+          },
+          "tree": {
+            "sha": "509d891795956c0a9b178281f24b2a42effc538f"
+          }
+        },
+        "author": {
+          "login": "hubot",
+          "id": 1
+        },
+        "parents": [
+          {
+            "sha": "6b1f53303a732ccc8c6aae6640399827c15250e3"
+          }
+        ]
+      }
+    ],
+    "files": [
+      {
+        "sha": "60f9d02eb655",
+        "filename": "db/migrations/004_invoices.sql",
+        "status": "added"
+      },
+      {
+        "sha": "d4dae00d1185",
+        "filename": ".env.example",
+        "status": "modified"
+      },
+      {
+        "sha": "159181c5fe39",
+        "filename": "src/old-client.ts",
+        "status": "removed"
+      },
+      {
+        "sha": "c5b7637c00b9",
+        "filename": "src/billing.ts",
+        "status": "renamed",
+        "previous_filename": "src/payments.ts"
+      }
+    ]
+  }
+}
