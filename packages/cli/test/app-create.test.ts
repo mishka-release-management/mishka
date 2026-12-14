@@ -14,7 +14,7 @@ import {
 import { get } from 'node:http';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { appManifest, APP_HOMEPAGE, createGitHubClient, type Logger } from '@mishka/core';
+import { appManifest, APP_HOMEPAGE, createGitHubClient, type Logger } from '@mishka-release/core';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { loadFixture, type Fixture } from '../../core/test/helpers/fake-fetch.js';
 import { recordingFetch } from '../../core/test/helpers/record-bodies.js';

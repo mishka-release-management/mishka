@@ -1,5 +1,10 @@
 import { generateKeyPairSync } from 'node:crypto';
-import { appJwtAuth, createGitHubClient, serializeManifest, type GitHubClient } from '@mishka/core';
+import {
+  appJwtAuth,
+  createGitHubClient,
+  serializeManifest,
+  type GitHubClient,
+} from '@mishka-release/core';
 import { describe, expect, it, vi } from 'vitest';
 import { fakeInstallation, type FakeRepo } from '../../core/test/helpers/fake-installation.js';
 import { workflowRunHandler } from '../src/handlers/workflow-run.js';

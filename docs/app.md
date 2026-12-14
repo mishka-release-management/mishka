@@ -1,6 +1,6 @@
 # Running the Mishka App service
 
-The service receives your GitHub App's webhooks: it refreshes release issues, records passed gates and deploys, and answers deployment protection rules, all as the App's bot. You host it yourself, from the `Dockerfile` at the root of this repository. No image is published yet.
+The service receives your GitHub App's webhooks: it refreshes release issues, records passed gates and deploys, and answers deployment protection rules, all as the App's bot. You host it yourself, from the published image or from the `Dockerfile` at the root of this repository.
 
 ## Before you start
 
@@ -19,11 +19,11 @@ The service receives your GitHub App's webhooks: it refreshes release issues, re
 ## Running it
 
 ```sh
-docker build -t mishka-app .
-
 docker run --detach --publish 3000:3000 --restart unless-stopped \
-  --env-file .env mishka-app
+  --env-file .env ghcr.io/mishka-release-management/mishka-app:latest
 ```
+
+The image has the same channels as the npm packages: `:latest` from `main`, `:next` from `develop`, and a tag for every published version, such as `:0.1.0`. Pin a version in production. To build it yourself instead, run `docker build -t mishka-app .` and use `mishka-app` as the image.
 
 `--env-file` takes the file `mishka app create` writes as it is. The key is there on one line, with its newlines written as `\n` and quotes around it:
 

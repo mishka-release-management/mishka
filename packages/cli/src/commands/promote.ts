@@ -5,7 +5,7 @@ import {
   loadConfig,
   promoteRelease,
   type PromotedRelease,
-} from '@mishka/core';
+} from '@mishka-release/core';
 import type { Command } from 'commander';
 import { readCentralConfig } from '../central-config.js';
 import type { CliContext } from '../context.js';

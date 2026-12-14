@@ -2,7 +2,7 @@ import { createHmac } from 'node:crypto';
 import { once } from 'node:events';
 import { request, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
-import type { GitHubClient, Logger } from '@mishka/core';
+import type { GitHubClient, Logger } from '@mishka-release/core';
 import { releaseKey } from '../src/queue.js';
 import { HandlerRegistry, type Handler, type WebhookPayload } from '../src/registry.js';
 import { createServer, type ServerOptions } from '../src/server.js';

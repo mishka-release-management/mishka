@@ -6,20 +6,20 @@ import { CORE_PACKAGE } from '../src/index.js';
 const path = (relative: string) => fileURLToPath(new URL(relative, import.meta.url));
 
 describe('CLI depends on core through the workspace', () => {
-  it('declares @mishka/core with the workspace protocol', () => {
+  it('declares @mishka-release/core with the workspace protocol', () => {
     const manifest = JSON.parse(readFileSync(path('../package.json'), 'utf8')) as {
       dependencies: Record<string, string>;
     };
-    expect(manifest.dependencies['@mishka/core']).toBe('workspace:*');
+    expect(manifest.dependencies['@mishka-release/core']).toBe('workspace:*');
   });
 
-  it('links @mishka/core to packages/core, not a registry copy', () => {
-    expect(realpathSync(path('../node_modules/@mishka/core'))).toBe(
+  it('links @mishka-release/core to packages/core, not a registry copy', () => {
+    expect(realpathSync(path('../node_modules/@mishka-release/core'))).toBe(
       realpathSync(path('../../core')),
     );
   });
 
-  it('imports from @mishka/core', () => {
-    expect(CORE_PACKAGE).toBe('@mishka/core');
+  it('imports from @mishka-release/core', () => {
+    expect(CORE_PACKAGE).toBe('@mishka-release/core');
   });
 });

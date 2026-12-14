@@ -1,5 +1,5 @@
 ---
-'@mishka/core': patch
+'@mishka-release/core': patch
 ---
 
 Text from GitHub or typed by a person now shows as written in release issues and event comments:

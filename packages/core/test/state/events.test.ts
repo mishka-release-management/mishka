@@ -374,9 +374,9 @@ describe('Audit events', () => {
 
   it('keeps a tag with an @ as it is, since a code span mentions nobody', () => {
     const [tagged] = example('tag.created');
-    const event = { ...tagged, tag: '@mishka/core@1.4.0' };
+    const event = { ...tagged, tag: '@mishka-release/core@1.4.0' };
 
-    expect(renderEventComment(event)).toContain('as `@mishka/core@1.4.0`.');
+    expect(renderEventComment(event)).toContain('as `@mishka-release/core@1.4.0`.');
   });
 
   it('reads a comment that GitHub saved with CRLF line endings', () => {

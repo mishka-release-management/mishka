@@ -3,7 +3,7 @@
  * once. The payload only says which release to look at: what is ticked, and by whom, is read
  * from GitHub. The bot's own edits are dropped, so that recording cannot loop.
  */
-import { normalizeLogin, recordPassedGates } from '@mishka/core';
+import { normalizeLogin, recordPassedGates } from '@mishka-release/core';
 import { installationOf, type Handler, type WebhookPayload } from '../registry.js';
 import { keyFor, parseKey, type ReleaseTask, type Runtime } from '../runtime.js';
 

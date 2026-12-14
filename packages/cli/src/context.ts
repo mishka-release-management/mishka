@@ -7,7 +7,7 @@ import {
   type AppCredentials,
   type GitHubClient,
   type Logger,
-} from '@mishka/core';
+} from '@mishka-release/core';
 import { openBrowser } from './open-browser.js';
 import { createOutput, type Output } from './output.js';
 import { terminalPrompter, type Prompter } from './prompts.js';

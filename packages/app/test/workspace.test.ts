@@ -8,7 +8,7 @@ import { mkdir, mkdtemp, readdir, readFile, rm, symlink, writeFile } from 'node:
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { gzipSync } from 'node:zlib';
-import { createGitHubClient, type HookInput } from '@mishka/core';
+import { createGitHubClient, type HookInput } from '@mishka-release/core';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { checkTar } from '../src/tar.js';
 import { createHookWorkspaces, type HookWorkspacesOptions } from '../src/workspace.js';

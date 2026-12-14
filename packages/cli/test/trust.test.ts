@@ -1,4 +1,4 @@
-import { createGitHubClient, parseCentralConfig } from '@mishka/core';
+import { createGitHubClient, parseCentralConfig } from '@mishka-release/core';
 import { describe, expect, it } from 'vitest';
 import { routeFetch } from '../../core/test/helpers/route-fetch.js';
 import { UsageError } from '../src/errors.js';

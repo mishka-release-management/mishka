@@ -1,1 +1,1 @@
-export { CORE_PACKAGE } from '@mishka/core';
+export { CORE_PACKAGE } from '@mishka-release/core';

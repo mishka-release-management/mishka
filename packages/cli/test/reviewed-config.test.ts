@@ -15,7 +15,12 @@ import {
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { deflateSync } from 'node:zlib';
-import { createGitHubClient, originRepo, parseEventComment, type Logger } from '@mishka/core';
+import {
+  createGitHubClient,
+  originRepo,
+  parseEventComment,
+  type Logger,
+} from '@mishka-release/core';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { fakeGitHub, META } from '../../core/test/helpers/fake-github.js';
 import { createContext } from '../src/context.js';

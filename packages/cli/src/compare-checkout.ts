@@ -7,7 +7,7 @@ import { createHash } from 'node:crypto';
 import { constants, existsSync } from 'node:fs';
 import { open, readdir, readFile, readlink } from 'node:fs/promises';
 import { dirname, join, posix, resolve } from 'node:path';
-import type { TreeEntry } from '@mishka/core';
+import type { TreeEntry } from '@mishka-release/core';
 
 const SAFE = [
   // The files are the ones here, whatever `core.worktree` says.

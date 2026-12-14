@@ -6,7 +6,7 @@ import {
   type CentralConfig,
   type GitHubClient,
   type IgnoredComment,
-} from '@mishka/core';
+} from '@mishka-release/core';
 import { UsageError } from './errors.js';
 import { printableLine, type Output } from './output.js';
 

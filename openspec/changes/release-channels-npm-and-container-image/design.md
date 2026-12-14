@@ -2,7 +2,7 @@
 
 ## Context
 
-`release.yml` runs changesets on `main` and only versions. The packages are `private` under `@mishka/`, a scope taken on npm. `ci.yml` already builds and smoke-tests the App image. See proposal.md for why.
+`release.yml` runs changesets on `main` and only versions. The packages are `private` under `@mishka-release/`, a scope taken on npm. `ci.yml` already builds and smoke-tests the App image. See proposal.md for why.
 
 All of this is repository tooling. No release logic for Mishka's users changes, so nothing moves into `packages/core`.
 
@@ -16,25 +16,25 @@ All of this is repository tooling. No release logic for Mishka's users changes, 
 
 ### Changesets pre mode on develop
 
-`develop` keeps `.changeset/pre.json` with `mode: "pre"` and `tag: "next"`. `changeset version` then makes `x.y.z-next.N` versions, and `changeset publish` uses the `next` dist-tag. Changeset files stay in `.changeset/` while in pre mode, so promoting to `main` keeps them.
+`develop` keeps `.changeset/pre.json` with `mode: "pre"` and `tag: "next"`. `changeset version` then makes `x.y.z-next.N` versions, and `changeset publish` uses the `next` dist-tag. Changesets 3 moves each used changeset to `.changeset/pre/`, so promoting to `main` keeps them for the stable changelog.
 
 Alternative: snapshot releases (`changeset version --snapshot`). Rejected: snapshot versions are not ordered and do not build up a changelog.
 
 ### Promotion to main
 
-A release branch from `develop` runs `pnpm changeset pre exit` and is merged into `main`. On `main`, the changesets action sees changesets and opens "Version Packages". `changeset version` in exit mode makes normal versions and deletes `pre.json`. Merging that publishes to `latest`. Afterwards `main` is merged back into `develop` and `pnpm changeset pre enter next` is run there.
+A release branch from `develop` runs `pnpm changeset pre exit` and is merged into `main`. On `main`, select-mode reports a version to make and the workflow opens "Version Packages". `changeset version` in exit mode makes normal versions from `.changeset/pre/` and deletes it and `pre.json`. (Checked locally: `0.1.0-next.1` became `0.1.0` with the full changelog.) Merging that publishes to `latest`. Afterwards `main` is merged back into `develop` and `pnpm changeset pre enter next` is run there.
 
 ### Release guard (`scripts/release-guard.mjs`)
 
-A small Node script with a pure `checkRelease({ branch, pre, pendingChangesets })` and an `imageTags(branch, version)` helper, tested in `test/release-guard.test.ts`. The workflow calls it with the branch name before the changesets step. Rules:
+A small TypeScript script, run by Node's type stripping, with a pure `checkRelease({ branch, pre, mode })`, where `mode` is the changesets select-mode output, and an `imageTags(branch, version)` helper, tested in `test/release-guard.test.ts`. The workflow calls it with the branch name before the changesets step. Rules:
 
-| Branch | `pre.json` | Pending changesets | Result |
+| Branch | `pre.json` | Mode | Result |
 |---|---|---|---|
 | develop | missing, or not `pre`/`next` | any | fail: "run changeset pre enter next" |
 | develop | `pre`, tag `next` | any | ok |
 | main | `pre` | any | fail: "run changeset pre exit" |
-| main | `exit` | yes | ok (the version PR removes it) |
-| main | `exit` | no | fail: publishing now would ship pre-release versions as `latest` |
+| main | `exit` | version | ok (the version PR removes it) |
+| main | `exit` | publish | fail: publishing now would ship pre-release versions as `latest` |
 | main | missing | any | ok |
 | other | any | any | fail |
 
@@ -43,6 +43,15 @@ Alternative: `if:` conditions in YAML. Rejected: untestable, and both branches w
 ### Trusted publishing with pnpm
 
 `changeset publish` calls `pnpm publish`, which converts `workspace:*` ranges and supports npm trusted publishing (OIDC) with automatic provenance. The publish job has `id-token: write`. `setup-node` gets no `registry-url`, so no token is written to `.npmrc` that could override OIDC. Each package sets `publishConfig.access: public` and `publishConfig.provenance: true`, and a `repository` field with `directory`, which npm matches against the workflow's repository.
+
+### Jobs and permissions
+
+The workflow uses the changesets sub-actions, as their README recommends for trusted publishing, so each job holds only what it needs:
+
+- `select` (read only): select-mode and the guard.
+- `version` (`contents` and `pull-requests: write`): the "Version Packages" PR.
+- `publish` (`contents: write` for tags and releases, `id-token: write`), in the `npm` GitHub environment so the trusted publisher can be tied to it and the maintainer can add protection.
+- `image` (`packages: write`).
 
 ### Image job
 

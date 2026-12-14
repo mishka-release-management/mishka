@@ -1,30 +1,118 @@
 name: Release
 
+# Two channels, picked by the branch (docs/release.md):
+#   develop -> npm dist-tag "next" (changesets pre mode) and image tags "next" + version
+#   main    -> npm dist-tag "latest" and image tags "latest" + version
+# npm publishing uses trusted publishing (OIDC), so no npm token is stored anywhere.
+
 on:
   push:
-    branches: [main]
+    branches: [main, develop]
 
 permissions:
   contents: read
 
-concurrency: release
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
 
 jobs:
+  # Decides what this push does, and refuses when the branch and pre mode don't match.
+  select:
+    runs-on: ubuntu-latest
+    outputs:
+      mode: ${{ steps.mode.outputs.mode }}
+    steps:
+      - &checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - &pnpm
+        uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      # setup-node writes no .npmrc here: a token in it would take the place of OIDC.
+      - &node
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          cache: pnpm
+      - &install
+        run: pnpm install --frozen-lockfile
+      - id: mode
+        uses: changesets/action/select-mode@ae32849d5ba541f9ae29e40e22a623bc13562f51 # v2.1.2
+      - run: node scripts/release-guard.ts check "$BRANCH" "$MODE"
+        env:
+          BRANCH: ${{ github.ref_name }}
+          MODE: ${{ steps.mode.outputs.mode }}
+
+  # Opens or updates the "Version Packages" pull request.
   version:
+    needs: select
+    if: ${{ needs.select.outputs.mode == 'version' }}
     runs-on: ubuntu-latest
     permissions:
       contents: write
       pull-requests: write
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - *checkout
+      - *pnpm
+      - *node
+      - *install
+      - uses: changesets/action/version@ae32849d5ba541f9ae29e40e22a623bc13562f51 # v2.1.2
+        with:
+          commit-message: "${{ github.ref_name == 'develop' && 'chore: version packages (next)' || 'chore: version packages' }}"
+          pr-title: "${{ github.ref_name == 'develop' && 'Version Packages (next)' || 'Version Packages' }}"
+
+  # Publishes to npm with trusted publishing; the dist-tag comes from .changeset/pre.json.
+  publish:
+    needs: select
+    if: ${{ needs.select.outputs.mode == 'publish' }}
+    runs-on: ubuntu-latest
+    environment: npm
+    permissions:
+      contents: write # git tags and GitHub releases
+      id-token: write # npm trusted publishing and provenance
+    outputs:
+      app-version: ${{ steps.app.outputs.version }}
+    steps:
+      - *checkout
+      - *pnpm
+      - *node
+      - *install
+      - id: changesets
+        uses: changesets/action/publish@ae32849d5ba541f9ae29e40e22a623bc13562f51 # v2.1.2
+        with:
+          script: pnpm release
+      - id: app
+        run: |
+          version=$(jq -r '.[] | select(.name == "@mishka-release/app") | .version' <<<"$PUBLISHED")
+          echo "version=$version" >>"$GITHUB_OUTPUT"
+        env:
+          PUBLISHED: ${{ steps.changesets.outputs.published-packages || '[]' }}
+
+  # Pushes the App image when @mishka-release/app was published.
+  image:
+    needs: publish
+    if: ${{ needs.publish.outputs.app-version != '' }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    env:
+      IMAGE: ghcr.io/${{ github.repository_owner }}/mishka-app
+      VERSION: ${{ needs.publish.outputs.app-version }}
+      BRANCH: ${{ github.ref_name }}
+    steps:
+      - *checkout
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 24
-          cache: pnpm
-      - run: pnpm install --frozen-lockfile
-      # Versions only. Publishing to npm arrives with the publishing pipeline (#64).
-      - uses: changesets/action@ae32849d5ba541f9ae29e40e22a623bc13562f51 # v2.1.2
-        with:
-          commit-message: 'chore: version packages'
-          pr-title: Version Packages
+      - run: docker build --tag mishka-app:release --label "org.opencontainers.image.source=$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" --label "org.opencontainers.image.version=$VERSION" .
+      - run: ./scripts/smoke-container.sh mishka-app:release
+      - run: echo "$TOKEN" | docker login ghcr.io --username "$GITHUB_ACTOR" --password-stdin
+        env:
+          TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      - run: |
+          for tag in $(node scripts/release-guard.ts image-tags "$BRANCH" "$VERSION"); do
+            docker tag mishka-app:release "$IMAGE:$tag"
+            docker push "$IMAGE:$tag"
+          done

@@ -38,6 +38,6 @@ The release workflow SHALL refuse to version or publish when the branch and the 
 - **THEN** it fails without publishing and says to run "changeset pre enter next"
 
 #### Scenario: Promote develop to main
-- **GIVEN** a pull request into main whose `.changeset/pre.json` is in exit mode and which still has changesets
+- **GIVEN** a pull request into main whose `.changeset/pre.json` is in exit mode
 - **WHEN** it merges
-- **THEN** the release workflow opens a "Version Packages" PR that removes `.changeset/pre.json` and bumps to normal versions, and publishes nothing
+- **THEN** the release workflow opens a "Version Packages" PR that removes `.changeset/pre.json` and bumps to normal versions, and publishes nothing until that PR merges

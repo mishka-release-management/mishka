@@ -1,4 +1,4 @@
-import { cancelRelease, findOpenRelease, type CancelledRelease } from '@mishka/core';
+import { cancelRelease, findOpenRelease, type CancelledRelease } from '@mishka-release/core';
 import type { Command } from 'commander';
 import { readCentralConfig } from '../central-config.js';
 import type { CliContext } from '../context.js';

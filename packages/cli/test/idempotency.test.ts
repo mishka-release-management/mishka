@@ -5,7 +5,7 @@
 import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { createGitHubClient, type Logger } from '@mishka/core';
+import { createGitHubClient, type Logger } from '@mishka-release/core';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { fakeGitHub, META } from '../../core/test/helpers/fake-github.js';
 import { createContext } from '../src/context.js';
