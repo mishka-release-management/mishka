@@ -9,6 +9,7 @@ import {
   createGitHubConfigReader,
   createMetaRepoIndex,
   findOpenRelease,
+  getDefaultBranchHead,
   loadConfig,
   NoOpenReleaseError,
   releasesForRepo,
@@ -22,6 +23,7 @@ import {
 } from '@mishka/core';
 import { releaseKey } from './queue.js';
 import type { ClientFor } from './registry.js';
+import { createHookWorkspaces, type HookWorkspaces } from './workspace.js';
 
 /** The queue key of one release, `<meta repo>#<release issue number>`. */
 export const keyFor: (metaRepo: string, issueNumber: number) => string = releaseKey;
@@ -42,9 +44,13 @@ export function parseKey(key: string): { metaRepo: string; issueNumber: number }
 export interface LoadedRelease {
   config: ResolvedConfig;
   release: OpenRelease;
+  /** The commit of the meta repo's default branch that `mishka.yml` was read from. */
+  sha: string;
 }
 
 export interface Runtime {
+  /** Where the hooks of a release run. */
+  hooks: HookWorkspaces;
   /** The installation's meta repo index, created on first use. */
   indexFor(installationId: number): Promise<MetaRepoIndex>;
   /** Forgets the installation's index, so that the next lookup reads GitHub again. */
@@ -78,6 +84,8 @@ export interface RuntimeOptions {
   logger: Logger;
   /** Replaces `Date.now`, for tests. */
   now?: () => number;
+  /** Replaces `process.env`, which the hook settings are read from, for tests. */
+  env?: NodeJS.ProcessEnv;
 }
 
 export function createRuntime({
@@ -85,7 +93,9 @@ export function createRuntime({
   jwtClient,
   logger,
   now = Date.now,
+  env = process.env,
 }: RuntimeOptions): Runtime {
+  const hooks = createHookWorkspaces({ env, logger });
   const indexes = new Map<number, Promise<MetaRepoIndex>>();
   let bot: Promise<string> | undefined;
 
@@ -106,6 +116,7 @@ export function createRuntime({
   }
 
   return {
+    hooks,
     indexFor,
     // Dropped rather than told to refresh: it may not have been created yet.
     invalidate: (installationId) => void indexes.delete(installationId),
@@ -136,8 +147,11 @@ export function createRuntime({
         if (error instanceof NoOpenReleaseError) return null;
         throw error;
       }
-      const { config } = await loadConfig(createGitHubConfigReader(client, { repo: metaRepo }));
-      return { config, release };
+      // The commit first, so that the config and the hooks' files cannot differ.
+      const sha = await getDefaultBranchHead(client, metaRepo);
+      const reader = createGitHubConfigReader(client, { repo: metaRepo, ref: sha });
+      const { config } = await loadConfig(reader);
+      return { config, release, sha };
     },
     now,
     logger,
