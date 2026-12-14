@@ -5,6 +5,7 @@ import type { CliContext } from '../context.js';
 import { requireMetaRepo } from '../meta-repo.js';
 import { printableJson, printableLine } from '../output.js';
 import type { Execute } from '../program.js';
+import { requireReviewedConfig } from '../reviewed-config.js';
 import { warnIgnored } from '../trust.js';
 
 export interface StatusOptions {
@@ -47,6 +48,7 @@ export async function status(options: StatusOptions, context: CliContext): Promi
   const metaRepo = await requireMetaRepo(context, 'status');
 
   const client = await context.github();
+  await requireReviewedConfig(context, client, metaRepo, { warnOnly: true });
   const release = await findOpenRelease(
     client,
     metaRepo,

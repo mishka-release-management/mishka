@@ -207,7 +207,7 @@ export async function postComment(
 ): Promise<IssueComment> {
   const { data } = await client.rest.issues.createComment({
     ...issueParams({ repo, number }),
-    body,
+    body: client.commentNote ? `${body}\n\n${client.commentNote}` : body,
   });
   return toComment(data);
 }

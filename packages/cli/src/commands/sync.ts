@@ -12,11 +12,13 @@ import type { CliContext } from '../context.js';
 import { requireMetaRepo } from '../meta-repo.js';
 import { printableJson, printableLine } from '../output.js';
 import type { Execute } from '../program.js';
+import { allowUnreviewedConfig, requireReviewedConfig } from '../reviewed-config.js';
 import { requireOwner, warnIgnored } from '../trust.js';
 
 export interface SyncCommandOptions {
   version?: string;
   json?: boolean;
+  allowUnreviewedConfig?: boolean;
 }
 
 const syncedLines = ({ version, runs, deploy }: SyncedDeploys): string[] => [
@@ -34,8 +36,9 @@ export async function sync(options: SyncCommandOptions, context: CliContext): Pr
   const { cwd, output } = context;
   const central = await readCentralConfig(cwd);
   const metaRepo = await requireMetaRepo(context, 'sync');
-  const client = await context.github();
-  const actor = await requireOwner(client, central);
+  const github = await context.github();
+  const actor = await requireOwner(github, central);
+  const client = await requireReviewedConfig(context, github, metaRepo, options);
   const release = await findOpenRelease(
     client,
     metaRepo,
@@ -73,6 +76,7 @@ export function registerSync(program: Command, execute: Execute): void {
     .command('sync')
     .description("Record the open release's deploy runs and tick its Deploy checklist.")
     .option('--version <version>', 'the release to sync, when more than one is open')
+    .addOption(allowUnreviewedConfig())
     .option('--json', 'print the result as JSON')
     .action((options: SyncCommandOptions) => execute((context) => sync(options, context)));
 }

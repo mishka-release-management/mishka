@@ -7,6 +7,7 @@ import { loadFixture, type Fixture } from '../../core/test/helpers/fake-fetch.js
 import { routeFetch } from '../../core/test/helpers/route-fetch.js';
 import { createContext } from '../src/context.js';
 import { run } from '../src/program.js';
+import { commitAll } from './checkout.js';
 
 export const REPO = 'acme/demo-meta';
 
@@ -41,6 +42,21 @@ export function forgedRoutes(): Routes {
   };
 }
 
+/** What the check for a reviewed config asks GitHub, when `cwd` matches `main`. */
+export function reviewedRoutes(cwd: string, repo = REPO): Routes {
+  const { head, tree } = commitAll(cwd);
+  const json = (body: unknown): Fixture => ({
+    status: 200,
+    headers: { 'content-type': 'application/json' },
+    body,
+  });
+  return {
+    [`GET /repos/${repo}`]: json({ default_branch: 'main' }),
+    [`GET /repos/${repo}/branches/main`]: json({ commit: { sha: head } }),
+    [`GET /repos/${repo}/git/trees/${head}`]: json({ sha: head, truncated: false, tree }),
+  };
+}
+
 /** A directory with the meta repo's `mishka.yml`. The caller removes it. */
 export async function metaDirectory(): Promise<string> {
   const cwd = await mkdtemp(join(tmpdir(), 'mishka-release-'));
@@ -57,7 +73,8 @@ export async function mishka(
 ) {
   let stdout = '';
   let stderr = '';
-  const fake = routeFetch(routes);
+  const meta = (await originRepo(cwd)) ?? REPO;
+  const fake = routeFetch({ ...reviewedRoutes(cwd, meta), ...routes });
   const context = createContext({
     cwd,
     prompter: undefined,

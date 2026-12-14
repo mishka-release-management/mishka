@@ -6,6 +6,7 @@ import { UsageError } from '../errors.js';
 import { requireMetaRepo } from '../meta-repo.js';
 import { printableJson, printableLine } from '../output.js';
 import type { Execute } from '../program.js';
+import { allowUnreviewedConfig, requireReviewedConfig } from '../reviewed-config.js';
 import { requireOwner, warnIgnored } from '../trust.js';
 
 export interface WaiveCommandOptions {
@@ -13,6 +14,7 @@ export interface WaiveCommandOptions {
   env?: string;
   version?: string;
   json?: boolean;
+  allowUnreviewedConfig?: boolean;
 }
 
 export async function waive(
@@ -26,8 +28,9 @@ export async function waive(
   }
   const config = await readCentralConfig(context.cwd);
   const metaRepo = await requireMetaRepo(context, 'waive');
-  const client = await context.github();
-  const actor = await requireOwner(client, config);
+  const github = await context.github();
+  const actor = await requireOwner(github, config);
+  const client = await requireReviewedConfig(context, github, metaRepo, options);
   const release = await findOpenRelease(client, metaRepo, version === undefined ? {} : { version });
 
   const waived = await waiveGate(client, config, release, {
@@ -57,6 +60,7 @@ export function registerWaive(program: Command, execute: Execute): void {
     .option('--reason <text>', 'why the release can go on without this gate (required)')
     .option('--env <environment>', "the gate's environment; default: the release's current one")
     .option('--version <version>', 'the release, when more than one is open')
+    .addOption(allowUnreviewedConfig())
     .option('--json', 'print the result as JSON')
     .action((gate: string, options: WaiveCommandOptions) =>
       execute((context) => waive(gate, options, context)),

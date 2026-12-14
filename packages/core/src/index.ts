@@ -32,13 +32,15 @@ export {
   createRepo,
   downloadTarball,
   getBranchHead,
+  getDefaultBranch,
   getDefaultBranchHead,
   hasTopic,
+  listTree,
   META_REPO_TOPIC,
 } from './github/adapters/repos.js';
-export type { EnsuredRepo, NewRepo } from './github/adapters/repos.js';
+export type { EnsuredRepo, NewRepo, TreeEntry } from './github/adapters/repos.js';
 export { viewerLogin } from './github/adapters/users.js';
-export { originRepo, parseGitHubRemote, type GitRunner } from './github/remote.js';
+export { originRepo, parseGitHubRemote, runGit, type GitRunner } from './github/remote.js';
 export { checkPermissions, REQUIRED_PERMISSIONS } from './github/permissions.js';
 export type {
   Permission,

@@ -18,12 +18,14 @@ import { InterruptedError, UsageError } from '../errors.js';
 import { requireMetaRepo } from '../meta-repo.js';
 import { printableJson, printableLine } from '../output.js';
 import type { Execute } from '../program.js';
+import { allowUnreviewedConfig, requireReviewedConfig } from '../reviewed-config.js';
 import { requireOwner } from '../trust.js';
 
 export interface OpenOptions {
   dryRun?: boolean;
   resume?: boolean;
   json?: boolean;
+  allowUnreviewedConfig?: boolean;
 }
 
 const planJson = ({
@@ -99,8 +101,12 @@ export async function open(
   }
   const central = await readCentralConfig(cwd);
   const metaRepo = await requireMetaRepo(context, 'open');
-  const client = await context.github();
-  const actor = options.dryRun ? undefined : await requireOwner(client, central);
+  const github = await context.github();
+  const actor = options.dryRun ? undefined : await requireOwner(github, central);
+  const client = await requireReviewedConfig(context, github, metaRepo, {
+    ...options,
+    warnOnly: options.dryRun,
+  });
 
   const existing =
     options.dryRun && !options.resume ? undefined : await findRelease(client, metaRepo, version);
@@ -147,6 +153,7 @@ export function registerOpen(program: Command, execute: Execute): void {
     .argument('<version>', 'the version to release, such as 1.4.0')
     .option('--dry-run', 'print what would be done as JSON, and write nothing')
     .option('--resume', 'finish opening a release that stopped partway')
+    .addOption(allowUnreviewedConfig())
     .option('--json', 'print the result as JSON')
     .action((version: string, options: OpenOptions) =>
       execute((context) => open(version, options, context)),
