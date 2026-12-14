@@ -38,8 +38,13 @@ export class UnpostedEventsError extends GitHubApiError {
   }
 }
 
-/** Posts in order and stops at the first failure, so that no event lands before an earlier one. */
-async function postEvents(
+/**
+ * Posts in order and stops at the first failure, so that no event lands before an earlier one.
+ * `comments` are `events` as rendered.
+ *
+ * @throws UnpostedEventsError holding the events from the failed one on.
+ */
+export async function postEvents(
   client: GitHubClient,
   issue: IssueRef,
   events: AuditEvent[],

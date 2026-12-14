@@ -199,3 +199,8 @@ export {
   type PostReleaseBackmerge,
   type PostReleaseBackmergeOptions,
 } from './release/post-release.js';
+export {
+  refreshMovedRepos,
+  type RefreshedRepos,
+  type RefreshReposOptions,
+} from './release/refresh-repos.js';
