@@ -4,7 +4,7 @@
  *
  * This keeps the secrets out of a hook's environment and output by accident. It is no sandbox: a
  * hook runs as the App's own user, so whoever can change a meta repo's default branch is trusted
- * with the server. `MISHKA_APP_HOOKS=off` turns hooks off.
+ * with the server. So hooks are off unless `MISHKA_APP_HOOKS=on`.
  */
 import { spawn } from 'node:child_process';
 import { mkdtemp, rm } from 'node:fs/promises';
@@ -71,9 +71,9 @@ export interface HookWorkspacesOptions {
 
 function enabled(env: NodeJS.ProcessEnv): boolean {
   const value = env['MISHKA_APP_HOOKS']?.trim().toLowerCase() ?? '';
-  // A misspelled "off" must not leave hooks running.
+  // A misspelled value is said at startup, not left to be found out.
   if (!['', 'on', 'off'].includes(value)) throw new Error('MISHKA_APP_HOOKS is not "on" or "off".');
-  return value !== 'off';
+  return value === 'on';
 }
 
 /** The whole environment of a hook, but for `MISHKA_HOOK_INPUT`, which core sets. */

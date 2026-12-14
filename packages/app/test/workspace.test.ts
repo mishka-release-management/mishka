@@ -49,7 +49,7 @@ const leftovers = () => readdir(join(scratch, 'tmp'));
 async function workspaces(
   archive: Buffer,
   options: Partial<HookWorkspacesOptions> = {},
-  env: NodeJS.ProcessEnv = { PATH: process.env['PATH'] },
+  env: NodeJS.ProcessEnv = {},
 ) {
   const sent: string[] = [];
   const client = await createGitHubClient({
@@ -65,7 +65,11 @@ async function workspaces(
     },
   });
   const { logger, lines } = captureLogger();
-  const all = createHookWorkspaces({ env, logger, ...options });
+  const all = createHookWorkspaces({
+    env: { PATH: process.env['PATH'], MISHKA_APP_HOOKS: 'on', ...env },
+    logger,
+    ...options,
+  });
   const open = () => all.open(client, 'acme/demo-meta', SHA);
   return { open, sent, lines };
 }
@@ -282,8 +286,12 @@ describe('Secrets are not passed to hooks', () => {
 });
 
 describe('Hooks turned off', () => {
-  it('answers each hook with a manual item, and downloads nothing', async () => {
-    const { open, sent } = await workspaces(tarball({}), {}, { MISHKA_APP_HOOKS: 'off' });
+  it.each([
+    ['"off"', 'off'],
+    ['unset', undefined],
+    ['empty', ''],
+  ])('when %s, answers each hook with a manual item and downloads nothing', async (_, value) => {
+    const { open, sent } = await workspaces(tarball({}), {}, { MISHKA_APP_HOOKS: value });
 
     const workspace = open();
     const outcome = await workspace.runHook({ run: 'exit 1', label: 'Flags' }, INPUT);

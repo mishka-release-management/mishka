@@ -21,7 +21,7 @@ A push to a release source branch SHALL trigger refresh for every open release t
 
 ### Requirement: App hook workspace
 
-In App mode, Mishka SHALL run central hook commands only from a snapshot of the meta repo at the reviewed commit, without the App's secrets in their environment.
+In App mode, Mishka SHALL run central hook commands only from a snapshot of the meta repo at the reviewed commit, without the App's secrets in their environment. It SHALL run them only when `MISHKA_APP_HOOKS` is `on`.
 
 #### Scenario: Hook runs from the snapshot
 - **GIVEN** mishka.yml on demo-meta's default branch defines precheck "feature-flags"
@@ -34,5 +34,10 @@ In App mode, Mishka SHALL run central hook commands only from a snapshot of the 
 
 #### Scenario: Hooks turned off
 - **GIVEN** MISHKA_APP_HOOKS is "off"
+- **WHEN** refresh runs in App mode
+- **THEN** each command hook is a manual item saying to run it locally
+
+#### Scenario: Hooks are off by default
+- **GIVEN** MISHKA_APP_HOOKS is unset or empty
 - **WHEN** refresh runs in App mode
 - **THEN** each command hook is a manual item saying to run it locally

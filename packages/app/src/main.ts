@@ -37,7 +37,8 @@ async function main(): Promise<void> {
   // Fails now, rather than on the first delivery, when the ID or the key is unusable.
   const jwtClient = await createGitHubClient({ auth: appJwtAuth(credentials), logger });
   const clientFor = installationClients(credentials, { logger });
-  const runtime = createRuntime({ clientFor, jwtClient, logger });
+  // The hook settings come from the environment: hooks run only when MISHKA_APP_HOOKS is "on".
+  const runtime = createRuntime({ clientFor, jwtClient, logger, env: process.env });
 
   const server = createServer({
     secret: required('MISHKA_WEBHOOK_SECRET'),

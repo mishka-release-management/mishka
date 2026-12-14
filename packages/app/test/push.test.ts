@@ -64,7 +64,7 @@ const json = (status: number, body: unknown) =>
  * Release 1.4.0 open, and `mishka-app` serving its installation with the process's own
  * environment. The snapshot's script records where and with what it ran in `record`.
  */
-async function setup({ central = CENTRAL as string | null } = {}) {
+async function setup({ central = CENTRAL as string | null, hooks = 'on' } = {}) {
   const scratch = await mkdtemp(join(tmpdir(), 'mishka-push-'));
   folders.push(scratch);
   const record = join(scratch, 'record');
@@ -72,6 +72,7 @@ async function setup({ central = CENTRAL as string | null } = {}) {
   vi.stubEnv('MISHKA_PRIVATE_KEY', privateKey);
   vi.stubEnv('MISHKA_WEBHOOK_SECRET', SECRET);
   vi.stubEnv('MISHKA_HOOK_ENV_RECORD', record);
+  vi.stubEnv('MISHKA_APP_HOOKS', hooks);
 
   const opened = await openedRelease(OPENING);
   const { github } = opened;
@@ -289,8 +290,7 @@ describe('App hook workspace', () => {
   });
 
   it('Hooks turned off', async () => {
-    vi.stubEnv('MISHKA_APP_HOOKS', 'off');
-    const app = await setup();
+    const app = await setup({ hooks: 'off' });
     app.fix();
 
     await app.push('acme/demo-api', 'refs/heads/develop');

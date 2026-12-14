@@ -2,7 +2,7 @@
 
 ## 1. Workspace
 
-- [x] 1.1 Write `workspace.ts` and add `sha` to the runtime's `load` result if it isn't there; verify with tests named "Hook runs from the snapshot", "Secrets are not passed to hooks" and "Hooks turned off", plus a tarball with a `../` path being refused
+- [x] 1.1 Write `workspace.ts` and add `sha` to the runtime's `load` result if it isn't there; verify with tests named "Hook runs from the snapshot", "Secrets are not passed to hooks", "Hooks turned off" and "Hooks are off by default", plus a tarball with a `../` path being refused
 
 ## 2. Handler
 

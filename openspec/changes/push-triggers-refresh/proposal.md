@@ -10,7 +10,7 @@ In App mode, a fix pushed to a release repo's source branch should revise the re
 
 - Add a `push` handler. A push to the source branch of a repo in an open release runs `refreshRelease` for each open release that lists the repo, as the bot.
 - A push to a meta repo's default branch that touches `mishka.yml` invalidates that installation's meta repo index.
-- Add a **hook workspace** for App mode. It's a snapshot of the meta repo at the commit its config was read from, which central hooks (#125) run from, with an environment that holds no App secrets. `MISHKA_APP_HOOKS=off` turns hook running off. Command hooks then come back as manual items that say to run them locally.
+- Add a **hook workspace** for App mode. It's a snapshot of the meta repo at the commit its config was read from, which central hooks (#125) run from, with an environment that holds no App secrets. The App runs hooks only when `MISHKA_APP_HOOKS=on`. Otherwise, which is the default, command hooks come back as manual items that say to run them locally.
 
 ## Capabilities
 
