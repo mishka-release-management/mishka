@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  createGitHubClient,
   readSection,
   reviseManifest,
   ReleaseUsageError,
@@ -350,5 +351,53 @@ describe('Deploy sync', () => {
     expect(synced.events).toMatchObject([{ type: 'checklist.changed', section: 'deploy:uat' }]);
     expect(release.eventsOfType('checklist.changed')).toHaveLength(1);
     expect(release.eventsOfType('deploy.mismatch')).toEqual([]);
+  });
+});
+
+describe('an unattended sync that may be stopped', () => {
+  it('records without an actor', async () => {
+    const release = await opened(run(1, { sha: OTHER }));
+
+    await syncDeploys(release.client, release.config, await release.release(), { at: LATER });
+
+    const events = deployEvents(release);
+    expect(events).toHaveLength(2);
+    for (const event of events) expect(event).not.toHaveProperty('actor');
+  });
+
+  /** Aborts when the request that `when` picks is sent. */
+  async function abortedAt(when: (method: string, path: string) => boolean) {
+    const release = await opened(run(1), run(2, { sha: OTHER }));
+    const stop = new AbortController();
+    const client = await createGitHubClient({
+      auth: { token: async () => 'ghs_REDACTED' },
+      throttle: false,
+      fetch: (input, init) => {
+        if (when(init?.method ?? 'GET', new URL(String(input)).pathname)) stop.abort();
+        return release.github.fetch(input, init);
+      },
+    });
+    const synced = syncDeploys(client, release.config, await release.release(), {
+      at: LATER,
+      signal: stop.signal,
+    });
+    await expect(synced).rejects.toMatchObject({ name: 'AbortError' });
+    return release;
+  }
+
+  it('writes nothing once aborted', async () => {
+    // The first read of the sub-issue, ahead of the checklist write.
+    const release = await abortedAt((_, path) => path.endsWith('/issues/3'));
+
+    expect(release.github.writes).toEqual([]);
+  });
+
+  it('posts no more events once aborted', async () => {
+    const release = await abortedAt((method) => method === 'POST');
+
+    expect(release.github.writes).toEqual([
+      `PATCH /repos/${META}/issues/3`,
+      `POST /repos/${META}/issues/1/comments`,
+    ]);
   });
 });

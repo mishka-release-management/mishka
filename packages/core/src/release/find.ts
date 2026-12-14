@@ -24,7 +24,7 @@ export class AmbiguousReleaseError extends Error {}
 
 /**
  * The open issue labelled `release` whose body holds a manifest and whose title is
- * "Release <version>". With `version`, only that release counts.
+ * "Release <version>". With `version`, only that release counts; with `number`, only that issue.
  *
  * @throws NoOpenReleaseError when none matches.
  * @throws AmbiguousReleaseError naming each candidate when more than one does.
@@ -33,7 +33,7 @@ export class AmbiguousReleaseError extends Error {}
 export async function findOpenRelease(
   client: GitHubClient,
   metaRepo: string,
-  { version }: { version?: string } = {},
+  { version, number }: { version?: string; number?: number } = {},
 ): Promise<OpenRelease> {
   const issues = await listOpenIssues(client, { repo: metaRepo, label: RELEASE_LABEL });
   const releases = issues.flatMap((issue): OpenRelease[] => {
@@ -43,14 +43,18 @@ export async function findOpenRelease(
   });
 
   const matches = releases.filter(
-    (release) => version === undefined || release.version === version,
+    (release) =>
+      (version === undefined || release.version === version) &&
+      (number === undefined || release.issue.number === number),
   );
   const [found, ...others] = matches;
   if (!found) {
     throw new NoOpenReleaseError(
-      version === undefined
-        ? `No release is open in ${metaRepo}`
-        : `No open release ${version} in ${metaRepo}`,
+      number !== undefined
+        ? `No release is open in ${metaRepo}#${number}`
+        : version === undefined
+          ? `No release is open in ${metaRepo}`
+          : `No open release ${version} in ${metaRepo}`,
     );
   }
   if (others.length === 0) return found;

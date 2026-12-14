@@ -12,7 +12,13 @@ import type { Logger } from '@mishka/core';
 import { MAX_TIMEOUT_MS, withDeadline } from './deadline.js';
 import { DeliveryLog } from './deliveries.js';
 import { ReleaseQueue } from './queue.js';
-import type { ClientFor, Handler, HandlerRegistry, WebhookPayload } from './registry.js';
+import {
+  installationOf,
+  type ClientFor,
+  type Handler,
+  type HandlerRegistry,
+  type WebhookPayload,
+} from './registry.js';
 import { isSignature, verifySignature } from './verify.js';
 
 const MEBIBYTE = 1024 * 1024;
@@ -142,8 +148,8 @@ export function createServer(options: ServerOptions): Server {
       logger.debug(`${from}: no handler`);
       return;
     }
-    const installation = (payload['installation'] as { id?: unknown } | null | undefined)?.id;
-    if (typeof installation !== 'number' || !Number.isSafeInteger(installation)) {
+    const installation = installationOf(payload);
+    if (installation === undefined) {
       logger.warn(`${from}: ignored, as it names no installation`);
       return;
     }

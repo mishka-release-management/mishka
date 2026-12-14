@@ -32,10 +32,12 @@ type ListedRun = Awaited<ReturnType<typeof listWorkflowRunsSince>>[number];
 export interface SyncDeploysOptions {
   /** The events' time. */
   at: string;
-  /** Login of who is syncing. */
-  actor: string;
+  /** Login of who is syncing. Absent when no person asked, as for the App's webhook. */
+  actor?: string;
   /** The App's bot login, in App mode. */
   bot?: string;
+  /** Once aborted, nothing more is written and the sync rejects with the signal's reason. */
+  signal?: AbortSignal;
 }
 
 export interface SyncedRun {
@@ -163,6 +165,7 @@ function newEvents(
 
   const events: AuditEvent[] = [];
   const runs: SyncedRun[] = [];
+  const who = actor === undefined ? {} : { actor };
   for (const { repo, environment, manifestSha, run } of found) {
     const conclusion = run.conclusion ?? 'unknown';
     if (conclusions.get(runKey(repo, run.id)) === conclusion) continue;
@@ -183,7 +186,7 @@ function newEvents(
           deployed_sha: run.headSha,
           manifest_sha: manifestSha,
           at,
-          actor,
+          ...who,
         }),
       );
     }
@@ -198,7 +201,7 @@ function newEvents(
         sha: run.headSha,
         conclusion,
         at,
-        actor,
+        ...who,
       }),
     );
     runs.push({
@@ -337,7 +340,7 @@ export async function recordDeploys(
   options: SyncDeploysOptions,
 ): Promise<{ synced: SyncedDeploys; deploys: DeployRun[]; pending: PendingRun[] }> {
   const { repo, issue, manifest, version } = release;
-  const { at, actor, bot } = options;
+  const { at, actor, bot, signal } = options;
   const parent = { repo, number: issue.number };
   const resume = `run "mishka open ${version} --resume" first.`;
 
@@ -369,25 +372,31 @@ export async function recordDeploys(
   const { events, runs } = newEvents(found, recorded, options);
 
   let lost: AuditEvent[] = [];
-  await updateIssueGuarded(client, { repo, number: deploy.number }, async (body) => {
-    // What the runs were compared against must still be what the release says.
-    unchangedManifest(await getIssue(client, parent), release);
-    const written = writeDeployChecklist(body.body, config, release, {
-      recorded: [...recorded, ...events],
-      found,
-      runs,
-      environments,
-      at,
-      actor,
-    });
-    lost = written.lost;
-    return { body: written.body };
-  });
+  await updateIssueGuarded(
+    client,
+    { repo, number: deploy.number },
+    async (body) => {
+      // What the runs were compared against must still be what the release says.
+      unchangedManifest(await getIssue(client, parent), release);
+      const written = writeDeployChecklist(body.body, config, release, {
+        recorded: [...recorded, ...events],
+        found,
+        runs,
+        environments,
+        at,
+        ...(actor !== undefined && { actor }),
+      });
+      lost = written.lost;
+      return { body: written.body };
+    },
+    signal ? { signal } : {},
+  );
 
   // Events live on the release issue, not on the sub-issue that was just written. A lost tick
   // goes first, as no later sync would find it again.
   const posted = [...lost, ...events];
   for (const [index, event] of posted.entries()) {
+    signal?.throwIfAborted();
     try {
       await postComment(client, { ...parent, body: renderEventComment(event) });
     } catch (error) {

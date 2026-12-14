@@ -121,9 +121,12 @@ export async function updateIssueBody(
     body,
     guard,
     expectedBody,
-  }: IssueRef & { body: string; guard: string; expectedBody?: string },
+    signal,
+  }: IssueRef & { body: string; guard: string; expectedBody?: string; signal?: AbortSignal },
 ): Promise<string> {
   const current = await getIssue(client, { repo, number });
+  // Checked here, after the last read, so that nothing is written once the caller has given up.
+  signal?.throwIfAborted();
   const stale =
     expectedBody === undefined ? current.updatedAt !== guard : current.body !== expectedBody;
   if (stale) {

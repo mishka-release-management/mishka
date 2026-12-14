@@ -9,6 +9,12 @@ import {
 /** A verified webhook body. Each handler checks the fields it reads. */
 export type WebhookPayload = Record<string, unknown>;
 
+/** The App installation an event came from. The server drops an event that names none. */
+export function installationOf(payload: WebhookPayload): number | undefined {
+  const id = (payload['installation'] as { id?: unknown } | null | undefined)?.id;
+  return typeof id === 'number' && Number.isSafeInteger(id) ? id : undefined;
+}
+
 export interface HandlerContext {
   eventName: string;
   payload: WebhookPayload;

@@ -1,0 +1,145 @@
+/**
+ * What every webhook handler shares: the installation's meta repos, the bot login, and a
+ * release read fresh when its turn in the queue comes.
+ *
+ * It is memory only, and all that it keeps for an installation is kept under that installation's
+ * ID, so that one installation never reads through another's client.
+ */
+import {
+  createGitHubConfigReader,
+  createMetaRepoIndex,
+  findOpenRelease,
+  loadConfig,
+  NoOpenReleaseError,
+  releasesForRepo,
+  appBotLogin,
+  type GitHubClient,
+  type ListedRelease,
+  type Logger,
+  type MetaRepoIndex,
+  type OpenRelease,
+  type ResolvedConfig,
+} from '@mishka/core';
+import { releaseKey } from './queue.js';
+import type { ClientFor } from './registry.js';
+
+/** The queue key of one release, `<meta repo>#<release issue number>`. */
+export const keyFor: (metaRepo: string, issueNumber: number) => string = releaseKey;
+
+const KEY = /^([^/#\s]+\/[^/#\s]+)#([1-9]\d*)$/;
+
+/** Reverses `keyFor`. The meta repo comes back in lower case, which GitHub accepts. */
+export function parseKey(key: string): { metaRepo: string; issueNumber: number } {
+  const [, metaRepo, number] = KEY.exec(key) ?? [];
+  const issueNumber = Number(number);
+  if (!metaRepo || !Number.isSafeInteger(issueNumber)) {
+    throw new TypeError(`Not a release key: ${key}`);
+  }
+  return { metaRepo, issueNumber };
+}
+
+/** A release as it stands now. */
+export interface LoadedRelease {
+  config: ResolvedConfig;
+  release: OpenRelease;
+}
+
+export interface Runtime {
+  /** The installation's meta repo index, created on first use. */
+  indexFor(installationId: number): Promise<MetaRepoIndex>;
+  /** Forgets the installation's index, so that the next lookup reads GitHub again. */
+  invalidate(installationId: number): void;
+  /** The login the App writes as, `<slug>[bot]`. Asked for once. */
+  botLogin(): Promise<string>;
+  /**
+   * The open release of each meta repo that lists `serviceRepo`, each with its queue key and
+   * the meta repo's config as it is now. Which meta repos are asked comes from the index.
+   */
+  releasesFor(
+    installationId: number,
+    serviceRepo: string,
+  ): Promise<(ListedRelease & { key: string })[]>;
+  /**
+   * The release a key names, with its config, both read now and never from the index. Call it in
+   * `handle`, with the handler's client, so that a write follows what GitHub says when the
+   * release's turn comes. Null when that release is no longer open.
+   */
+  load(client: GitHubClient, key: string): Promise<LoadedRelease | null>;
+  /** Milliseconds since the epoch. */
+  now(): number;
+  logger: Logger;
+}
+
+export interface RuntimeOptions {
+  /** The client of an installation: the server's, so that its installation token is shared. */
+  clientFor: ClientFor;
+  /** Acts as the App itself (`appJwtAuth`). Only the bot login is asked of it. */
+  jwtClient: GitHubClient;
+  logger: Logger;
+  /** Replaces `Date.now`, for tests. */
+  now?: () => number;
+}
+
+export function createRuntime({
+  clientFor,
+  jwtClient,
+  logger,
+  now = Date.now,
+}: RuntimeOptions): Runtime {
+  const indexes = new Map<number, Promise<MetaRepoIndex>>();
+  let bot: Promise<string> | undefined;
+
+  function indexFor(installationId: number): Promise<MetaRepoIndex> {
+    let index = indexes.get(installationId);
+    if (!index) {
+      index = clientFor(installationId).then((client) =>
+        createMetaRepoIndex(client, { logger, now }),
+      );
+      indexes.set(installationId, index);
+      // A failure is not kept: the next event tries again.
+      const created = index;
+      created.catch(() => {
+        if (indexes.get(installationId) === created) indexes.delete(installationId);
+      });
+    }
+    return index;
+  }
+
+  return {
+    indexFor,
+    // Dropped rather than told to refresh: it may not have been created yet.
+    invalidate: (installationId) => void indexes.delete(installationId),
+    botLogin() {
+      if (!bot) {
+        bot = appBotLogin(jwtClient);
+        bot.catch(() => (bot = undefined));
+      }
+      return bot;
+    },
+    async releasesFor(installationId, serviceRepo) {
+      const [client, index] = await Promise.all([
+        clientFor(installationId),
+        indexFor(installationId),
+      ]);
+      const releases = await releasesForRepo(client, index, serviceRepo, { logger });
+      return releases.map((listed) => ({
+        ...listed,
+        key: keyFor(listed.metaRepo, listed.release.issue.number),
+      }));
+    },
+    async load(client, key) {
+      const { metaRepo, issueNumber } = parseKey(key);
+      let release: OpenRelease;
+      try {
+        release = await findOpenRelease(client, metaRepo, { number: issueNumber });
+      } catch (error) {
+        if (error instanceof NoOpenReleaseError) return null;
+        throw error;
+      }
+      const { config } = await loadConfig(createGitHubConfigReader(client, { repo: metaRepo }));
+      return { config, release };
+    },
+    now,
+    logger,
+  };
+}
