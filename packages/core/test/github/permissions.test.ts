@@ -40,7 +40,7 @@ describe('checkPermissions with a fine-grained token', () => {
     expect(report.token).toEqual({ login: 'octocat' });
     expect(report.repos.map(({ repo, checks }) => [repo, checks.length])).toEqual([
       [META, 2],
-      ['acme/api', 3],
+      ['acme/api', 4],
     ]);
   });
 
@@ -68,6 +68,18 @@ describe('checkPermissions with a fine-grained token', () => {
     expect(failures(report)).toEqual([
       { repo: META, permission: 'Issues: write', status: 'missing' },
       { repo: 'acme/api', permission: 'Actions: read', status: 'missing' },
+    ]);
+  });
+
+  it.each([
+    [403, 'doctor/forbidden'],
+    [404, 'validate/repo-not-found'],
+  ])('Service repo without deployments access (%i)', async (_status, fixture) => {
+    const { report } = await check({ 'GET /repos/acme/api/deployments': fixture });
+
+    expect(report.ok).toBe(false);
+    expect(failures(report)).toEqual([
+      { repo: 'acme/api', permission: 'Deployments: read', status: 'missing' },
     ]);
   });
 
@@ -128,7 +140,7 @@ describe('checkPermissions with a classic token', () => {
   it('reports everything missing on private repos without the repo scope', async () => {
     const { report } = await check({ 'GET /user': 'doctor/user-classic-no-repo' });
 
-    expect(failures(report)).toHaveLength(5);
+    expect(failures(report)).toHaveLength(6);
   });
 
   it('accepts public_repo for public repos only', async () => {

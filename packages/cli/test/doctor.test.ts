@@ -66,7 +66,7 @@ describe('mishka doctor', () => {
     const result = await mishkaDoctor();
 
     expect(result).toMatchObject({ code: 0, stderr: '' });
-    expect(result.stdout.match(/^✓ .*: OK$/gm)).toHaveLength(8);
+    expect(result.stdout.match(/^✓ .*: OK$/gm)).toHaveLength(10);
     expect(result.stdout).toContain('acme/demo-meta\n✓ Issues: write: OK\n✓ Contents: read: OK\n');
     expect(result.stdout).toContain('belongs to @octocat');
   });
@@ -119,6 +119,16 @@ describe('mishka doctor', () => {
 
     expect(result.code).toBe(1);
     expect(result.stderr).toContain('Contents: write: MISSING for acme/api');
+    expect(result.stderr).not.toContain('acme/worker');
+  });
+
+  it('Service repo without deployments access', async () => {
+    const result = await mishkaDoctor({
+      routes: { ...healthy(), 'GET /repos/acme/api/deployments': 'doctor/forbidden' },
+    });
+
+    expect(result.code).toBe(1);
+    expect(result.stderr).toContain('Deployments: read: MISSING for acme/api');
     expect(result.stderr).not.toContain('acme/worker');
   });
 
