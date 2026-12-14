@@ -35,12 +35,13 @@ repos:
   - { name: api, repo: acme/api, source: develop, target: main }
   - { name: worker, repo: acme/worker, source: develop, target: main }
 deploy_order: [api, worker]
+prechecks:
+  - { id: feature-flags, type: command, run: flags.sh, label: Feature flags }
 `;
 
 const HOOKS = `
 version: 1
-prechecks:
-  - { type: command, run: flags.sh, label: Feature flags }
+prechecks: [feature-flags]
 `;
 
 async function setup(options: FakeGitHubOptions = {}) {
@@ -172,7 +173,9 @@ describe('mishka open', () => {
       ['api', 'changed'],
       ['worker', 'changed'],
     ]);
-    expect(plan.hooks).toEqual([{ repo: 'api', labels: ['Feature flags'] }]);
+    expect(plan.hooks).toEqual([
+      { id: 'feature-flags', label: 'Feature flags', run: 'flags.sh', repos: ['api'] },
+    ]);
     expect(Object.keys(plan.bodies)).toEqual(['release', 'deploy', 'testing']);
     expect(plan.operations).toHaveLength(9);
   });

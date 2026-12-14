@@ -145,25 +145,56 @@ describe('mishka hook test', () => {
     expect(result).toMatchObject({ code: 1, stdout: '' });
     expect(result.stderr).toBe(
       'No hook named "no-such-hook". Hooks found:\n' +
-        '  check-flags (.mishka.yml)\n' +
-        '  broken-output (.mishka.yml)\n' +
-        '  echo-input (.mishka.yml)\n' +
-        '  slow-check (.mishka.yml)\n' +
-        '  smoke (mishka.yml)\n',
+        '  check-flags (precheck)\n' +
+        '  broken-output (precheck)\n' +
+        '  echo-input (precheck)\n' +
+        '  slow-check (precheck)\n' +
+        '  smoke (gate)\n',
     );
   });
 
   it('Unknown hook: a name that two hooks share is refused', async () => {
+    const central = await readFile(join(cwd, 'mishka.yml'), 'utf8');
     await writeFile(
-      join(cwd, '.mishka.yml'),
-      'version: 1\nprechecks: [{ type: command, run: node pass.ts, label: "Smoke!" }]\n',
+      join(cwd, 'mishka.yml'),
+      `${central}  - { id: smoke, type: command, run: node pass.ts, label: Smoke precheck }\n`,
     );
 
     const result = await mishkaHookTest(['smoke']);
 
     expect(result.code).toBe(1);
     expect(result.stderr).toContain('More than one hook is named "smoke"');
-    expect(result.stderr).toContain('smoke (.mishka.yml)\n  smoke (mishka.yml)');
+    expect(result.stderr).toContain('smoke (precheck)\n  smoke (gate)');
+  });
+
+  it('Hook test in a service repo', async () => {
+    await rm(join(cwd, 'mishka.yml'));
+    // Whatever a service repo's own file says, its command is not run.
+    await writeFile(
+      join(cwd, '.mishka.yml'),
+      'version: 1\nprechecks: [{ type: command, run: touch ran, label: Feature flags }]\n',
+    );
+
+    const result = await mishkaHookTest(['feature-flags']);
+
+    expect(result).toMatchObject({ code: 1, stdout: '' });
+    expect(result.stderr).toBe(
+      "Hooks are defined in the meta repo's mishka.yml; run this from the meta repo.\n",
+    );
+    expect(existsSync(join(cwd, 'ran'))).toBe(false);
+  });
+
+  it('Hook test in a service repo: its .mishka.yml is not read beside mishka.yml', async () => {
+    await writeFile(
+      join(cwd, '.mishka.yml'),
+      'version: 1\nprechecks: [{ type: command, run: touch ran, label: Own check }]\n',
+    );
+
+    const result = await mishkaHookTest(['own-check']);
+
+    expect(result).toMatchObject({ code: 1, stdout: '' });
+    expect(result.stderr).toContain('No hook named "own-check"');
+    expect(existsSync(join(cwd, 'ran'))).toBe(false);
   });
 
   it('Recorded input that breaks the contract', async () => {

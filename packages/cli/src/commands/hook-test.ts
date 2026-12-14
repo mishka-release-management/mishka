@@ -2,10 +2,7 @@ import { existsSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
 import {
-  createLocalConfigReader,
-  parseCentralConfig,
   parseHookInput,
-  parseRepoConfig,
   runHook,
   sampleHookInput,
   type HookCommand,
@@ -13,6 +10,7 @@ import {
   type HookOutcome,
 } from '@mishka/core';
 import { Option, type Command } from 'commander';
+import { readCentralConfig } from '../central-config.js';
 import type { CliContext } from '../context.js';
 import { InterruptedError, UsageError, ValidationError } from '../errors.js';
 import type { Output } from '../output.js';
@@ -25,9 +23,8 @@ export interface HookTestOptions {
 }
 
 interface FoundHook {
-  /** The gate's `id`, or else its label in kebab case. */
+  /** A precheck's `id`; a gate's `id`, or else its label in kebab case. */
   name: string;
-  file: '.mishka.yml' | 'mishka.yml';
   stage: HookInput['stage'];
   hook: HookCommand;
 }
@@ -38,31 +35,33 @@ const kebab = (label: string) =>
     .replace(/[^\p{L}\p{N}]+/gu, '-')
     .replace(/^-|-$/g, '');
 
-/** Every command hook in the config files of `dir`, whichever of the two exist. */
+/**
+ * Every command hook in the `mishka.yml` of `dir`. A service repo's `.mishka.yml` is never read:
+ * it cannot define a command.
+ */
 async function findHooks(dir: string): Promise<FoundHook[]> {
-  const reader = createLocalConfigReader({ dir, repoDirs: { here: dir } });
-  const hooks: FoundHook[] = [];
-
-  const own = await reader.readRepoFile('here', 'HEAD');
-  for (const hook of own ? (parseRepoConfig(own.text, own.file).prechecks ?? []) : []) {
-    hooks.push({ name: kebab(hook.label), file: '.mishka.yml', stage: 'precheck', hook });
+  if (!existsSync(join(dir, 'mishka.yml'))) {
+    throw new UsageError(
+      "Hooks are defined in the meta repo's mishka.yml; run this from the meta repo.",
+    );
   }
-
-  if (existsSync(join(dir, 'mishka.yml'))) {
-    const { text, file } = await reader.readCentral();
-    // The same gate is often listed under several environments: that is one hook.
-    const gates = new Map<string, FoundHook>();
-    for (const { gates: listed = [] } of parseCentralConfig(text, file).environments) {
-      for (const gate of listed) {
-        if (gate.type !== 'command') continue;
-        const name = gate.id ?? kebab(gate.label);
-        const key = JSON.stringify([name, gate.run, gate.label, gate.timeout]);
-        gates.set(key, { name, file: 'mishka.yml', stage: 'gate', hook: gate });
-      }
+  const { prechecks = [], environments } = await readCentralConfig(dir);
+  const hooks: FoundHook[] = prechecks.map((precheck) => ({
+    name: precheck.id,
+    stage: 'precheck',
+    hook: precheck,
+  }));
+  // The same gate is often listed under several environments: that is one hook.
+  const gates = new Map<string, FoundHook>();
+  for (const { gates: listed = [] } of environments) {
+    for (const gate of listed) {
+      if (gate.type !== 'command') continue;
+      const name = gate.id ?? kebab(gate.label);
+      const key = JSON.stringify([name, gate.run, gate.label, gate.timeout]);
+      gates.set(key, { name, stage: 'gate', hook: gate });
     }
-    hooks.push(...gates.values());
   }
-  return hooks;
+  return [...hooks, ...gates.values()];
 }
 
 async function findHook(dir: string, name: string): Promise<FoundHook> {
@@ -71,11 +70,11 @@ async function findHook(dir: string, name: string): Promise<FoundHook> {
   if (match && others.length === 0) return match;
 
   const problem = match ? `More than one hook is named "${name}".` : `No hook named "${name}".`;
-  const list = hooks.map((hook) => `\n  ${hook.name} (${hook.file})`).join('');
+  const list = hooks.map((hook) => `\n  ${hook.name} (${hook.stage})`).join('');
   throw new UsageError(
     list
       ? `${problem} Hooks found:${list}`
-      : `${problem} There are no command hooks in .mishka.yml or mishka.yml here.`,
+      : `${problem} There are no command hooks in mishka.yml here.`,
   );
 }
 
@@ -155,8 +154,10 @@ export function registerHookTest(program: Command, execute: Execute): void {
     .command('hook')
     .description('Work with command hooks.')
     .command('test')
-    .description('Run a hook locally and check its output against the hook contract.')
-    .argument('<name>', "the gate's id, or the hook's label in kebab case")
+    .description(
+      'Run a hook from mishka.yml locally and check its output against the hook contract.',
+    )
+    .argument('<name>', "the precheck's id, or the gate's id or label in kebab case")
     .option('--input <file>', 'send this file as the hook input instead of a sample')
     .addOption(
       new Option('--environment <name>', 'environment named in the sample input').conflicts(

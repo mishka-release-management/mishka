@@ -26,7 +26,7 @@ const hooked = (config: ResolvedConfig, label = 'Feature flags'): ResolvedConfig
   ...config,
   repos: config.repos.map((repo) => ({
     ...repo,
-    prechecks: [{ type: 'command' as const, run: 'flags.sh', label }],
+    prechecks: [{ id: 'flags', type: 'command' as const, run: 'flags.sh', label }],
   })),
 });
 

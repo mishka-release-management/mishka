@@ -43,3 +43,10 @@ deploy_order: # list = sequential, nested list = parallel group
 testing:
   include_labels: [feature, bug]
   exclude_labels: [chore, deps]
+
+prechecks: # commands live here only; a service repo opts in by id
+  - id: feature-flags
+    type: command
+    run: python scripts/check_flags.py
+    label: Feature flags configured
+    repos: [api]

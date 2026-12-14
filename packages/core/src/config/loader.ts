@@ -7,7 +7,13 @@ import type { CentralConfig, RepoConfig } from './schema/v1.js';
 type CentralRepo = CentralConfig['repos'][number];
 type Deploy = NonNullable<CentralRepo['deploy']>;
 
-export type ResolvedRepo = CentralRepo & Pick<RepoConfig, 'hooks' | 'prechecks'>;
+type Precheck = NonNullable<CentralConfig['prechecks']>[number];
+
+export type ResolvedRepo = CentralRepo &
+  Pick<RepoConfig, 'hooks'> & {
+    /** The central prechecks that run for this repo, in `mishka.yml` order. */
+    prechecks?: Precheck[];
+  };
 
 export type ResolvedConfig = Omit<CentralConfig, 'repos'> & { repos: ResolvedRepo[] };
 
@@ -45,14 +51,41 @@ function mergeDeploy(central: Deploy, own: Deploy): { deploy: Deploy; overridden
 }
 
 /**
+ * The central prechecks for one repo: those whose `repos` names it, plus those it opted in to.
+ * The command always comes from `mishka.yml`; the repo file gives IDs only.
+ *
+ * @throws ConfigError when the repo file names an ID that `mishka.yml` does not define.
+ */
+function resolvePrechecks(
+  central: CentralConfig,
+  repo: string,
+  own: RepoConfig | undefined,
+  file: string,
+): Precheck[] {
+  const defined = central.prechecks ?? [];
+  const opted = new Set(own?.prechecks);
+  const unknown = [...opted].filter((id) => !defined.some((precheck) => precheck.id === id));
+  if (unknown.length > 0) {
+    throw new ConfigError(
+      file,
+      unknown.map((id) => ({
+        path: 'prechecks',
+        message: `Repo "${repo}" lists precheck "${id}", which mishka.yml does not define`,
+      })),
+    );
+  }
+  return defined.filter(({ id, repos }) => opted.has(id) || repos?.includes(repo));
+}
+
+/**
  * Precedence, key by key. A key that both files can set must be handled here.
- * `hooks`, `prechecks`: only the repo file has them.
+ * `hooks`: only the repo file has it.
+ * `prechecks`: see `resolvePrechecks`.
  * `deploy`: leaf by leaf. The central file wins where both set a leaf.
  */
 function mergeRepo(central: CentralRepo, own: RepoConfig, file: string): MergedRepo {
   const repo: ResolvedRepo = { ...central };
   if (own.hooks) repo.hooks = own.hooks;
-  if (own.prechecks) repo.prechecks = own.prechecks;
 
   let overridden: string[] = [];
   if (central.deploy && own.deploy) {
@@ -89,8 +122,15 @@ export async function loadConfig(reader: ConfigReader): Promise<LoadedConfig> {
     central.repos.map(async (entry): Promise<MergedRepo | ConfigError> => {
       try {
         const own = await reader.readRepoFile(entry.repo, entry.source);
-        if (!own) return { repo: entry, warnings: [] };
-        return mergeRepo(entry, parseRepoConfig(own.text, own.file), own.file);
+        const parsed = own ? parseRepoConfig(own.text, own.file) : undefined;
+        const file = own?.file ?? source.file;
+        const merged =
+          parsed === undefined
+            ? { repo: { ...entry }, warnings: [] }
+            : mergeRepo(entry, parsed, file);
+        const prechecks = resolvePrechecks(central, entry.name, parsed, file);
+        if (prechecks.length > 0) merged.repo.prechecks = prechecks;
+        return merged;
       } catch (error) {
         if (error instanceof ConfigError) return error;
         throw error;

@@ -9,3 +9,8 @@ repos:
     source: develop
     target: main
 deploy_order: [api]
+prechecks:
+  - id: feature-flags
+    type: command
+    run: ./scripts/check_flags.sh
+    label: Feature flags configured

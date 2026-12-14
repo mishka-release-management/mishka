@@ -42,8 +42,10 @@ const planJson = ({
     repo,
     status,
     items,
-    wouldRun: hooks.find((hook) => hook.repo === repo)?.labels ?? [],
+    wouldRun: hooks.filter(({ repos }) => repos.includes(repo)).map(({ label }) => label),
   })),
+  // Every command that opening will run here, before any of them runs.
+  commands: hooks,
   testing,
   operations,
 });
