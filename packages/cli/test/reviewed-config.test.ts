@@ -15,7 +15,7 @@ import {
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { deflateSync } from 'node:zlib';
-import { createGitHubClient, originRepo, type Logger } from '@mishka/core';
+import { createGitHubClient, originRepo, parseEventComment, type Logger } from '@mishka/core';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { fakeGitHub, META } from '../../core/test/helpers/fake-github.js';
 import { createContext } from '../src/context.js';
@@ -176,7 +176,11 @@ describe('Reviewed meta repo config', () => {
     const posted = comments().slice(before);
     expect(posted.length).toBeGreaterThan(0);
     const note = `\n\nRan with unreviewed config at ${git(cwd, 'rev-parse', 'HEAD')}.`;
-    for (const body of posted) expect(body.endsWith(note)).toBe(true);
+    for (const body of posted) {
+      expect(body.endsWith(note)).toBe(true);
+      // The note is outside the escaped prose, and the event above it still reads.
+      expect(parseEventComment({ body, url: '' })).toBeDefined();
+    }
   });
 
   it('adds no note when the override was not needed', async () => {
