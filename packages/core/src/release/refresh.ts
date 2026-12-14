@@ -7,7 +7,7 @@ import type { ResolvedConfig } from '../config/loader.js';
 import { evaluateGates, type GateState } from '../gates/evaluate.js';
 import { gatesSectionId } from '../gates/model.js';
 import { getIssue, listSubIssues } from '../github/adapters/issues.js';
-import type { GitHubClient } from '../github/client.js';
+import { bindSignal, type GitHubClient } from '../github/client.js';
 import { sectionSha } from '../render/render.js';
 import { readSection } from '../render/sections.js';
 import {
@@ -262,12 +262,13 @@ async function tagCandidate(context: Context): Promise<CreatedTag[]> {
  * @throws UnpostedEventsError when something was written but an event could not be posted.
  */
 export async function refreshRelease(
-  client: GitHubClient,
+  unbound: GitHubClient,
   config: ResolvedConfig,
   release: OpenRelease,
   options: RefreshOptions,
 ): Promise<RefreshedRelease> {
   const { at, actor, signal, bot } = options;
+  const client = bindSignal(unbound, signal);
   const { repo, issue, manifest, version } = release;
   const ref = { repo, number: issue.number };
   const trust = trustFrom(config, bot === undefined ? {} : { bot });

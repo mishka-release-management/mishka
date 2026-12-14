@@ -8,7 +8,7 @@ import { resolveTeamMembers } from '../gates/teams.js';
 import { gatesFor, type CommandGate } from '../gates/model.js';
 import { compareRefs } from '../github/adapters/compare.js';
 import type { Issue, IssueRef } from '../github/adapters/issues.js';
-import type { GitHubClient } from '../github/client.js';
+import { bindSignal, type GitHubClient } from '../github/client.js';
 import type { HookInput, HookResult } from '../prechecks/contract.js';
 import { runHook } from '../prechecks/hooks.js';
 import { redact } from '../prechecks/redact.js';
@@ -154,12 +154,13 @@ function commandGates(
  * not at all when its pass is already recorded.
  */
 export function gateChecker(
-  client: GitHubClient,
+  unbound: GitHubClient,
   config: ResolvedConfig,
   release: OpenRelease,
   options: GateCheckOptions,
 ) {
   const { at, actor, signal, bot } = options;
+  const client = bindSignal(unbound, signal);
   const { repo, issue, manifest } = release;
   const ref = { repo, number: issue.number };
   const trust = trustFrom(config, bot === undefined ? {} : { bot });

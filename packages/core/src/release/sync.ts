@@ -10,7 +10,7 @@
 import type { ResolvedConfig } from '../config/loader.js';
 import { getIssue, listSubIssues, postComment } from '../github/adapters/issues.js';
 import { listWorkflowRunsSince } from '../github/adapters/runs.js';
-import type { GitHubClient } from '../github/client.js';
+import { bindSignal, type GitHubClient } from '../github/client.js';
 import { rerenderSection } from '../render/checkboxes.js';
 import { buildDeployView, type DeployItemState } from '../render/deploy-checklist.js';
 import { renderSections, sectionOrder } from '../render/render.js';
@@ -334,13 +334,14 @@ export async function syncDeploys(
  * and the runs still going, for `close` to judge what is deployed.
  */
 export async function recordDeploys(
-  client: GitHubClient,
+  unbound: GitHubClient,
   config: ResolvedConfig,
   release: OpenRelease,
   options: SyncDeploysOptions,
 ): Promise<{ synced: SyncedDeploys; deploys: DeployRun[]; pending: PendingRun[] }> {
   const { repo, issue, manifest, version } = release;
   const { at, actor, bot, signal } = options;
+  const client = bindSignal(unbound, signal);
   const parent = { repo, number: issue.number };
   const resume = `run "mishka open ${version} --resume" first.`;
 

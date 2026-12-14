@@ -13,7 +13,7 @@ export {
 export type { Issue, IssueComment, IssueRef } from './github/adapters/issues.js';
 export { selfManagedTokenAuth } from './github/auth.js';
 export type { AuthStrategy, GhRunner, SelfManagedAuthOptions } from './github/auth.js';
-export { createGitHubClient } from './github/client.js';
+export { bindSignal, createGitHubClient } from './github/client.js';
 export type { CallCounts, GitHubClient, GitHubClientOptions } from './github/client.js';
 export { GitHubApiError, GitHubAuthError } from './github/errors.js';
 export type { RateLimit } from './github/errors.js';

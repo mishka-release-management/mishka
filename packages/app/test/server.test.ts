@@ -1,5 +1,6 @@
 import type { Server } from 'node:http';
 import { connect } from 'node:net';
+import { bindSignal, createGitHubClient } from '@mishka/core';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { HandlerRegistry, type Handler, type HandlerContext } from '../src/registry.js';
 import { createServer, MAX_BODY_BYTES, type ServerOptions } from '../src/server.js';
@@ -317,20 +318,21 @@ describe('keyOf', () => {
     expect(lines).toEqual([expect.stringContaining('did not return an array')]);
   });
 
-  it('runs events for one release in arrival order when a later one resolves first', async () => {
+  it('queues events whose releases resolve together in arrival order', async () => {
     const lookup = deferred();
-    const { runs, handlers } = pushHandlers(async () => ['a#1']);
-    const slow: Handler = {
+    const { runs, handlers } = pushHandlers(async () => {
+      await lookup.promise;
+      return ['a#1'];
+    });
+    handlers.on('issues', '*', {
       keyOf: async () => {
         await lookup.promise;
         return ['a#1'];
       },
       handle: async (context) => void runs.push(context),
-    };
-    handlers.on('issues', '*', slow);
+    });
     const { deliver } = await start(undefined, { handlers });
 
-    // Both are acknowledged while the first event's releases are still unknown.
     expect((await deliver({ id: 'first' })).status).toBe(202);
     expect((await deliver(push('second'))).status).toBe(202);
     await settle();
@@ -340,7 +342,7 @@ describe('keyOf', () => {
     await vi.waitFor(() => expect(runs.map((run) => run.deliveryId)).toEqual(['first', 'second']));
   });
 
-  it('is given up after its deadline, and holds back no later event beyond it', async () => {
+  it('is given up after its deadline, and holds back no later event', async () => {
     let aborted: AbortSignal | undefined;
     const { runs, handlers } = pushHandlers(async () => ['a#1']);
     handlers.on('issues', '*', {
@@ -355,11 +357,36 @@ describe('keyOf', () => {
     await deliver({ id: 'stuck' });
     await deliver(push('next'));
     await vi.waitFor(() => expect(runs.map((run) => run.deliveryId)).toEqual(['next']));
-    expect(aborted?.aborted).toBe(true);
+    await vi.waitFor(() => expect(aborted?.aborted).toBe(true));
     expect(lines).toEqual([
       'error: Delivery stuck (issues): finding the releases failed: ' +
         'TimeoutError: timed out after 100 ms',
     ]);
+  });
+
+  it('Slow key lookup does not block others', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] });
+    try {
+      const { runs, handlers } = pushHandlers(
+        () => new Promise((resolve) => setTimeout(() => resolve(['acme/meta#42']), 20_000)),
+      );
+      handlers.on('issues', '*', {
+        keyOf: issueKeys,
+        handle: async (context) => void runs.push(context),
+      });
+      const { deliver } = await start(undefined, { handlers });
+
+      await deliver(push('slow-push'));
+      await deliver({ id: 'fast', payload: issueEvent(57) });
+      await vi.waitFor(() => expect(runs.map((run) => run.key)).toEqual(['acme/meta#57']));
+
+      await vi.advanceTimersByTimeAsync(20_000);
+      await vi.waitFor(() =>
+        expect(runs.map((run) => run.key)).toEqual(['acme/meta#57', 'acme/meta#42']),
+      );
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });
 
@@ -384,6 +411,49 @@ describe('handler timeout', () => {
       'error: Delivery stuck (issues): the handler for acme/meta#42 failed: ' +
         'TimeoutError: timed out after 100 ms',
     ]);
+  });
+
+  it('Timed-out handler stops writing', async () => {
+    const methods: string[] = [];
+    const client = await createGitHubClient({
+      auth: { token: async () => 'ghs_REDACTED_TEST' },
+      throttle: false,
+      fetch: async (_url, init) => {
+        methods.push(init?.method ?? 'GET');
+        return new Response('{}', { status: 200, headers: { 'content-type': 'application/json' } });
+      },
+    });
+    const write = (signal: AbortSignal) =>
+      bindSignal(client, signal).rest.issues.createComment({
+        owner: 'acme',
+        repo: 'meta',
+        issue_number: 42,
+        body: 'hello',
+      });
+    const outcomes: Record<string, unknown> = {};
+    const release = deferred();
+    const { deliver } = await start(
+      async ({ deliveryId, signal }) => {
+        if (deliveryId === 'next') {
+          outcomes['next-started'] = true;
+          return;
+        }
+        // Writes while it is within its time, and again after the next task has started.
+        await write(signal);
+        await release.promise;
+        outcomes['late'] = await write(signal).catch((error: unknown) => error);
+      },
+      { handlerTimeoutMs: 100 },
+    );
+    await deliver({ id: 'stuck' });
+    await deliver({ id: 'next' });
+    await vi.waitFor(() => expect(outcomes['next-started']).toBe(true));
+
+    release.resolve();
+    await vi.waitFor(() => expect(outcomes['late']).toBeInstanceOf(Error));
+    expect((outcomes['late'] as Error).name).toBe('AbortError');
+    // Only the write made in time reached GitHub.
+    expect(methods).toEqual(['POST']);
   });
 
   it('refuses a timeout that a timer cannot keep', () => {
