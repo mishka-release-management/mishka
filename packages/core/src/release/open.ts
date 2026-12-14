@@ -103,6 +103,20 @@ export interface PlanReleaseOptions {
 const compareUrl = ({ repo, target }: ResolvedRepo, sha: string) =>
   `https://github.com/${repo}/compare/${refPath(target)}...${sha}`;
 
+/** The rows of the release issue's repositories table, in config order. */
+export function repoRows(config: ResolvedConfig, manifest: Manifest): ReleaseView['repos'] {
+  return config.repos.map((repo) => {
+    const { sha, status } = manifest.repos[repo.name]!;
+    return {
+      name: repo.name,
+      fullName: repo.repo,
+      sha,
+      status,
+      ...(status === 'changed' && { compareUrl: compareUrl(repo, sha) }),
+    };
+  });
+}
+
 /**
  * Reads everything a new release record needs. Writes nothing and runs no hooks.
  *
@@ -145,16 +159,7 @@ export async function planRelease(
     releaseId,
     environments: config.environments.map(({ name }) => name),
     subIssues: {},
-    repos: config.repos.map((repo) => {
-      const { sha, status } = manifest.repos[repo.name]!;
-      return {
-        name: repo.name,
-        fullName: repo.repo,
-        sha,
-        status,
-        ...(status === 'changed' && { compareUrl: compareUrl(repo, sha) }),
-      };
-    }),
+    repos: repoRows(config, manifest),
     // Only the environment the release is in can be signed off.
     gates: { environments: gates.environments.filter(({ name }) => name === manifest.env) },
   };
