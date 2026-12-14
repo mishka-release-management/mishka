@@ -27,4 +27,5 @@ None.
 
 ## Impact
 
+- New `packages/core/src/release/record-passed.ts` (`recordPassedGates`); `recordGates` takes a signal and a refusal check.
 - New `packages/app/src/handlers/issues.ts` and a shared `recordGatesAsBot` in the app, which `reconcileRelease` calls after sync. Registered in `main.ts`.

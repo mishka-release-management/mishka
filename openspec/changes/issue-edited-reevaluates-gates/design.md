@@ -33,12 +33,17 @@ Otherwise it returns `keyFor(repo, issue.number)`.
 
 ### `recordGatesAsBot(runtime, client, loaded, signal)`
 
-- Builds `gateChecker` with the workspace's `cwd` and `runHook` and the bot.
-- Returns early, with no writes, when a trusted `gate.passed` already exists for `manifest.env` at `manifest.rev`.
-- Evaluates the gates. If any is open, it returns without writes.
-- Otherwise it calls `recordGates` with `environment: manifest.env`.
+It opens the hook workspace and calls core's `recordPassedGates` (`release/record-passed.ts`), so that the release logic stays in core. That function:
+
+- Builds `gateChecker` with the workspace's `runHook` and the bot, and reads the issue again.
+- Evaluates without running anything. If a sign-off is open, it returns without writes, so that no hook runs for a half-ticked issue.
+- Returns early, with no writes, when every gate has passed or been waived and no pass is left to record. A gate added to `mishka.yml` later, or an event that could not be posted, is therefore still recorded.
+- Otherwise it calls `recordGates` with `environment: manifest.env`. If any gate is open, nothing is written.
+- Before each write it refuses a closed issue, and a release whose issue differs from its trusted events: closed or cancelled, another version than `release.opened`, a manifest revision or SHAs other than `manifest.revised` has, or a repo called unchanged that is ahead of its target. A hook asked about an edited manifest would otherwise leave a pass that still counts once the edit is undone.
 
 The actor is the bot. The recorded ticks already carry who approved.
+
+A recorded pass of a sign-off gate does not outlive its tick: every evaluation reads the box and its history again. A recorded pass of a command gate counts for the rest of the manifest revision.
 
 ### Reconcile
 
@@ -46,4 +51,6 @@ The actor is the bot. The recorded ticks already carry who approved.
 
 ## Risks / Trade-offs
 
+- [With hooks on, a command gate that has not passed runs on each edit and each reconcile once every sign-off is in] → A hook only reads, and its first pass is recorded and not run again.
+- [`gate.passed` carries no revision and counts from where it is posted] → The queue keeps the App's own refresh out of the way; a `mishka refresh` from a CLI between the body write and the comment is still possible, as it is for promote.
 - [Every edit by a human costs an issue read and an events read] → Edits to release issues are rare, and the bot's own edits are skipped in `keyOf` without reads.
