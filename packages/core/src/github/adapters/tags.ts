@@ -30,7 +30,7 @@ export class TagConflictError extends GitHubApiError {
 }
 
 /** The commit an existing tag points at, or undefined when there is no such tag. */
-async function taggedCommit(
+export async function taggedCommit(
   client: GitHubClient,
   repo: string,
   tag: string,

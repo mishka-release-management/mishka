@@ -123,6 +123,7 @@ describe('mishka open', () => {
       'create-parent',
       'post-release-opened',
       'post-manifest-revised',
+      'tag-rc',
       'run-hook-prechecks',
       'create-prechecks',
       'create-deploy',

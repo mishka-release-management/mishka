@@ -179,3 +179,10 @@ export {
   type PromoteOptions,
 } from './release/promote.js';
 export { waiveGate, type WaivedGate, type WaiveOptions } from './release/waive.js';
+export {
+  releaseTagName,
+  tagRevision,
+  tagShipped,
+  type CreatedTag,
+  type TagOptions,
+} from './release/tags.js';

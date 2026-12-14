@@ -48,6 +48,7 @@ import { buildTestingInventory } from '../testing/inventory.js';
 import { findOpenRelease, NoOpenReleaseError, type OpenRelease } from './find.js';
 import { prechecksBody, testingBody } from './fit.js';
 import { updateIssueGuarded } from './guard.js';
+import { releaseTagName, tagRevision } from './tags.js';
 
 const RELEASE_LABEL = 'release';
 /** Marks the sub-issues, so that one created but not yet linked can be found again. */
@@ -57,6 +58,7 @@ export const OPEN_OPERATIONS = [
   { name: 'create-parent', description: 'Create the release issue with manifest revision 1' },
   { name: 'post-release-opened', description: 'Record release.opened on the release issue' },
   { name: 'post-manifest-revised', description: 'Record manifest.revised for revision 1' },
+  { name: 'tag-rc', description: 'Tag revision 1 as a release candidate, when rc_tags is on' },
   { name: 'run-hook-prechecks', description: 'Run command prechecks and record every result' },
   { name: 'create-prechecks', description: 'Create the Prechecks sub-issue' },
   { name: 'create-deploy', description: 'Create the Deploy sub-issue' },
@@ -134,7 +136,7 @@ export async function planRelease(
     env: config.environments[0]!.name,
     repos: Object.fromEntries(entries),
   };
-  const releaseId = config.release.id.replaceAll('{version}', () => version);
+  const releaseId = releaseTagName(config, version);
   const testing = await buildTestingInventory(client, config, manifest, { version, now });
 
   const gates = buildGatesView(config, manifest);
@@ -385,6 +387,13 @@ export async function openRelease(
       ...who,
     });
     return true;
+  });
+
+  await operation('tag-rc', async () => {
+    // Only revision 1 is opening's to tag; later ones are tagged by whatever makes them.
+    if (manifest.rev > 1) return false;
+    const release = { repo: metaRepo, issue: parent, manifest, version };
+    return (await tagRevision(client, config, release, manifest, { at, ...who })).length > 0;
   });
 
   let linked: Issue[] | undefined;
