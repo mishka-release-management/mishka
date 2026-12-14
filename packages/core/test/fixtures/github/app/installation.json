@@ -1,0 +1,5 @@
+{
+  "status": 200,
+  "headers": { "content-type": "application/json; charset=utf-8", "x-ratelimit-remaining": "4999" },
+  "body": { "id": 7001, "app_id": 12345, "app_slug": "mishka" }
+}
