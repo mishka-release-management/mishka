@@ -9,6 +9,7 @@ import {
   type ServerResponse,
 } from 'node:http';
 import type { Logger } from '@mishka/core';
+import { MAX_TIMEOUT_MS, withDeadline } from './deadline.js';
 import { DeliveryLog } from './deliveries.js';
 import { ReleaseQueue } from './queue.js';
 import type { ClientFor, Handler, HandlerRegistry, WebhookPayload } from './registry.js';
@@ -25,6 +26,9 @@ const MAX_CONNECTIONS = 128;
 const HEADERS_TIMEOUT_MS = 10_000;
 const REQUEST_TIMEOUT_MS = 30_000;
 const KEEP_ALIVE_TIMEOUT_MS = 5_000;
+const HANDLER_TIMEOUT_MS = 5 * 60 * 1000;
+/** Shorter than a handler's: events that arrive later wait for it before they are queued. */
+const KEY_OF_TIMEOUT_MS = 30_000;
 
 /** Neither header is covered by the signature, and both are logged: only these shapes pass. */
 const DELIVERY_ID = /^[\w-]{1,100}$/;
@@ -47,6 +51,10 @@ export interface ServerOptions {
   logger: Logger;
   /** Milliseconds since the epoch; replaces `Date.now`, for tests. */
   now?: () => number;
+  /** How long one run of a handler may take; five minutes by default. */
+  handlerTimeoutMs?: number;
+  /** How long `keyOf`, with the client it needs, may take; 30 seconds by default. */
+  keyOfTimeoutMs?: number;
   /** Replaces the shared body budget, for tests. */
   sharedBodyBytes?: number;
 }
@@ -62,13 +70,26 @@ class Rejected extends Error {
 }
 
 export function createServer(options: ServerOptions): Server {
-  const { secret, handlers, clientFor, logger, sharedBodyBytes = SHARED_BODY_BYTES } = options;
+  const {
+    secret,
+    handlers,
+    clientFor,
+    logger,
+    handlerTimeoutMs = HANDLER_TIMEOUT_MS,
+    keyOfTimeoutMs = KEY_OF_TIMEOUT_MS,
+    sharedBodyBytes = SHARED_BODY_BYTES,
+  } = options;
   // Anyone can sign with an empty secret.
   if (!secret) throw new Error('The webhook secret is empty.');
+  for (const ms of [handlerTimeoutMs, keyOfTimeoutMs]) {
+    if (!(ms >= 1 && ms <= MAX_TIMEOUT_MS)) throw new Error(`Not a usable timeout: ${ms} ms.`);
+  }
 
   const deliveries = new DeliveryLog(options.now ? { now: options.now } : {});
   const queue = new ReleaseQueue();
   let sharedInUse = 0;
+  /** Settles once every event so far is queued, and never rejects. */
+  let queued: Promise<void> = Promise.resolve();
 
   async function readBody(request: IncomingMessage): Promise<Buffer> {
     const chunks: Buffer[] = [];
@@ -127,24 +148,43 @@ export function createServer(options: ServerOptions): Server {
       return;
     }
 
-    const schedule = (handler: Handler, key: string): void => {
-      queue
-        .run(key, async () => {
+    /** The releases one handler has to run for, or nothing if they could not be found. */
+    const find = async (handler: Handler) => {
+      try {
+        return await withDeadline(keyOfTimeoutMs, async (signal) => {
           const client = await clientFor(installation);
-          await handler.handle({ eventName, payload, deliveryId, key, client });
-        })
-        .catch(failed(`the handler for ${key}`));
+          signal.throwIfAborted();
+          const keys = await handler.keyOf(eventName, payload, client, signal);
+          // A string would be taken apart into one release per character.
+          if (!Array.isArray(keys)) throw new TypeError('keyOf did not return an array');
+          if (keys.length === 0) logger.debug(`${from}: concerns no release`);
+          return { handler, client, keys: new Set<string>(keys) };
+        });
+      } catch (error) {
+        failed('finding the releases')(error);
+        return undefined;
+      }
     };
 
-    for (const handler of matched) {
-      try {
-        const keys = new Set([handler.keyOf(payload, eventName) ?? []].flat());
-        if (keys.size === 0) logger.debug(`${from}: concerns no release`);
-        for (const key of keys) schedule(handler, key);
-      } catch (error) {
-        failed('finding the release')(error);
+    // The releases are looked up at once, but queued only after those of every earlier event:
+    // until those are known, any of them might be the same release as one of these.
+    const found = Promise.all(matched.map(find));
+    queued = queued.then(async () => {
+      for (const result of await found) {
+        if (!result) continue;
+        const { handler, client, keys } = result;
+        for (const key of keys) {
+          queue
+            .run(key, () =>
+              withDeadline(handlerTimeoutMs, (signal) =>
+                handler.handle({ eventName, payload, deliveryId, key, client, signal }),
+              ),
+            )
+            .catch(failed(`the handler for ${key}`));
+        }
       }
-    }
+    });
+    queued = queued.catch(failed('queueing'));
   }
 
   async function webhook(request: IncomingMessage, response: ServerResponse): Promise<void> {

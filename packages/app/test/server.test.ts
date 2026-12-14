@@ -8,7 +8,7 @@ import {
   CLIENT,
   deferred,
   issueEvent,
-  issueKey,
+  issueKeys,
   openPost,
   SECRET,
   settle,
@@ -192,6 +192,7 @@ describe('handlers', () => {
         deliveryId: 'abc',
         key: 'acme/meta#42',
         client: CLIENT,
+        signal: expect.any(AbortSignal) as AbortSignal,
       },
     ]);
   });
@@ -199,7 +200,7 @@ describe('handlers', () => {
   it('match the event and the action, and run once for each release', async () => {
     const seen: string[] = [];
     const handler = (name: string, keys: string[]): Handler => ({
-      keyOf: () => keys,
+      keyOf: async () => keys,
       handle: async ({ key }) => void seen.push(`${name} ${key}`),
     });
     const handlers = new HandlerRegistry()
@@ -240,27 +241,159 @@ describe('handlers', () => {
     const handle = vi.fn(async () => {
       throw new Error('handler broke', { cause: new Error('cause-marker') });
     });
-    const handlers = new HandlerRegistry()
-      .on('issues', '*', { keyOf: issueKey, handle })
-      .on('push', '*', {
-        keyOf: () => {
-          throw new TypeError('no repository');
-        },
-        handle,
-      });
+    const handlers = new HandlerRegistry().on('issues', '*', { keyOf: issueKeys, handle });
     const { deliver, lines } = await start(undefined, { handlers, clientFor });
 
     await deliver({ id: 'one' });
     await deliver({ id: 'two' });
-    expect((await deliver({ id: 'three', event: 'push' })).status).toBe(202);
     await settle();
 
     expect(lines).toEqual([
-      'error: Delivery one (issues): the handler for acme/meta#42 failed: ' +
+      'error: Delivery one (issues): finding the releases failed: ' +
         'Error: no client for [REDACTED] [REDACTED] [REDACTED]',
       'error: Delivery two (issues): the handler for acme/meta#42 failed: Error: handler broke',
-      'error: Delivery three (push): finding the release failed: TypeError: no repository',
     ]);
+  });
+});
+
+describe('keyOf', () => {
+  /** A `push` handler that records its runs. */
+  function pushHandlers(keyOf: Handler['keyOf']) {
+    const { runs, handle } = recorder();
+    const handlers = new HandlerRegistry().on('push', '*', { keyOf, handle });
+    return { runs, handlers, handle };
+  }
+  const push = (id: string) => ({ id, event: 'push', payload: { installation: { id: 7001 } } });
+
+  it('is given the event, the payload, the client and a signal', async () => {
+    const keyOf = vi.fn<Handler['keyOf']>(async () => []);
+    const { handlers } = pushHandlers(keyOf);
+    const { deliver } = await start(undefined, { handlers });
+    await deliver(push('one'));
+    await settle();
+    expect(keyOf.mock.calls).toEqual([
+      ['push', { installation: { id: 7001 } }, CLIENT, expect.any(AbortSignal)],
+    ]);
+  });
+
+  it('runs the handler once for each distinct key', async () => {
+    const { runs, handlers } = pushHandlers(async () => ['a#1', 'b#2', 'a#1']);
+    const { deliver } = await start(undefined, { handlers });
+    await deliver(push('one'));
+    await settle();
+    expect(runs.map((run) => run.key)).toEqual(['a#1', 'b#2']);
+  });
+
+  it('drops an acknowledged event when it returns no key', async () => {
+    const { runs, handlers } = pushHandlers(async () => []);
+    const { deliver, lines } = await start(undefined, { handlers });
+    expect((await deliver(push('one'))).status).toBe(202);
+    await settle();
+    expect(runs).toEqual([]);
+    expect(lines).toEqual(['debug: Delivery one (push): concerns no release']);
+  });
+
+  it('runs nothing when it throws, and logs it with the delivery ID', async () => {
+    const { runs, handlers, handle } = pushHandlers(async () => {
+      throw new TypeError('no repository');
+    });
+    // Another handler of the same event is not affected.
+    handlers.on('push', '*', { keyOf: async () => ['b#2'], handle });
+    const { deliver, lines } = await start(undefined, { handlers });
+    expect((await deliver(push('one'))).status).toBe(202);
+    await settle();
+    expect(runs.map((run) => run.key)).toEqual(['b#2']);
+    expect(lines).toEqual([
+      'error: Delivery one (push): finding the releases failed: TypeError: no repository',
+    ]);
+  });
+
+  it('runs nothing when it returns something other than an array', async () => {
+    const { runs, handlers } = pushHandlers((async () => 'a#1') as unknown as Handler['keyOf']);
+    const { deliver, lines } = await start(undefined, { handlers });
+    await deliver(push('one'));
+    await settle();
+    expect(runs).toEqual([]);
+    expect(lines).toEqual([expect.stringContaining('did not return an array')]);
+  });
+
+  it('runs events for one release in arrival order when a later one resolves first', async () => {
+    const lookup = deferred();
+    const { runs, handlers } = pushHandlers(async () => ['a#1']);
+    const slow: Handler = {
+      keyOf: async () => {
+        await lookup.promise;
+        return ['a#1'];
+      },
+      handle: async (context) => void runs.push(context),
+    };
+    handlers.on('issues', '*', slow);
+    const { deliver } = await start(undefined, { handlers });
+
+    // Both are acknowledged while the first event's releases are still unknown.
+    expect((await deliver({ id: 'first' })).status).toBe(202);
+    expect((await deliver(push('second'))).status).toBe(202);
+    await settle();
+    expect(runs).toEqual([]);
+
+    lookup.resolve();
+    await vi.waitFor(() => expect(runs.map((run) => run.deliveryId)).toEqual(['first', 'second']));
+  });
+
+  it('is given up after its deadline, and holds back no later event beyond it', async () => {
+    let aborted: AbortSignal | undefined;
+    const { runs, handlers } = pushHandlers(async () => ['a#1']);
+    handlers.on('issues', '*', {
+      keyOf: (_eventName, _payload, _client, signal) => {
+        aborted = signal;
+        return new Promise(() => {});
+      },
+      handle: async (context) => void runs.push(context),
+    });
+    const { deliver, lines } = await start(undefined, { handlers, keyOfTimeoutMs: 100 });
+
+    await deliver({ id: 'stuck' });
+    await deliver(push('next'));
+    await vi.waitFor(() => expect(runs.map((run) => run.deliveryId)).toEqual(['next']));
+    expect(aborted?.aborted).toBe(true);
+    expect(lines).toEqual([
+      'error: Delivery stuck (issues): finding the releases failed: ' +
+        'TimeoutError: timed out after 100 ms',
+    ]);
+  });
+});
+
+describe('handler timeout', () => {
+  it('a handler that never settles does not block the next task for its release', async () => {
+    const signals = new Map<string, AbortSignal>();
+    const { deliver, lines } = await start(
+      ({ deliveryId, signal }) => {
+        signals.set(deliveryId, signal);
+        return deliveryId === 'stuck' ? new Promise(() => {}) : Promise.resolve();
+      },
+      { handlerTimeoutMs: 100 },
+    );
+    await deliver({ id: 'stuck' });
+    await deliver({ id: 'next' });
+    expect([...signals.keys()]).toEqual(['stuck']);
+
+    await vi.waitFor(() => expect([...signals.keys()]).toEqual(['stuck', 'next']));
+    expect(signals.get('stuck')?.aborted).toBe(true);
+    expect(signals.get('next')?.aborted).toBe(false);
+    expect(lines).toEqual([
+      'error: Delivery stuck (issues): the handler for acme/meta#42 failed: ' +
+        'TimeoutError: timed out after 100 ms',
+    ]);
+  });
+
+  it('refuses a timeout that a timer cannot keep', () => {
+    const { logger } = captureLogger();
+    const handlers = new HandlerRegistry();
+    const base = { secret: SECRET, handlers, logger, clientFor: async () => CLIENT };
+    for (const ms of [0, -1, NaN, Infinity, 2 ** 31]) {
+      expect(() => createServer({ ...base, handlerTimeoutMs: ms })).toThrow('timeout');
+      expect(() => createServer({ ...base, keyOfTimeoutMs: ms })).toThrow('timeout');
+    }
   });
 });
 

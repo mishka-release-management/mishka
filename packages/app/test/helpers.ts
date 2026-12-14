@@ -43,11 +43,12 @@ export const issueEvent = (number: number): WebhookPayload => ({
   issue: { number, title: 'payload-marker' },
 });
 
-export const issueKey = (payload: WebhookPayload): string =>
+export const issueKeys: Handler['keyOf'] = async (_eventName, payload) => [
   releaseKey(
     (payload['repository'] as { full_name: string }).full_name,
     (payload['issue'] as { number: number }).number,
-  );
+  ),
+];
 
 export interface Delivery {
   payload?: unknown;
@@ -64,7 +65,7 @@ export async function startServer(
   options: Partial<ServerOptions> = {},
 ) {
   const { logger, lines } = captureLogger();
-  const handlers = new HandlerRegistry().on('issues', '*', { keyOf: issueKey, handle });
+  const handlers = new HandlerRegistry().on('issues', '*', { keyOf: issueKeys, handle });
   const server = createServer({
     secret: SECRET,
     handlers,

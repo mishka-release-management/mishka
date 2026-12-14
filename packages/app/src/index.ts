@@ -1,3 +1,4 @@
+export { withDeadline } from './deadline.js';
 export { DeliveryLog, type DeliveryLogOptions } from './deliveries.js';
 export { releaseKey, ReleaseQueue } from './queue.js';
 export {

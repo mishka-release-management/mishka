@@ -17,14 +17,25 @@ export interface HandlerContext {
   key: string;
   /** Acts as the App's bot in the installation the event came from. */
   client: GitHubClient;
+  /**
+   * Aborted when the run takes too long. The queue then moves on, so a handler must stop, and
+   * above all must write nothing more: pass this to whatever it awaits and check it.
+   */
+  signal: AbortSignal;
 }
 
 export interface Handler {
   /**
-   * The release or releases the event concerns, as `releaseKey` writes them, read from the
-   * payload alone. None means the handler does not run.
+   * The releases the event concerns, as `releaseKey` writes them. It may read from GitHub but
+   * must not write, as it does not wait for the queue. `[]` drops the event; a repeated key
+   * counts once. It has a deadline, and `signal` is aborted when that passes.
    */
-  keyOf(payload: WebhookPayload, eventName: string): string | readonly string[] | undefined;
+  keyOf(
+    eventName: string,
+    payload: WebhookPayload,
+    client: GitHubClient,
+    signal: AbortSignal,
+  ): Promise<readonly string[]>;
   /** Runs once per key. It must be idempotent. */
   handle(context: HandlerContext): Promise<void>;
 }
