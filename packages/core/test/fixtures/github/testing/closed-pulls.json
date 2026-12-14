@@ -1,0 +1,63 @@
+{
+  "status": 200,
+  "headers": {
+    "content-type": "application/json; charset=utf-8",
+    "x-ratelimit-remaining": "4999"
+  },
+  "body": [
+    {
+      "number": 31,
+      "state": "closed",
+      "title": "Dark mode",
+      "html_url": "https://github.com/mishka-demo/demo-web/pull/31",
+      "user": {
+        "login": "octocat"
+      },
+      "labels": [
+        {
+          "name": "feature"
+        }
+      ],
+      "merged_at": "2026-12-10T09:00:00Z",
+      "updated_at": "2026-12-11T09:00:00Z",
+      "merge_commit_sha": "e310000000000000000000000000000000000000",
+      "base": {
+        "ref": "develop"
+      }
+    },
+    {
+      "number": 33,
+      "state": "closed",
+      "title": "Abandoned spike",
+      "html_url": "https://github.com/mishka-demo/demo-web/pull/33",
+      "user": {
+        "login": "hubot"
+      },
+      "labels": [],
+      "merged_at": null,
+      "updated_at": "2026-12-09T09:00:00Z",
+      "merge_commit_sha": "dead000000000000000000000000000000000000",
+      "base": {
+        "ref": "develop"
+      }
+    },
+    {
+      "number": 30,
+      "state": "closed",
+      "title": "Fix login redirect",
+      "html_url": "https://github.com/mishka-demo/demo-web/pull/30",
+      "user": null,
+      "labels": [
+        {
+          "name": "bug"
+        }
+      ],
+      "merged_at": "2026-12-05T09:00:00Z",
+      "updated_at": "2026-12-05T09:00:00Z",
+      "merge_commit_sha": "e300000000000000000000000000000000000000",
+      "base": {
+        "ref": "develop"
+      }
+    }
+  ]
+}

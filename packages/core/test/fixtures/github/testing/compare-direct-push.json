@@ -1,0 +1,75 @@
+{
+  "status": 200,
+  "headers": {
+    "content-type": "application/json; charset=utf-8",
+    "x-ratelimit-remaining": "4999"
+  },
+  "body": {
+    "status": "ahead",
+    "ahead_by": 3,
+    "behind_by": 0,
+    "total_commits": 3,
+    "merge_base_commit": {
+      "sha": "1300000000000000000000000000000000000000",
+      "commit": {
+        "tree": {
+          "sha": "7ee0000000000000000000000000000000000000"
+        }
+      }
+    },
+    "commits": [
+      {
+        "sha": "c100000000000000000000000000000000000000",
+        "commit": {
+          "message": "Add invoices (#12)",
+          "tree": {
+            "sha": "7100000000000000000000000000000000000000"
+          }
+        },
+        "author": {
+          "login": "octocat"
+        },
+        "parents": [
+          {
+            "sha": "c000000000000000000000000000000000000000"
+          }
+        ]
+      },
+      {
+        "sha": "c200000000000000000000000000000000000000",
+        "commit": {
+          "message": "Bump tooling (#14)",
+          "tree": {
+            "sha": "7200000000000000000000000000000000000000"
+          }
+        },
+        "author": {
+          "login": "hubot"
+        },
+        "parents": [
+          {
+            "sha": "c100000000000000000000000000000000000000"
+          }
+        ]
+      },
+      {
+        "sha": "c300000000000000000000000000000000000000",
+        "commit": {
+          "message": "Hotfix pushed straight to develop",
+          "tree": {
+            "sha": "7300000000000000000000000000000000000000"
+          }
+        },
+        "author": {
+          "login": "octocat"
+        },
+        "parents": [
+          {
+            "sha": "c200000000000000000000000000000000000000"
+          }
+        ]
+      }
+    ],
+    "files": []
+  }
+}
