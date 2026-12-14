@@ -22,6 +22,7 @@ export function buildGatesView(
     environments: config.environments.map(({ name }) => ({
       name,
       gates: gatesFor(config, name).map((gate): GateView => {
+        const result = results.get(name)?.find((state) => state.id === gate.id);
         if (gate.type === 'signoff') {
           return {
             kind: 'signoff',
@@ -29,9 +30,10 @@ export function buildGatesView(
             item: signoffItemId(name, gate.id),
             fact: signoffFact(name, manifest),
             approvers: gate.approvers.map((approver) => `@${approver.replace(/^@/, '')}`),
+            // A sign-off's own box shows where it stands, except when it was waived.
+            ...(result?.status === 'waived' && { waiver: result.summary }),
           };
         }
-        const result = results.get(name)?.find((state) => state.id === gate.id);
         return {
           kind: 'command',
           id: gate.id,

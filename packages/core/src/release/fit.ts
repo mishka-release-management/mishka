@@ -1,5 +1,5 @@
 /**
- * Keeps a new sub-issue body under GitHub's limit of 65,536 characters. What is left out is
+ * Keeps an issue body that Mishka writes under GitHub's limit of 65,536 characters. What is left out is
  * still on GitHub: the pull requests behind the compare link, a hook's words in its audit event.
  */
 import { renderIssueBody, type PrechecksView, type TestingView } from '../render/render.js';
@@ -8,7 +8,7 @@ import { renderIssueBody, type PrechecksView, type TestingView } from '../render
 export const MAX_BODY = 59_900;
 
 /** The largest `n` up to `max` for which the body built with it fits. */
-function largest(max: number, build: (n: number) => string): string {
+export function largest(max: number, build: (n: number) => string): string {
   const whole = build(max);
   if (whole.length <= MAX_BODY) return whole;
   let fits = 0;

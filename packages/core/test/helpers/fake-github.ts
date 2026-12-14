@@ -1,6 +1,6 @@
 /**
- * A GitHub that remembers: the reads `mishka open` makes of two service repos, and a meta repo
- * that keeps the issues, comments and sub-issue links written to it. No network.
+ * A GitHub that remembers: the reads Mishka makes of two service repos, and a meta repo that
+ * keeps the issues, comments, sub-issue links and body edit history written to it. No network.
  */
 export const META = 'acme/demo-meta';
 export const SHAS: Record<string, string> = {
@@ -17,6 +17,8 @@ export interface FakeIssue {
   labels: string[];
   comments: { author: string; body: string }[];
   subIssues: number[];
+  /** Every saved version of the body and who saved it, newest first, as GraphQL lists them. */
+  edits: { editor: string; body: string }[];
 }
 
 export interface FakeGitHubOptions {
@@ -37,6 +39,35 @@ export function fakeGitHub({ repoFiles = {}, unchanged = [], pulls = {} }: FakeG
     when?: ((method: string, path: string, body: unknown) => boolean) | undefined;
   } = {};
   const heads: Record<string, string> = { ...SHAS };
+
+  const save = (issue: FakeIssue, editor: string, body: string) => {
+    if (body === issue.body) return;
+    issue.body = body;
+    issue.edits.unshift({ editor, body });
+  };
+
+  /** An edit a person makes in the browser, such as ticking a box. */
+  const edit = (number: number, editor: string, change: (body: string) => string) => {
+    const issue = issues[number - 1]!;
+    save(issue, editor, change(issue.body));
+  };
+
+  const editHistory = (number: number) => ({
+    data: {
+      repository: {
+        issue: {
+          userContentEdits: {
+            pageInfo: { hasNextPage: false, endCursor: null },
+            nodes: issues[number - 1]!.edits.map(({ editor, body }) => ({
+              editor: { login: editor },
+              diff: body,
+              deletedAt: null,
+            })),
+          },
+        },
+      },
+    },
+  });
 
   const issueJson = (issue: FakeIssue) => ({
     number: issue.number,
@@ -70,6 +101,9 @@ export function fakeGitHub({ repoFiles = {}, unchanged = [], pulls = {} }: FakeG
   function answer(method: string, url: URL, body: Record<string, unknown>): [number, unknown] {
     const path = decodeURIComponent(url.pathname);
     if (method === 'GET' && path === '/user') return [200, { login: 'octocat' }];
+    if (path === '/graphql') {
+      return [200, editHistory((body['variables'] as { number: number }).number)];
+    }
 
     const [, , , repo = '', ...rest] = path.split('/');
     const route = rest.join('/');
@@ -116,12 +150,13 @@ export function fakeGitHub({ repoFiles = {}, unchanged = [], pulls = {} }: FakeG
           labels: (body['labels'] as string[] | undefined) ?? [],
           comments: [],
           subIssues: [],
+          edits: [{ editor: 'octocat', body: body['body'] as string }],
         };
         issues.push(created);
         return [201, issueJson(created)];
       }
       if (issue && child === undefined) {
-        if (method === 'PATCH') issue.body = body['body'] as string;
+        if (method === 'PATCH') save(issue, 'octocat', body['body'] as string);
         return [200, issueJson(issue)];
       }
       if (issue && child === 'comments') {
@@ -155,10 +190,12 @@ export function fakeGitHub({ repoFiles = {}, unchanged = [], pulls = {} }: FakeG
       typeof init?.body === 'string' ? (JSON.parse(init.body) as Record<string, unknown>) : {};
     let status: number;
     let json: unknown;
-    if (method !== 'GET' && failures.when?.(method, url.pathname, body)) {
+    // A GraphQL query is sent as a POST but changes nothing.
+    const writing = method !== 'GET' && url.pathname !== '/graphql';
+    if (writing && failures.when?.(method, url.pathname, body)) {
       [status, json] = [500, { message: 'Server Error' }];
     } else {
-      if (method !== 'GET') writes.push(`${method} ${url.pathname}`);
+      if (writing) writes.push(`${method} ${url.pathname}`);
       [status, json] = answer(method, url, body);
     }
     const response = new Response(JSON.stringify(json), {
@@ -170,5 +207,5 @@ export function fakeGitHub({ repoFiles = {}, unchanged = [], pulls = {} }: FakeG
 
   const titled = (title: string) => issues.filter((issue) => issue.title === title);
 
-  return { fetch, issues, writes, failures, heads, titled };
+  return { fetch, issues, writes, failures, heads, titled, edit };
 }

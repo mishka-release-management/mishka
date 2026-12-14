@@ -36,6 +36,8 @@ export interface GatesView {
       | {
           kind: 'signoff';
           id: string;
+          /** Why a release owner waived it, when one did. */
+          waiver?: string;
           /** The checkbox item's ID. */
           item: string;
           fact: string;
@@ -77,6 +79,8 @@ export interface PrechecksView {
 export interface DeployView {
   environments: {
     name: string;
+    /** Set for environments after the release's current one, which show no checklist yet. */
+    locked: boolean;
     steps: {
       number: number;
       repos: ({
@@ -170,6 +174,7 @@ const layouts: { [Kind in IssueKind]: Layout<IssueViews[Kind]> } = {
             gate.kind === 'signoff'
               ? {
                   signoff: true,
+                  waiver: gate.waiver,
                   ...marked({ id: gate.item, fact: gate.fact }),
                   // `lead` is what joins an approver to the one before.
                   approvers: gate.approvers.map((login, index) => ({
@@ -208,11 +213,13 @@ const layouts: { [Kind in IssueKind]: Layout<IssueViews[Kind]> } = {
   deploy: {
     frame: deploy.frame,
     sections: ({ environments }) =>
-      environments.map(({ name, steps }) => ({
+      environments.map(({ name, locked, steps }, index) => ({
         id: `deploy:${name}`,
         template: deploy.environment,
         data: {
           name,
+          locked,
+          previous: environments[index - 1]?.name,
           steps: steps.map(({ number, repos }) => ({
             label: `Step ${number}${repos.length > 1 ? ' (parallel)' : ''}`,
             repos: repos.map((repo) => ({

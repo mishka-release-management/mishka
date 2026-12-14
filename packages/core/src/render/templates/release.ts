@@ -25,7 +25,7 @@ The record of this release. Mishka rewrites only its own sections, so notes adde
 
 {{#gates}}
 {{#signoff}}
-- [ ] <!-- mishka:item {{id}} {{fingerprint}} --> Sign-off by {{#approvers}}{{lead}}{{login}}{{/approvers}}
+- [ ] <!-- mishka:item {{id}} {{fingerprint}} --> Sign-off by {{#approvers}}{{lead}}{{login}}{{/approvers}}{{#waiver}} (waived: {{.}}){{/waiver}}
 {{/signoff}}
 {{^signoff}}
 - **{{label}}:** {{outcome}}{{#summary}}: {{.}}{{/summary}}
