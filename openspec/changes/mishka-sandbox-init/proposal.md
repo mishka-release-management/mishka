@@ -8,13 +8,13 @@ Mishka coordinates releases across separate repositories, so trying it, demoing 
 
 ## What Changes
 
-- Add `mishka sandbox init <org>`. In an organization the user created and administers, it creates the public repos `demo-meta`, `demo-api`, `demo-web` and `demo-worker`, each with its own history, stack, CI workflow, `deploy.yml` workflow, `uat` and `prod` environments, a ruleset on `main`, and Actions allowed to create and approve pull requests. It gives the org a "Mishka sandbox" Project board.
+- Add `mishka-sandbox init <org>`, a standalone, private tool in `tools/sandbox`, run once with `npx github:mishka-release-management/mishka-sandbox` and thrown away. It is not part of the product CLI or core and is not published with them, so the CLI stays small. In an organization the user created and administers, it creates the public repos `demo-meta`, `demo-api`, `demo-web` and `demo-worker`, each with its own history, stack, CI workflow, `deploy.yml` workflow, `uat` and `prod` environments, a ruleset on `main`, and Actions allowed to create and approve pull requests. It gives the org a "Mishka sandbox" Project board.
 - `demo-meta` gets a `mishka.yml` that passes `mishka validate`, names the user under `release.owners` and as approver, and carries the `mishka-releases` topic. Each service gets a `.mishka.yml`.
 - It seeds the release scenario of the MVP spec through real merged pull requests: a migration in demo-api, a new `.env.example` key in demo-web, and a hotfix on demo-worker `main` that is not on `develop`.
 - Reruns write nothing when the sandbox is intact. `--reset` rewinds every branch to the seeded history, deletes `rel/*` tags and stray branches, closes open issues and pull requests, and seeds the scenario again. `--dry-run` lists every write and makes none.
 - It only changes repositories carrying the `mishka-sandbox` topic, and stops before any write when a repo with a sandbox name exists without it, or when a classic token lacks a scope it needs.
 - It ends by printing the link to install a Mishka App on the org and the next walkthrough steps.
-- Add `docs/sandbox.md`, a guided walkthrough from an empty org to a closed release: init, doctor, open 0.1.0, refresh, sync, promote prod, close.
+- Add `tools/sandbox/README.md`, a guided walkthrough from an empty org to a closed release: init, doctor, open 0.1.0, refresh, sync, promote prod, close.
 
 ## Capabilities
 
@@ -36,8 +36,7 @@ None.
 
 ## Impact
 
-- New `packages/core/src/sandbox/`: the blueprint of the sandbox and a reconciler that plans and applies the writes. New GitHub adapter functions for repos, rulesets, environments, Actions settings, git data, refs, pull requests and Projects.
-- New `packages/cli/src/commands/sandbox.ts`, registered as `sandbox init`.
-- New `docs/sandbox.md`, linked from the README.
-- Changesets for `@mishka/core` and `@mishka/cli`.
+- New package `tools/sandbox` (`mishka-sandbox`, private): the blueprint, the reconciler, its own small GitHub client and adapters, the `init` command and the walkthrough README. It depends on Octokit, `commander` and `yaml`, and never on `@mishka/core` or `@mishka/cli` at runtime, so it can move to its own repository. `@mishka/core` is a dev dependency of its tests only, to check that the generated `mishka.yml` and `.mishka.yml` parse.
+- `pnpm-workspace.yaml` and the root `tsconfig.json` and `vitest.config.ts` cover `tools/*`.
+- No change to `packages/core`, `packages/cli` or their changesets.
 - Supersedes #13 and #24.

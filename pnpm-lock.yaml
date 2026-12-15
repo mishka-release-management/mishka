@@ -95,6 +95,31 @@ importers:
         specifier: ^4.11.0
         version: 4.11.0
 
+  tools/sandbox:
+    dependencies:
+      '@octokit/core':
+        specifier: ^7.0.8
+        version: 7.0.8
+      '@octokit/plugin-paginate-rest':
+        specifier: ^16.0.0
+        version: 16.0.0(@octokit/core@7.0.8)
+      '@octokit/plugin-rest-endpoint-methods':
+        specifier: ^18.0.0
+        version: 18.0.0(@octokit/core@7.0.8)
+      '@octokit/plugin-throttling':
+        specifier: ^11.0.5
+        version: 11.0.5(@octokit/core@7.0.8)
+      commander:
+        specifier: ^15.1.0
+        version: 15.1.0
+      yaml:
+        specifier: ^2.9.1
+        version: 2.9.1
+    devDependencies:
+      '@mishka/core':
+        specifier: workspace:*
+        version: link:../../packages/core
+
 packages:
 
   '@cacheable/memory@2.2.0':

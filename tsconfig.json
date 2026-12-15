@@ -5,5 +5,13 @@
     "noEmit": true,
     "paths": { "@mishka/core": ["./packages/core/src/index.ts"] }
   },
-  "include": ["packages/*/src", "packages/*/test", "packages/*/scripts", "test", "*.config.ts"]
+  "include": [
+    "packages/*/src",
+    "packages/*/test",
+    "packages/*/scripts",
+    "tools/*/src",
+    "tools/*/test",
+    "test",
+    "*.config.ts"
+  ]
 }

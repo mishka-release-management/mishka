@@ -3,7 +3,7 @@
 ## Context
 
 - The design context is the "Testing and demo org" section of `docs/design/mvp-spec.md`: a meta repo and three service repos, each service seeding one precheck (migration, env key, backmerge), and a `deploy.yml` that deploys to nothing.
-- The CLI acts as the user with their own token (`GH_TOKEN`, `GITHUB_TOKEN`, then `gh auth token`). The one GitHub client (`packages/core/src/github/client.ts`) paces and retries requests and redacts tokens.
+- The tool acts as the user with their own token (`GH_TOKEN`, `GITHUB_TOKEN`, then `gh auth token`). Its own small GitHub client (`tools/sandbox/src/github.ts`, borrowed from core's) paces and retries requests and redacts tokens.
 - Mishka finds a release's pull requests through `associatedPullRequests` of the commits between two refs (`adapters/pulls.ts`). Seeded work must therefore arrive through real merged pull requests, not bare commits.
 - The Git Data API cannot write to an empty repository, and every write of a file under `.github/workflows/` needs the `workflow` scope.
 - Rulesets protect branches on public repos in the Free plan; private repos would need a paid plan.
@@ -28,16 +28,19 @@
 
 ### Where the code lives
 
-- `packages/core/src/sandbox/`:
+The sandbox is a throwaway tool, not a product feature, so it lives in one self-contained package, `tools/sandbox` (`mishka-sandbox`, private), and not in `packages/core` or `packages/cli`. The product CLI stays small, and a user runs the tool once with `npx github:mishka-release-management/mishka-sandbox init <org>` and discards it. The command line lives in one constant, `RUN` in `src/run.ts`, which the summary and the generated demo-meta README use.
+
+- The package depends on Octokit, `commander` and `yaml` only. It must not import `@mishka/core` or `@mishka/cli`, so that it can move to its own repository. `@mishka/core` is a dev dependency used by one test, which parses the generated `mishka.yml` and `.mishka.yml`.
+- `src/github.ts`: a small client with pagination, REST methods and throttling, a token from `GH_TOKEN`, `GITHUB_TOKEN` or `gh auth token`, a `fetch` option for tests, and token redaction in error messages.
+- `src/adapters/`: GitHub calls for org lookup, repo create and topics, rulesets, environments, Actions workflow permissions (repo and org), git blobs, trees, commits and refs, pull request create and merge, issue and pull request close, tag deletion, file reads and Projects v2 through GraphQL.
+- `src/sandbox/`:
   - `blueprint.ts`: pure data. Given the org and the owner's login, it returns the four repos: their topics, default branch, environments, files, the history of each branch, the seeded pull requests, and the Project's columns. No network.
-  - `files/`: the file contents of each repo as TypeScript string constants, so the published package needs no asset copying.
+  - `files/`: the file contents of each repo as TypeScript string constants, so the build needs no asset copying.
   - `state.ts`: reads what exists (org, repos, topics, branches, settings, Project) into one snapshot.
   - `plan.ts`: compares the snapshot with the blueprint and returns an ordered list of steps, each with a one-line description and an `apply` function. `--reset` adds the reset steps. Dry run prints the descriptions; a real run applies them in order.
   - `index.ts`: `planSandbox(client, { org, owner, reset })` and `applySandbox(client, plan, onStep)`.
-- New adapter functions under `packages/core/src/github/adapters/` (`sandbox-admin.ts` or one file per area, following the existing layout) for: org lookup, repo create and topics, rulesets, environments, Actions workflow permissions (repo and org), git blobs, trees, commits and refs, pull request create and merge, issue and pull request close, tag deletion, and Projects v2 through GraphQL.
-- `packages/cli/src/commands/sandbox.ts`: `mishka sandbox init <org> [--reset] [--dry-run] [--yes] [--app <slug>] [--json]`. It resolves the viewer's login, checks scopes, asks for confirmation before a reset, prints steps as they run and the final summary. No sandbox logic in the CLI.
-
-Sandbox setup is not release logic, but it still lives in core so that the CLI stays a thin layer and end-to-end tests can call it directly.
+- `src/command.ts`: `mishka-sandbox init <org> [--reset] [--dry-run] [--yes] [--app <slug>] [--json]` with `commander`. It resolves the viewer's login, checks scopes, asks for confirmation before a reset with `node:readline/promises` (the prompter is injectable for tests), prints steps as they run and the final summary. `src/cli.ts` is the bare entry point behind the `mishka-sandbox` bin.
+- Exit codes: 0 on success, 1 for a mistake or a refusal, 2 for a GitHub API or auth error.
 
 ### Shape of the sandbox
 
@@ -102,17 +105,17 @@ Reset asks for confirmation on a terminal, and needs `--yes` without one or with
 
 ### Output
 
-Each step prints one line as it runs (`created demo-api`, `would create ruleset on demo-web`). The summary lists the repo and Project links, whether anything was written, any branch that has moved on, and next steps: install the App (`https://github.com/apps/<slug>/installations/new` with `--app`, otherwise the org's installations settings page and `mishka app create`), clone demo-meta, then the walkthrough in `docs/sandbox.md`. `--json` prints the steps and the summary as JSON.
+Each step prints one line as it runs (`created demo-api`, `would create ruleset on demo-web`). The summary lists the repo and Project links, whether anything was written, any branch that has moved on, and next steps: install the App (`https://github.com/apps/<slug>/installations/new` with `--app`, otherwise the org's installations settings page and `mishka app create`), clone demo-meta, then the walkthrough README, and how to reset with `RUN`. `--json` prints the steps and the summary as JSON.
 
 ### Walkthrough
 
-`docs/sandbox.md`: create the org, `gh auth refresh` with the scopes, `mishka sandbox init <org>`, optionally install the App, clone demo-meta, `mishka doctor`, `mishka open 0.1.0`, sign off uat in the issue, `mishka refresh`, dispatch the uat deploys, `mishka sync`, `mishka promote prod`, sign off and deploy prod, `mishka sync`, `mishka close`. Each step says what the user should see. It ends with `mishka sandbox init <org> --reset`. The README links to it.
+`tools/sandbox/README.md`: create the org, `gh auth refresh` with the scopes, `mishka-sandbox init <org>`, optionally install the App, clone demo-meta, `mishka doctor`, `mishka open 0.1.0`, sign off uat in the issue, `mishka refresh`, dispatch the uat deploys, `mishka sync`, `mishka promote prod`, sign off and deploy prod, `mishka sync`, `mishka close`. Each step says what the user should see. It ends with `mishka-sandbox init <org> --reset`. It names the run command once, at the top, with a note that `mishka-sandbox` stands for it, so it is easy to change. The root README is unchanged.
 
 ### Tests
 
-- Core: a stateful in-memory GitHub fake, in the style of `test/helpers/fake-github.ts`, served through the client's `fetch` option. It keeps repos, refs, commits, trees, pull requests, issues, tags, environments, rulesets, settings and a Project. Scenario tests run init, rerun, reset and dry run against it, and count write requests.
+- A stateful in-memory GitHub fake under `tools/sandbox/test/helpers/`, served through the client's `fetch` option. It keeps repos, refs, commits, trees, pull requests, issues, tags, environments, rulesets, settings and a Project. Scenario tests run init, rerun, reset and dry run against it, and count write requests.
 - A test computes each seeded commit SHA twice and checks it is stable, and that mishka.yml from the blueprint passes `parseCentralConfig`.
-- CLI: scope check, confirmation, `--json`, the summary, and exit codes.
+- Command: scope check, confirmation, `--json`, the summary, and exit codes.
 - The deploy workflow is a YAML file; a test parses it and checks the inputs, the job's environment, and the `fail` branch.
 
 ## Risks / Trade-offs
