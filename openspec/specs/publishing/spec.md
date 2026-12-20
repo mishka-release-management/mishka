@@ -8,19 +8,19 @@ Defines how Mishka itself is released: the `@mishka-release` npm packages and th
 
 ### Requirement: Release channels
 
-Mishka SHALL publish its npm packages and App image on two channels: `next` from `develop` and `latest` from `main`. Packages SHALL be published under the `@mishka-release` scope with trusted publishing and provenance.
+Mishka SHALL publish its npm packages and App image on two channels: `next` from `develop` and `latest` from `main`. The App image SHALL be pushed only when `@mishka-release/app` is published, tagged with its version. Packages SHALL be published under the `@mishka-release` scope with trusted publishing and provenance.
 
 #### Scenario: Publish to next from develop
 - **GIVEN** develop is in pre mode with the tag "next"
-- **WHEN** a "Version Packages" PR bumping cli to 0.1.0-next.0 merges into develop
+- **WHEN** a "Version Packages" PR bumping cli and app to 0.1.0-next.0 merges into develop
 - **THEN** "@mishka-release/cli@0.1.0-next.0" is published under the "next" dist-tag with provenance
-- **AND** the App image is pushed as "next" and "0.1.0-next.0"
+- **AND** because "@mishka-release/app@0.1.0-next.0" was published, the App image is pushed as "next" and "0.1.0-next.0"
 
 #### Scenario: Publish to latest from main
 - **GIVEN** main is not in pre mode
-- **WHEN** a "Version Packages" PR bumping cli to 0.1.0 merges into main
+- **WHEN** a "Version Packages" PR bumping cli and app to 0.1.0 merges into main
 - **THEN** "@mishka-release/cli@0.1.0" is published under the "latest" dist-tag with provenance
-- **AND** the App image is pushed as "latest" and "0.1.0"
+- **AND** because "@mishka-release/app@0.1.0" was published, the App image is pushed as "latest" and "0.1.0"
 
 #### Scenario: Install the CLI from either channel
 - **GIVEN** both channels have published
