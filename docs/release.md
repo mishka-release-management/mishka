@@ -103,12 +103,13 @@ Trusted publishing can only be added to a package that already exists on npm, so
 
 5. **Publish within 2 days.** A new trusted publisher expires if nothing publishes with it within 2 days, and then it can't be used or edited. So add it just before you merge the first "Version Packages (next)" pull request, and merge it the same day. If it expires, delete the trusted publisher, add it again, and publish within 2 days.
 
-6. **Make the image public.** The first push creates `mishka-app` under the organization's packages as private. Open it on GitHub, then **Package settings**, and change its visibility to public.
+6. **Let the workflow create the image, then make it public.** Before the first image push, open the organization's **Settings**, then **Packages**, and under **Package creation** allow members to create public packages. Otherwise ghcr uploads the layers and then answers `error from registry: denied`. If `mishka-app` already exists under the organization's packages, open it, then **Package settings**, then **Manage Actions access**, and add the `mishka` repository with the **Write** role instead. After the first push, change the package's visibility to public in the same **Package settings**: it starts private, and nobody can pull it until then.
 
 
 ## When something goes wrong
 
 - **The publish job fails with E403 "OIDC permission denied for this action".** The trusted publisher doesn't allow the action the workflow tried. npm always allows **npm stage publish**, so check that `.changeset/config.json` still has `"stagedPublishing": true`, then rerun the failed job.
+- **The image job fails with `error from registry: denied` after pushing layers.** The workflow may not create or write the package. See step 6 of the one-time setup, then rerun the failed job: it reuses the npm result.
 - **The publish job passed but nothing is on npm.** The versions are staged. Approve them under **Staged Packages** on npmjs.com.
 - **The publish job fails with E404 or ENEEDAUTH.** The trusted publisher doesn't match the run. Check each field above, and that the job ran in the `npm` environment. npm doesn't check the fields when you save them.
 - **A package was staged and another wasn't.** Rerun the failed job. `changeset publish` skips versions that are already live or staged; a version it skips because it was staged gets no git tag or GitHub release, and if that is `@mishka-release/app`, the image job doesn't run. Add the tag by hand, or start the workflow again from the **Actions** tab after approving.
