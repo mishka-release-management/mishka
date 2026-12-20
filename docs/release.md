@@ -7,7 +7,7 @@ Mishka is published on two channels. The branch picks the channel, and each rele
 | Experimental | `develop` | `@mishka-release/*@next`, versions like `0.2.0-next.3` | `ghcr.io/mishka-release-management/mishka-app:next` and `:0.2.0-next.3` |
 | Stable | `main` | `@mishka-release/*@latest`, versions like `0.2.0` | `ghcr.io/mishka-release-management/mishka-app:latest` and `:0.2.0` |
 
-The packages are `@mishka-release/core`, `@mishka-release/cli` (the `mishka` command) and `@mishka-release/app`. They are published with [npm trusted publishing](https://docs.npmjs.com/trusted-publishers) and [staged publishing](https://docs.npmjs.com/staged-publishing): the workflow proves who it is with GitHub's OIDC token and uploads each new version as staged, npm attaches provenance, and nothing goes live until the maintainer approves it on npm. No npm token exists anywhere.
+The packages are `@mishka-release/core`, `@mishka-release/cli` (the `mishka` command) and `@mishka-release/app`. They are published with [npm trusted publishing](https://docs.npmjs.com/trusted-publishers) and [staged publishing](https://docs.npmjs.com/staged-publishing): the workflow proves who it is with GitHub's OIDC token and uploads each new version as staged with provenance, and nothing goes live until the maintainer approves it on npm. No npm token exists anywhere.
 
 ## How a release happens
 
@@ -15,7 +15,7 @@ The packages are `@mishka-release/core`, `@mishka-release/cli` (the `mishka` com
 
 1. **select** works out whether there are changesets to version or packages to publish. It then runs `scripts/release-guard.ts`, which stops the run when the branch and pre mode don't match (see below).
 2. **version** opens or updates the "Version Packages" pull request when there are changesets. On `develop` it is called "Version Packages (next)".
-3. **publish** runs once that pull request is merged. It builds and runs `changeset publish`, which stages each new version on npm under the dist-tag of the channel, then tags the commit and creates GitHub releases. The versions go live when you approve them on npm (see below).
+3. **publish** runs once that pull request is merged. It builds and runs `changeset publish`, which stages each new version on npm under the dist-tag of the channel, then tags the commit and creates GitHub releases. The versions go live when you approve them on npm (see below). The tags and releases are made at staging, so if you reject a staged version, delete its tag and release too.
 4. **image** runs when `@mishka-release/app` was staged. It waits for your approval, then builds the `Dockerfile`, smoke-tests it and pushes the channel tag and the version tag. Approve it after the npm versions are live, so the image never gets ahead of npm.
 
 ### The guard
@@ -50,7 +50,7 @@ The packages are `@mishka-release/core`, `@mishka-release/cli` (the `mishka` com
 
 Only the maintainer, and each release needs two approvals from them:
 
-1. **npm (staged publishing).** The publish job uploads the new versions as staged. They stay hidden until you approve them, with 2FA, on npmjs.com: open your avatar, then **Account**, then the **Staged Packages** tab, check the versions and **Approve** them (you can select all three at once). From a terminal, `npm stage list` shows them and `npm stage approve <stage-id>` approves one. You can also download a staged tarball first to look inside it.
+1. **npm (staged publishing).** The publish job uploads the new versions as staged. They stay hidden until you approve them, with 2FA, on npmjs.com: open your avatar, then **Account**, then the **Staged Packages** tab, check the versions and **Approve** each one (npm is rolling out approving several at once). From a terminal, `npm stage list` shows them and `npm stage approve <stage-id>` approves one. You can also download a staged tarball first to look inside it.
 2. **The App image.** The image job runs in the `ghcr` GitHub environment and stops with "Review deployments" until you approve it.
 
 The `npm` GitHub environment has no reviewer, so you don't approve the same release twice. It still matters: it accepts only `develop` and `main`, and the trusted publisher on npmjs.com names it, so npm refuses an OIDC token from any job outside it. With "disallow tokens" set, no token can publish either. Even a workflow change that reaches `develop` or `main` can at most stage a version, which stays hidden until you approve it.
@@ -108,8 +108,8 @@ Trusted publishing can only be added to a package that already exists on npm, so
 
 ## When something goes wrong
 
-- **The publish job fails with E403 "OIDC permission denied for this action".** The trusted publisher doesn't allow the action the workflow tried. It needs **npm stage publish**. Entries can't be edited: delete it, add it again with that ticked, then rerun the failed job.
+- **The publish job fails with E403 "OIDC permission denied for this action".** The trusted publisher doesn't allow the action the workflow tried. npm always allows **npm stage publish**, so check that `.changeset/config.json` still has `"stagedPublishing": true`, then rerun the failed job.
 - **The publish job passed but nothing is on npm.** The versions are staged. Approve them under **Staged Packages** on npmjs.com.
 - **The publish job fails with E404 or ENEEDAUTH.** The trusted publisher doesn't match the run. Check each field above, and that the job ran in the `npm` environment. npm doesn't check the fields when you save them.
-- **A package was published and another wasn't.** Rerun the failed job. `changeset publish` skips versions that already exist.
+- **A package was staged and another wasn't.** Rerun the failed job. `changeset publish` skips versions that are already live or staged; a version it skips because it was staged gets no git tag or GitHub release, and if that is `@mishka-release/app`, the image job doesn't run. Add the tag by hand, or start the workflow again from the **Actions** tab after approving.
 - **A bad version was published.** Don't unpublish. Publish a fixed version, and run `npm dist-tag add @mishka-release/<package>@<good version> <next or latest>` if the tag must move back first.

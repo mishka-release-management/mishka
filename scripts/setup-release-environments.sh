@@ -15,7 +15,7 @@ for env in npm ghcr; do
   if [[ $env == ghcr ]]; then
     reviewers="[{ \"type\": \"User\", \"id\": $reviewer_id }]"
   else
-    reviewers='[]'
+    reviewers=null # null clears a reviewer set by an earlier run
   fi
   gh api --method PUT "repos/$repo/environments/$env" --input - >/dev/null <<JSON
 {
