@@ -127,10 +127,15 @@ describe('Publishing waits for the maintainer', () => {
     expect(job('select')).not.toMatch(/permissions:/);
   });
 
-  it('sets the maintainer as required reviewer on both, from develop and main only', () => {
+  it('stages npm versions, so they wait for approval on npm', () => {
+    expect(JSON.parse(read('.changeset/config.json'))).toMatchObject({ stagedPublishing: true });
+  });
+
+  it('makes the maintainer the image reviewer, and allows only develop and main for both', () => {
     const script = read('scripts/setup-release-environments.sh');
     expect(script).toMatch(/reviewer=\$\{2:-BlaiseMoses01\}/);
     expect(script).toMatch(/for env in npm ghcr; do/);
+    expect(script).toMatch(/if \[\[ \$env == ghcr \]\]; then\n {4}reviewers=.*\$reviewer_id/);
     expect(script).toMatch(/"prevent_self_review": false/);
     expect(script).toMatch(/"custom_branch_policies": true/);
     expect(script).toMatch(/for branch in develop main; do/);

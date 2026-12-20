@@ -4,8 +4,9 @@ name: Release
 #   develop -> npm dist-tag "next" (changesets pre mode) and image tags "next" + version
 #   main    -> npm dist-tag "latest" and image tags "latest" + version
 # npm publishing uses trusted publishing (OIDC), so no npm token is stored anywhere.
-# Publishing jobs run in the "npm" and "ghcr" environments, which wait for the maintainer's
-# approval and accept only develop and main (scripts/setup-release-environments.sh).
+# npm versions are staged (.changeset/config.json "stagedPublishing") and go live only when the
+# maintainer approves them on npm. The jobs run in the "npm" and "ghcr" environments, which accept
+# only develop and main; "ghcr" also waits for approval (scripts/setup-release-environments.sh).
 
 on:
   push:
@@ -67,7 +68,7 @@ jobs:
           commit-message: 'chore: version packages'
           pr-title: Version Packages
 
-  # Publishes to npm with trusted publishing; the dist-tag comes from .changeset/pre.json.
+  # Stages the versions on npm with trusted publishing; the dist-tag comes from .changeset/pre.json.
   publish:
     needs: select
     if: ${{ needs.select.outputs.mode == 'publish' }}

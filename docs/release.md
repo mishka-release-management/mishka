@@ -7,7 +7,7 @@ Mishka is published on two channels. The branch picks the channel, and each rele
 | Experimental | `develop` | `@mishka-release/*@next`, versions like `0.2.0-next.3` | `ghcr.io/mishka-release-management/mishka-app:next` and `:0.2.0-next.3` |
 | Stable | `main` | `@mishka-release/*@latest`, versions like `0.2.0` | `ghcr.io/mishka-release-management/mishka-app:latest` and `:0.2.0` |
 
-The packages are `@mishka-release/core`, `@mishka-release/cli` (the `mishka` command) and `@mishka-release/app`. They are published with [npm trusted publishing](https://docs.npmjs.com/trusted-publishers): the workflow proves who it is with GitHub's OIDC token, npm attaches provenance, and no npm token exists anywhere.
+The packages are `@mishka-release/core`, `@mishka-release/cli` (the `mishka` command) and `@mishka-release/app`. They are published with [npm trusted publishing](https://docs.npmjs.com/trusted-publishers) and [staged publishing](https://docs.npmjs.com/staged-publishing): the workflow proves who it is with GitHub's OIDC token and uploads each new version as staged with provenance, and nothing goes live until the maintainer approves it on npm. No npm token exists anywhere.
 
 ## How a release happens
 
@@ -15,8 +15,8 @@ The packages are `@mishka-release/core`, `@mishka-release/cli` (the `mishka` com
 
 1. **select** works out whether there are changesets to version or packages to publish. It then runs `scripts/release-guard.ts`, which stops the run when the branch and pre mode don't match (see below).
 2. **version** opens or updates the "Version Packages" pull request when there are changesets. On `develop` it is called "Version Packages (next)".
-3. **publish** runs once that pull request is merged. It builds and runs `changeset publish`, which publishes each new version under the dist-tag of the channel, then tags the commit and creates GitHub releases.
-4. **image** runs when `@mishka-release/app` was published. It builds the `Dockerfile`, smoke-tests it and pushes the channel tag and the version tag.
+3. **publish** runs once that pull request is merged. It builds and runs `changeset publish`, which stages each new version on npm under the dist-tag of the channel, then tags the commit and creates GitHub releases. The versions go live when you approve them on npm (see below). The tags and releases are made at staging, so if you reject a staged version, delete its tag and release too.
+4. **image** runs when `@mishka-release/app` was staged. It waits for your approval, then builds the `Dockerfile`, smoke-tests it and pushes the channel tag and the version tag. Approve it after the npm versions are live, so the image never gets ahead of npm.
 
 ### The guard
 
@@ -43,19 +43,17 @@ The packages are `@mishka-release/core`, `@mishka-release/cli` (the `mishka` com
 
 2. Commit `.changeset/pre.json`, which is now in exit mode, and open a pull request from that branch into `main`.
 3. Once it merges, the workflow on `main` opens "Version Packages". It turns `0.2.0-next.3` into `0.2.0`, writes the changelog from every changeset since the last stable release, and deletes `.changeset/pre.json` and `.changeset/pre/`.
-4. Merge "Version Packages". The packages are published under `latest` and the image as `:latest` and `:0.2.0`.
+4. Merge "Version Packages", approve the staged versions on npm, then approve the image job. The packages go out under `latest` and the image as `:latest` and `:0.2.0`.
 5. Merge `main` back into `develop`, then run `pnpm changeset pre enter next` on `develop` and merge that. Until you do, the workflow on `develop` fails with that command in its message.
 
 ## Who can publish
 
-Only the maintainer. The jobs that publish run in two GitHub environments, `npm` and `ghcr`. Each one:
+Only the maintainer, and each release needs two approvals from them:
 
-- waits until the maintainer approves the run, and lets them approve a run they started themselves,
-- accepts only the `develop` and `main` branches.
+1. **npm (staged publishing).** The publish job uploads the new versions as staged. They stay hidden until you approve them, with 2FA, on npmjs.com: open your avatar, then **Account**, then the **Staged Packages** tab, check the versions and **Approve** each one (npm is rolling out approving several at once). From a terminal, `npm stage list` shows them and `npm stage approve <stage-id>` approves one. You can also download a staged tarball first to look inside it.
+2. **The App image.** The image job runs in the `ghcr` GitHub environment and stops with "Review deployments" until you approve it.
 
-When "Version Packages" is merged, or the workflow is started by hand from the **Actions** tab, the run stops at **publish** with "Review deployments". Approve it, and later the **image** job the same way.
-
-The npm side holds too: the trusted publisher on npmjs.com names the `npm` environment, so npm refuses an OIDC token from any job that is not in it. And with "disallow tokens" set, no token can publish either. A workflow edited on another branch can't get around this, because the environments refuse every branch but `develop` and `main`. Even a workflow change that reaches those branches still stops at your approval before anything is published.
+The `npm` GitHub environment has no reviewer, so you don't approve the same release twice. It still matters: it accepts only `develop` and `main`, and the trusted publisher on npmjs.com names it, so npm refuses an OIDC token from any job outside it. With "disallow tokens" set, no token can publish either. Even a workflow change that reaches `develop` or `main` can at most stage a version, which stays hidden until you approve it.
 
 ## One-time setup
 
@@ -69,7 +67,7 @@ Trusted publishing can only be added to a package that already exists on npm, so
    scripts/setup-release-environments.sh
    ```
 
-   It creates or updates `npm` and `ghcr` with you (`BlaiseMoses01`) as the required reviewer, self-approval allowed, and `develop` and `main` as the only deployment branches. Running it again changes nothing. To do it by hand instead: **Settings**, **Environments**, **New environment**, then tick **Required reviewers**, add yourself, leave "Prevent self-review" off, and under **Deployment branches and tags** choose "Selected branches and tags" and add `develop` and `main`.
+   It creates or updates both environments with `develop` and `main` as the only deployment branches, and makes you (`BlaiseMoses01`) the required reviewer of `ghcr`, with self-approval allowed. `npm` gets no reviewer, because npm's staging is that approval. Running it again changes nothing. To do it by hand instead: **Settings**, **Environments**, **New environment**; under **Deployment branches and tags** choose "Selected branches and tags" and add `develop` and `main`; for `ghcr` only, tick **Required reviewers**, add yourself and leave "Prevent self-review" off.
 
 3. **Bootstrap publish.** This publishes a placeholder `0.0.0` of each package, under the `next` tag:
 
@@ -77,8 +75,12 @@ Trusted publishing can only be added to a package that already exists on npm, so
    git switch develop && git pull
    pnpm install && pnpm build
    npm login
-   pnpm -r publish --tag next --access public --no-provenance --no-git-checks
+   for p in core cli app; do
+     pnpm --filter "@mishka-release/$p" publish --tag next --access public --no-provenance --no-git-checks
+   done
    ```
+
+   They are published one at a time, because each one may ask you to approve it in the browser. The public registry can take a minute or two to show a new package, so `npm view` may say "Not found" at first.
 
    npm also points `latest` at `0.0.0`, because it is the only version. That fixes itself with the first stable release. Deprecate the placeholders so nobody installs them by accident:
 
@@ -97,7 +99,7 @@ Trusted publishing can only be added to a package that already exists on npm, so
    | Workflow filename | `release.yml` |
    | Environment | `npm` |
 
-   Allow `npm publish`. Then, under **Publishing access**, choose "Require two-factor authentication and disallow tokens", so only the workflow and you can publish.
+   Under **Allowed actions**, tick only **npm stage publish**, which is the default. The workflow never publishes directly or moves dist-tags: the tag is set when the version is staged. Then, under **Publishing access**, choose "Require two-factor authentication and disallow tokens", so only the workflow and you can publish.
 
 5. **Publish within 2 days.** A new trusted publisher expires if nothing publishes with it within 2 days, and then it can't be used or edited. So add it just before you merge the first "Version Packages (next)" pull request, and merge it the same day. If it expires, delete the trusted publisher, add it again, and publish within 2 days.
 
@@ -106,6 +108,8 @@ Trusted publishing can only be added to a package that already exists on npm, so
 
 ## When something goes wrong
 
+- **The publish job fails with E403 "OIDC permission denied for this action".** The trusted publisher doesn't allow the action the workflow tried. npm always allows **npm stage publish**, so check that `.changeset/config.json` still has `"stagedPublishing": true`, then rerun the failed job.
+- **The publish job passed but nothing is on npm.** The versions are staged. Approve them under **Staged Packages** on npmjs.com.
 - **The publish job fails with E404 or ENEEDAUTH.** The trusted publisher doesn't match the run. Check each field above, and that the job ran in the `npm` environment. npm doesn't check the fields when you save them.
-- **A package was published and another wasn't.** Rerun the failed job. `changeset publish` skips versions that already exist.
+- **A package was staged and another wasn't.** Rerun the failed job. `changeset publish` skips versions that are already live or staged; a version it skips because it was staged gets no git tag or GitHub release, and if that is `@mishka-release/app`, the image job doesn't run. Add the tag by hand, or start the workflow again from the **Actions** tab after approving.
 - **A bad version was published.** Don't unpublish. Publish a fixed version, and run `npm dist-tag add @mishka-release/<package>@<good version> <next or latest>` if the tag must move back first.
