@@ -77,8 +77,12 @@ Trusted publishing can only be added to a package that already exists on npm, so
    git switch develop && git pull
    pnpm install && pnpm build
    npm login
-   pnpm -r publish --tag next --access public --no-provenance --no-git-checks
+   for p in core cli app; do
+     pnpm --filter "@mishka-release/$p" publish --tag next --access public --no-provenance --no-git-checks
+   done
    ```
+
+   They are published one at a time, because each one may ask you to approve it in the browser. The public registry can take a minute or two to show a new package, so `npm view` may say "Not found" at first.
 
    npm also points `latest` at `0.0.0`, because it is the only version. That fixes itself with the first stable release. Deprecate the placeholders so nobody installs them by accident:
 
@@ -97,7 +101,7 @@ Trusted publishing can only be added to a package that already exists on npm, so
    | Workflow filename | `release.yml` |
    | Environment | `npm` |
 
-   Allow `npm publish`. Then, under **Publishing access**, choose "Require two-factor authentication and disallow tokens", so only the workflow and you can publish.
+   Under **Allowed actions**, tick **npm publish** and **npm dist-tag**. Publishers made since September 2026 allow only "npm stage publish" by default, and the workflow publishes directly. Then, under **Publishing access**, choose "Require two-factor authentication and disallow tokens", so only the workflow and you can publish.
 
 5. **Publish within 2 days.** A new trusted publisher expires if nothing publishes with it within 2 days, and then it can't be used or edited. So add it just before you merge the first "Version Packages (next)" pull request, and merge it the same day. If it expires, delete the trusted publisher, add it again, and publish within 2 days.
 
@@ -106,6 +110,7 @@ Trusted publishing can only be added to a package that already exists on npm, so
 
 ## When something goes wrong
 
+- **The publish job fails with E403 "OIDC permission denied for this action".** The trusted publisher doesn't allow `npm publish`. Entries can't be edited: delete it, add it again with **npm publish** ticked, then rerun the failed job.
 - **The publish job fails with E404 or ENEEDAUTH.** The trusted publisher doesn't match the run. Check each field above, and that the job ran in the `npm` environment. npm doesn't check the fields when you save them.
 - **A package was published and another wasn't.** Rerun the failed job. `changeset publish` skips versions that already exist.
 - **A bad version was published.** Don't unpublish. Publish a fixed version, and run `npm dist-tag add @mishka-release/<package>@<good version> <next or latest>` if the tag must move back first.
