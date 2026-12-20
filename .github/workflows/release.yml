@@ -42,7 +42,7 @@ jobs:
       - &install
         run: pnpm install --frozen-lockfile
       - id: mode
-        uses: changesets/action/select-mode@ae32849d5ba541f9ae29e40e22a623bc13562f51 # v2.1.2
+        uses: changesets/action/select-mode@8e7ff653316c02f4d48119ea3c54515d9625d65a # v2.2.0
       - run: node scripts/release-guard.ts check "$BRANCH" "$MODE"
         env:
           BRANCH: ${{ github.ref_name }}
@@ -61,7 +61,7 @@ jobs:
       - *pnpm
       - *node
       - *install
-      - uses: changesets/action/version@ae32849d5ba541f9ae29e40e22a623bc13562f51 # v2.1.2
+      - uses: changesets/action/version@8e7ff653316c02f4d48119ea3c54515d9625d65a # v2.2.0
         with:
           commit-message: "${{ github.ref_name == 'develop' && 'chore: version packages (next)' || 'chore: version packages' }}"
           pr-title: "${{ github.ref_name == 'develop' && 'Version Packages (next)' || 'Version Packages' }}"
@@ -83,7 +83,7 @@ jobs:
       - *node
       - *install
       - id: changesets
-        uses: changesets/action/publish@ae32849d5ba541f9ae29e40e22a623bc13562f51 # v2.1.2
+        uses: changesets/action/publish@8e7ff653316c02f4d48119ea3c54515d9625d65a # v2.2.0
         with:
           script: pnpm release
       - id: app
