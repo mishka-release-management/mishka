@@ -62,9 +62,10 @@ jobs:
       - *node
       - *install
       - uses: changesets/action/version@8e7ff653316c02f4d48119ea3c54515d9625d65a # v2.2.0
+        # In pre mode the action adds " (next)" to both itself.
         with:
-          commit-message: "${{ github.ref_name == 'develop' && 'chore: version packages (next)' || 'chore: version packages' }}"
-          pr-title: "${{ github.ref_name == 'develop' && 'Version Packages (next)' || 'Version Packages' }}"
+          commit-message: 'chore: version packages'
+          pr-title: Version Packages
 
   # Publishes to npm with trusted publishing; the dist-tag comes from .changeset/pre.json.
   publish:
