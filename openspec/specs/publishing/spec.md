@@ -2,7 +2,7 @@
 
 ## Purpose
 
-TBD - created by archiving change release-channels-npm-and-container-image. Update Purpose after archive.
+Defines how Mishka itself is released: the `@mishka-release` npm packages and the App image, the `next` channel from `develop` and the `latest` channel from `main`, the guard that keeps each branch on its channel, and the maintainer approval every publish waits for.
 
 ## Requirements
 
