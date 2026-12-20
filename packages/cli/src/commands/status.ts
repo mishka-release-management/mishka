@@ -1,4 +1,4 @@
-import { findOpenRelease, releaseStatus, type ReleaseStatus } from '@mishka/core';
+import { findOpenRelease, releaseStatus, type ReleaseStatus } from '@mishka-release/core';
 import type { Command } from 'commander';
 import { readCentralConfig } from '../central-config.js';
 import type { CliContext } from '../context.js';

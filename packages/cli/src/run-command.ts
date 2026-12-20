@@ -1,4 +1,4 @@
-import { GitHubApiError } from '@mishka/core';
+import { GitHubApiError } from '@mishka-release/core';
 import type { CliContext } from './context.js';
 import { printable } from './output.js';
 

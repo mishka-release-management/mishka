@@ -4,7 +4,7 @@
  * again by itself, so an accepted one that is cut off is lost until someone redelivers it.
  */
 import type { EventEmitter } from 'node:events';
-import type { Logger } from '@mishka/core';
+import type { Logger } from '@mishka-release/core';
 import type { ReleaseQueue } from './queue.js';
 import type { AppServer } from './server.js';
 

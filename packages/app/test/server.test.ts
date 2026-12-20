@@ -1,6 +1,6 @@
 import type { Server } from 'node:http';
 import { connect } from 'node:net';
-import { bindSignal, createGitHubClient } from '@mishka/core';
+import { bindSignal, createGitHubClient } from '@mishka-release/core';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { HandlerRegistry, type Handler, type HandlerContext } from '../src/registry.js';
 import { createServer, MAX_BODY_BYTES, type ServerOptions } from '../src/server.js';

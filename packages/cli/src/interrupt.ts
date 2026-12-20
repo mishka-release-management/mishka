@@ -1,5 +1,5 @@
 /** Passing Ctrl-C on to a command that writes, so that it can stop and say how to carry on. */
-import { CloseFailedError, UnpostedEventsError } from '@mishka/core';
+import { CloseFailedError, UnpostedEventsError } from '@mishka-release/core';
 import type { CliContext } from './context.js';
 import { InterruptedError } from './errors.js';
 

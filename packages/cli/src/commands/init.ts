@@ -16,7 +16,7 @@ import {
   viewerLogin,
   type GitHubClient,
   type ScaffoldAnswers,
-} from '@mishka/core';
+} from '@mishka-release/core';
 import type { Command } from 'commander';
 import type { CliContext } from '../context.js';
 import { UsageError } from '../errors.js';

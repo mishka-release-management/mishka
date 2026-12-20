@@ -8,7 +8,7 @@ import {
   type Server,
   type ServerResponse,
 } from 'node:http';
-import type { Logger } from '@mishka/core';
+import type { Logger } from '@mishka-release/core';
 import { MAX_TIMEOUT_MS, withDeadline } from './deadline.js';
 import { DeliveryLog } from './deliveries.js';
 import { describeError } from './describe.js';

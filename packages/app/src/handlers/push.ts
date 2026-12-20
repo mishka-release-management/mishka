@@ -3,7 +3,7 @@
  * would, by the bot. A push that changes a `mishka.yml` drops the meta repo index. The payload
  * only says which releases to look at: everything that is run or written is read from GitHub.
  */
-import { refreshRelease, type ListedRelease, type RefreshedRelease } from '@mishka/core';
+import { refreshRelease, type ListedRelease, type RefreshedRelease } from '@mishka-release/core';
 import { installationOf, type Handler, type WebhookPayload } from '../registry.js';
 import { parseKey, type ReleaseTask, type Runtime } from '../runtime.js';
 

@@ -2,7 +2,7 @@ import { randomBytes } from 'node:crypto';
 import { constants } from 'node:fs';
 import { access, chmod, readFile, realpath, rename, rm, writeFile } from 'node:fs/promises';
 import { dirname, resolve } from 'node:path';
-import { gitExec } from '@mishka/core';
+import { gitExec } from '@mishka-release/core';
 
 /**
  * One assignment, with its line ending. A quoted value may run over several lines, so that a

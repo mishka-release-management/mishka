@@ -8,7 +8,7 @@ import {
   type HookCommand,
   type HookInput,
   type HookOutcome,
-} from '@mishka/core';
+} from '@mishka-release/core';
 import { Option, type Command } from 'commander';
 import { readCentralConfig } from '../central-config.js';
 import type { CliContext } from '../context.js';

@@ -10,7 +10,7 @@ import {
   promoteRelease,
   refreshRelease,
   type AuditEvent,
-} from '@mishka/core';
+} from '@mishka-release/core';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { META, SHAS } from '../../core/test/helpers/fake-github.js';
 import { NOW, openedRelease } from '../../core/test/helpers/releases.js';

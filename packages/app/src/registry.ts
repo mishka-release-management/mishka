@@ -4,7 +4,7 @@ import {
   type AppClientOptions,
   type AppCredentials,
   type GitHubClient,
-} from '@mishka/core';
+} from '@mishka-release/core';
 
 /** A verified webhook body. Each handler checks the fields it reads. */
 export type WebhookPayload = Record<string, unknown>;

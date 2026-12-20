@@ -10,7 +10,7 @@ import {
   type PermissionCheck,
   type PermissionReport,
   type TokenIdentity,
-} from '@mishka/core';
+} from '@mishka-release/core';
 import type { Command } from 'commander';
 import type { CliContext } from '../context.js';
 import { readEnvFile } from '../env-file.js';

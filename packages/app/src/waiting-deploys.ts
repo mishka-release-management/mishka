@@ -8,7 +8,7 @@ import {
   listPendingEnvironments,
   listWaitingRuns,
   type GitHubClient,
-} from '@mishka/core';
+} from '@mishka-release/core';
 import { describeError } from './describe.js';
 import {
   answerKey,

@@ -12,8 +12,8 @@ COPY packages/core/package.json packages/core/
 RUN pnpm install --frozen-lockfile
 COPY tsconfig.base.json ./
 COPY packages ./packages
-RUN pnpm --filter "@mishka/app..." run build \
-  && pnpm --filter @mishka/app --prod deploy --legacy /out
+RUN pnpm --filter "@mishka-release/app..." run build \
+  && pnpm --filter @mishka-release/app --prod deploy --legacy /out
 
 FROM node:24-alpine
 # tini is PID 1, so that signals arrive and hooks' processes are reaped. GNU tar unpacks the

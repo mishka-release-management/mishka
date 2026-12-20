@@ -2,7 +2,7 @@ import { copyFile, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { createGitHubClient, selfManagedTokenAuth, type Logger } from '@mishka/core';
+import { createGitHubClient, selfManagedTokenAuth, type Logger } from '@mishka-release/core';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { healthyRepo, routeFetch } from '../../core/test/helpers/route-fetch.js';
 import { createContext } from '../src/context.js';

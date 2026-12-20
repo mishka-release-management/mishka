@@ -1,8 +1,12 @@
 {
-  "name": "@mishka/cli",
+  "name": "@mishka-release/cli",
   "version": "0.0.0",
-  "private": true,
   "license": "Apache-2.0",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/mishka-release-management/mishka.git",
+    "directory": "packages/cli"
+  },
   "type": "module",
   "exports": {
     ".": {
@@ -24,10 +28,14 @@
   },
   "dependencies": {
     "@clack/prompts": "^1.9.0",
-    "@mishka/core": "workspace:*",
+    "@mishka-release/core": "workspace:*",
     "commander": "^15.1.0"
   },
   "devDependencies": {
     "ajv": "^8.20.0"
+  },
+  "publishConfig": {
+    "access": "public",
+    "provenance": true
   }
 }

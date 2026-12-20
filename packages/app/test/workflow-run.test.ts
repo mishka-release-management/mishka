@@ -10,7 +10,7 @@ import {
   parseEventComment,
   readSection,
   syncDeploys,
-} from '@mishka/core';
+} from '@mishka-release/core';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { META } from '../../core/test/helpers/fake-github.js';
 import { openedRelease } from '../../core/test/helpers/releases.js';
