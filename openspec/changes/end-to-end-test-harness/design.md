@@ -29,23 +29,44 @@ QuickPickle's special tags carry the harness's markers:
 
 If the Gherkin layer ever gets in the way, the same step functions work from plain `describe`/`it` tests named after each case, so nothing is lost by choosing it.
 
-## Decision 2: a dedicated sandbox org and test App
+## Decision 2: the mishka-demo org and its App, with no Fly
 
-The runs need an org that nothing else touches, because each suite resets it, and a GitHub App whose webhook URL is the tunnel. The org is a setting (`E2E_ORG`). Pending the maintainer's choice, the plan assumes a new org, `mishka-e2e`, built with `mishka-sandbox init`, and a test App registered there with `mishka app create --org mishka-e2e --webhook-url <tunnel URL>`.
+The maintainer chose to reuse `mishka-demo`, and to drop Fly from the picture. The org is still a setting (`E2E_ORG`, set to `mishka-demo`), so moving to a dedicated org later is a change of settings only.
 
-Reusing `mishka-demo` was considered. It would need the Fly App suspended during runs, since two Apps installed on one org record every event twice, and a run would wipe whatever the maintainer was trying by hand.
+The runs use the existing App, "Mishka (mishka-demo)", not a second one, since two Apps installed on one org would record every event twice. Its credentials (`E2E_APP_ID`, `E2E_APP_PRIVATE_KEY`, `E2E_WEBHOOK_SECRET`) go into the `e2e` environment and, for local work, into `e2e/.env`.
 
-The App's credentials (`E2E_APP_ID`, `E2E_APP_PRIVATE_KEY`, `E2E_WEBHOOK_SECRET`) are used twice: to start the App container, and by the harness to sign App JWTs for the cases that need the App's own API (E7 redelivery, the installation lookups for S4 and F3).
+The App has no permanent home. Whoever starts it, CI or a laptop, starts a tunnel with it and points the App's webhook at that tunnel: the harness signs an App JWT and calls `PATCH /app/hook/config` with the tunnel's URL, only if the URL differs. Nothing is put back afterwards, because there is nothing to put it back to. Between runs, deliveries go to a dead tunnel and fail, which is harmless because the App's scheduled reconcile and the CLI catch up on anything that matters once the App is up again.
 
-## Decision 3: the App in a container, reached through a Cloudflare tunnel
+The cost of sharing the org: each suite resets `mishka-demo`, so a run wipes any manual release in progress, and two people starting the App at once would steal the webhook from each other. The workflow's run lock (Decision 7) covers CI only; `docs/contributing/e2e.md` says so.
 
-The run builds the image from the repository's `Dockerfile`, as the `container` CI job already does, and starts it with `--publish 127.0.0.1:3000:3000`. `cloudflared` runs next to it on the host network with the tunnel token (`E2E_TUNNEL_TOKEN`). The tunnel's published route maps the fixed hostname to `http://localhost:3000`, and that hostname's `/webhooks` path is the test App's webhook URL. Setup waits until `<hostname>/healthz` answers 200 through the tunnel, which proves both the App and the route.
+The App JWT is also used for E7 redelivery and the installation lookups for S4 and F3.
 
-A named tunnel was chosen over a quick tunnel: its hostname never changes, so the App's webhook URL is set once. Between runs the tunnel is down, and GitHub's deliveries to it fail, which is harmless because nothing is happening in the sandbox then.
+## Decision 3: the App and an ephemeral tunnel for each run
 
-`e2e/src/app.ts` owns the container: `start`, `stop`, `restart`, `logs`, `exitCode`. E5 and E6 stop the container, act, and start it again; E9 sends `docker restart` and reads the exit code from `docker inspect`. The App's in-memory delivery list is lost on restart, as on Fly, which is what E7's second half checks.
+Each run starts the App and a Cloudflare quick tunnel (`cloudflared tunnel --url http://localhost:3000`), reads the tunnel's `https://<random>.trycloudflare.com` address from `cloudflared`'s output, points the App's webhook at `<address>/webhooks`, and waits until `<address>/healthz` answers 200, which proves both the App and the tunnel. Both stop when the run ends.
 
-The harness never reads `fly logs` or any hosting provider. Where the plan says "watch the logs", the case instead checks GitHub over a quiet period (Decision 5). The container log is kept as a run artifact for debugging only.
+A quick tunnel needs no Cloudflare account, domain or token, so there is nothing to set up and no tunnel secret to keep. A named tunnel was considered for its fixed hostname; it is not needed now that the webhook is set at the start of every run. If quick tunnels ever prove unreliable, a named tunnel can replace them behind the same `src/tunnel.ts` without changing any step.
+
+The App runs one of two ways, behind one `AppRunner` interface in `e2e/src/app.ts` (`start`, `stop`, `restart`, `logs`, `exitCode`):
+
+- **Container**, in CI: the image built from the repository's `Dockerfile`, as the `container` CI job already does, published on `127.0.0.1:3000`. This tests what ships.
+- **Process**, locally by default: `node packages/app/dist/main.js` from the workspace build, so a change to the App is one `pnpm build` away from being tested, with no image to build.
+
+E5 and E6 stop the App, act, and start it again; E9 restarts it and reads its exit code. The App's in-memory delivery list is lost on restart, which is what E7's second half checks. `cloudflared` keeps running across these restarts, so the webhook URL does not change.
+
+The harness never reads `fly logs` or any hosting provider. Where the plan says "watch the logs", the case checks GitHub over a quiet period instead (Decision 5). The App's log is kept as a run artifact for debugging only.
+
+## Decision 3a: local use for manual dev work
+
+Running locally takes `cloudflared` and Node, plus Docker only for the container mode and F7. Settings are read from `e2e/.env` (git-ignored; `e2e/.env.example` lists them). The package has three scripts:
+
+| Command | What it does |
+|---|---|
+| `pnpm --filter @mishka-release/e2e up` | Builds the workspace, starts the App and a tunnel, points the webhook at it, runs the S3 and S4 preconditions, prints the tunnel URL and streams the App's log, and stays up until Ctrl-C, for as long as you like. This is the long-running server for playing around in `mishka-demo`: tick boxes, run the CLI in another terminal, deploy, and watch the App react. No reset. With `--watch`, it rebuilds and restarts the App when its source or core changes, keeping the same tunnel and webhook. |
+| `pnpm --filter @mishka-release/e2e test [feature or -t "<case ID>"]` | Runs the suites, or one feature, or one case, starting and stopping the App and tunnel itself. With `E2E_APP=attach`, it uses the App that `up` already started, so a developer can rerun one case many times without restarting anything. |
+| `pnpm --filter @mishka-release/e2e reset` | Resets the sandbox and reapplies S3 and S4, for a clean start by hand. |
+
+`E2E_APP=container` makes local runs use the image, as CI does. Watch mode works for step definitions: Vitest reruns a feature when its steps change.
 
 ## Decision 4: setup per suite
 
@@ -54,7 +75,7 @@ A `BeforeAll` hook runs once per feature file, before its first scenario, and:
 1. **Guards.** Reads `E2E_ORG`, then checks that `<org>/demo-meta` exists and carries the `mishka-sandbox` topic. Anything else stops the run before any write.
 2. **Resets.** Runs `mishka-sandbox init <org> --reset --yes --app <slug>` from `mishka-demo/sandbox-setup`, checked out in CI at a pinned commit (`SANDBOX_SETUP_REF`) and built once per run. Locally, `E2E_SANDBOX_SETUP_DIR` points at a checkout.
 3. **S3.** Sets `release.bot` to `<slug>[bot]` and `release.owners` to the test user in `demo-meta`'s `mishka.yml`, through the contents API, only if it differs.
-4. **S4.** For each service repo and each of `uat` and `prod`, adds the test App as a custom deployment protection rule through `POST /repos/{owner}/{repo}/environments/{env}/deployment_protection_rules`, only if it is missing.
+4. **S4.** For each service repo and each of `uat` and `prod`, adds the App as a custom deployment protection rule through `POST /repos/{owner}/{repo}/environments/{env}/deployment_protection_rules`, only if it is missing.
 5. **Clones** `demo-meta` into a temporary directory, which is the CLI's working directory for the suite, and deletes it afterwards. The temporary clone is test scaffolding, not product state.
 
 Re-running steps 3 and 4 writes nothing, so a failed suite can be re-run on its own.
@@ -112,7 +133,7 @@ Known-issue tags are set during the build from what actually fails, each with it
 - Triggers: `push` to `develop`, a nightly `schedule`, and `workflow_dispatch` with an optional `suite` input (a tag such as `@suite-c`). Never `pull_request`, so forks never see the secrets.
 - `environment: e2e`, which holds the secrets and requires the maintainer's approval.
 - `concurrency: { group: e2e, cancel-in-progress: false }`, because every run shares one org.
-- Steps: checkout, pnpm, Node 24, install, `pnpm build`, check out and build `sandbox-setup` at `SANDBOX_SETUP_REF`, `docker build`, start the App and `cloudflared` (image pinned by digest), wait for health, `pnpm --filter @mishka-release/e2e test --reporter=default --reporter=junit`, then always upload the JUnit report and `docker logs`, and stop both containers.
+- Steps: checkout, pnpm, Node 24, install, `pnpm build`, check out and build `sandbox-setup` at `SANDBOX_SETUP_REF`, `docker build`, install `cloudflared` from its GitHub release at a pinned version with its checksum checked, `pnpm --filter @mishka-release/e2e test --reporter=default --reporter=junit`, with `E2E_APP=container`, then always upload the JUnit report and the App's log. The harness starts and stops the App and the tunnel itself, the same way it does locally.
 - Every action is pinned to a full commit SHA with a version comment (rule 8). `timeout-minutes: 120`.
 
 Settings, stored in the `e2e` environment:
@@ -120,15 +141,13 @@ Settings, stored in the `e2e` environment:
 | Name | Kind | What it is |
 |---|---|---|
 | `E2E_ORG` | variable | the sandbox org |
-| `E2E_WEBHOOK_URL` | variable | `https://<tunnel hostname>/webhooks` |
-| `E2E_APP_SLUG` | variable | the test App's slug; the bot login is `<slug>[bot]` |
+| `E2E_APP_SLUG` | variable | the App's slug, `mishka-mishka-demo`; the bot login is `<slug>[bot]` |
 | `SANDBOX_SETUP_REF` | variable | pinned commit of `mishka-demo/sandbox-setup` |
-| `E2E_TUNNEL_TOKEN` | secret | the Cloudflare tunnel token |
 | `E2E_GH_TOKEN` | secret | classic token of the test user, an owner of the org, with `repo`, `workflow`, `admin:org` and `project` |
 | `E2E_SECOND_GH_TOKEN` | secret, optional | a second org member with write access to `demo-meta` |
-| `E2E_APP_ID`, `E2E_APP_PRIVATE_KEY`, `E2E_WEBHOOK_SECRET` | secrets | the test App's credentials, from `mishka app create` |
+| `E2E_APP_ID`, `E2E_APP_PRIVATE_KEY`, `E2E_WEBHOOK_SECRET` | secrets | the mishka-demo App's credentials |
 
-Locally, the same names are read from `e2e/.env`, which is git-ignored, and `docs/contributing/e2e.md` explains how to start `cloudflared` on a laptop.
+Locally, the same names are read from `e2e/.env` (Decision 3a).
 
 ## Package wiring
 
@@ -142,4 +161,6 @@ Locally, the same names are read from `e2e/.env`, which is git-ignored, and `doc
 - **Run time.** One reset per suite, `mishka open` taking about 45 seconds (K8), and real deploy runs put a full run at an estimated 45 to 75 minutes. Hence nightly and on `develop`, not on every pull request.
 - **GitHub rate limits and flakiness.** Polling stays well inside the 5,000 requests an hour for one token. The throttling plugin backs off on secondary limits, and a scenario that times out reports the last state it saw.
 - **The sandbox tool can change.** Pinning `SANDBOX_SETUP_REF` keeps runs repeatable; bumping it is a one-line change.
-- **A broad token in CI.** A classic token reaches every org its user belongs to, not only the sandbox. A dedicated test user that is a member of the sandbox org alone keeps a leaked token harmless elsewhere. Using the maintainer's own token works too, with the required reviewers on the `e2e` environment as the safeguard.
+- **No App between runs.** With Fly gone, nothing answers webhooks or deployment protection requests in `mishka-demo` unless a run or `up` is going. A deploy started then waits on the protection rule until the App comes back and reconcile answers it (E6's behaviour), or until GitHub times it out.
+- **Quick tunnels are best-effort.** Cloudflare gives them no uptime guarantee. A run whose tunnel drops fails its health check or its waits with a clear message; if that happens often, switch `src/tunnel.ts` to a named tunnel.
+- **A broad token in CI.** A classic token reaches every org its user belongs to, not only the sandbox. A dedicated test user that is a member of `mishka-demo` alone keeps a leaked token harmless elsewhere. Using the maintainer's own token works too, with the required reviewers on the `e2e` environment as the safeguard.

@@ -11,9 +11,10 @@
 - [ ] 2.2 Write `src/wait.ts` (`waitFor`, `staysTrue`); verify with fake-timer unit tests named "Effect arrives", "Effect never arrives" and "Nothing should happen"
 - [ ] 2.3 Write `src/github.ts`, `src/release.ts` (reusing core's event and manifest parsers), `src/repo.ts` and `src/deploy.ts`; verify the parsers and box-ticking against recorded issue fixtures
 - [ ] 2.4 Write `src/cli.ts` (runs the built `mishka` binary, captures exit code and output)
-- [ ] 2.5 Write `src/app.ts` (build, start, stop, restart, logs, exit code; wait for `/healthz` through the tunnel); verify with tests named "App reachable" and "App never comes up", the second with a container that never listens
-- [ ] 2.6 Write the per-suite setup (reset, S3, S4, temporary clone); verify with e2e scenarios named "Reset before a suite", "Bot login set", "Protection rule on" and "Setup fails"
-- [ ] 2.7 Add the tag handling: `@sequential` on every feature, `@known` mapped to expected failures, `@second-account` skipped without its token; verify with scenarios named "No second account", "Known issue still open" and "Known issue fixed", and "Missing step" for an undefined step
+- [ ] 2.5 Write `src/app.ts` (an `AppRunner` with container and process modes: start, stop, restart, logs, exit code) and `src/tunnel.ts` (quick tunnel, read its address, point the App's webhook at it, wait for `/healthz` through it); verify with tests named "App reachable" and "App never comes up", the second with an App that never listens, and "Webhook points at the run" against a recorded `/app/hook/config` fixture
+- [ ] 2.6 Add the `up` (with `--watch`), `test` (with `E2E_APP=attach`) and `reset` scripts and `e2e/.env.example`; verify with tests named "App up for manual work", "App restarted on a code change", "One case against a running App" and "Missing setting"
+- [ ] 2.7 Write the per-suite setup (reset, S3, S4, temporary clone); verify with e2e scenarios named "Reset before a suite", "Bot login set", "Protection rule on" and "Setup fails"
+- [ ] 2.8 Add the tag handling: `@sequential` on every feature, `@known` mapped to expected failures, `@second-account` skipped without its token; verify with scenarios named "No second account", "Known issue still open" and "Known issue fixed", and "Missing step" for an undefined step
 
 ## 3. Features from the test plan
 
@@ -33,14 +34,12 @@ Each scenario's title starts with its case ID and the plan's scenario title, for
 
 ## 5. Docs and wrap-up
 
-- [ ] 5.1 Write `docs/contributing/e2e.md`: running locally, the Cloudflare tunnel, the test App, the sandbox org and every setting in design Decision 7; link it from `docs/contributing/workflow.md`
+- [ ] 5.1 Write `docs/contributing/e2e.md`: running locally, the local commands, installing `cloudflared`, sharing `mishka-demo` with manual testing, and every setting in design Decision 7; link it from `docs/contributing/workflow.md`
 - [ ] 5.2 Run `pnpm lint`, `pnpm typecheck`, `pnpm test` and `openspec validate end-to-end-test-harness --strict`; verify all pass. No changeset: no published package changes
 
 ## Maintainer setup (outside the code)
 
-- Create the sandbox org and run `mishka-sandbox init` on it (design Decision 2).
-- Register the test App with `mishka app create`, using the tunnel URL as its webhook URL, and install it on the org.
-- Create the Cloudflare tunnel and the `e2e` environment with the settings in design Decision 7.
+- Create the `e2e` environment with the settings in design Decision 7, copying the mishka-demo App's credentials from the current `.env`. No Cloudflare account or tunnel setup is needed.
 
 ## Workflow follow-up
 

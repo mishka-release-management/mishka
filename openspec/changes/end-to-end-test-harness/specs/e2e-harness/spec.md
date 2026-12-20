@@ -52,12 +52,12 @@ Each suite SHALL start from a reset sandbox with the test-bed preconditions in p
 #### Scenario: Bot login set
 - **GIVEN** the reset left `mishka.yml` without `release.bot`
 - **WHEN** suite setup runs
-- **THEN** `release.bot` names the test App's bot login, and running setup again makes no commit
+- **THEN** `release.bot` names the App's bot login, and running setup again makes no commit
 
 #### Scenario: Protection rule on
 - **GIVEN** the service repos' `uat` and `prod` environments have no Mishka rule
 - **WHEN** suite setup runs
-- **THEN** each of the six environments has the test App's custom protection rule, and running setup again changes nothing
+- **THEN** each of the six environments has the App's custom protection rule, and running setup again changes nothing
 
 #### Scenario: Setup fails
 - **GIVEN** the sandbox reset exits with an error
@@ -80,7 +80,7 @@ The harness SHALL refuse to write to any org other than the configured sandbox o
 
 ### Requirement: App in the test run
 
-The suites SHALL run the App as a container built from the repository, reachable by GitHub through a tunnel, and SHALL not depend on any hosting provider.
+The suites SHALL start the App and a tunnel for each run, point the App's webhook at that tunnel, and SHALL not depend on any hosting provider.
 
 #### Scenario: App reachable
 - **GIVEN** the App container and the tunnel are started
@@ -92,10 +92,39 @@ The suites SHALL run the App as a container built from the repository, reachable
 - **WHEN** setup waits for it
 - **THEN** the run fails with the App's container logs attached
 
+#### Scenario: Webhook points at the run
+- **GIVEN** the App's webhook URL points anywhere else
+- **WHEN** a run starts its tunnel
+- **THEN** the webhook URL is the tunnel's address with `/webhooks` before any scenario runs, and starting again with the same address changes nothing
+
 #### Scenario: Restart cases
 - **GIVEN** a scenario needs the App down, as E5, E6 and E9 do
 - **WHEN** it stops and starts the App
-- **THEN** it stops and starts the container in the run, never a hosted service
+- **THEN** it stops and starts the App that the run started, never a hosted service
+
+### Requirement: Local use
+
+A developer SHALL be able to run the App against the sandbox for manual work, and rerun any case, from a laptop with the same settings CI uses.
+
+#### Scenario: App up for manual work
+- **GIVEN** `e2e/.env` holds the settings
+- **WHEN** the developer runs the `up` command
+- **THEN** the App and a tunnel start, the webhook points at the tunnel, the tunnel URL is printed, and both stay up until the developer stops them
+
+#### Scenario: App restarted on a code change
+- **GIVEN** the App was started with `up --watch`
+- **WHEN** the developer saves a change to the App's or core's source
+- **THEN** the App is rebuilt and restarted, and the tunnel URL and webhook stay the same
+
+#### Scenario: One case against a running App
+- **GIVEN** the App was started with `up`
+- **WHEN** the developer runs one case by its ID with the attach setting
+- **THEN** only that case runs, against the App already running, and the App is left running
+
+#### Scenario: Missing setting
+- **GIVEN** `e2e/.env` lacks the App's private key
+- **WHEN** the developer runs `up` or `test`
+- **THEN** it stops before any network call and names the missing setting
 
 ### Requirement: Assertions on GitHub
 
@@ -104,7 +133,7 @@ Scenarios SHALL decide pass or fail from what GitHub shows and from the CLI's ex
 #### Scenario: App reaction
 - **GIVEN** a step ticks the uat sign-off box as the test user
 - **WHEN** the scenario waits for the App
-- **THEN** it passes once exactly one gate.passed comment by the test App's bot is on the release issue
+- **THEN** it passes once exactly one gate.passed comment by the App's bot is on the release issue
 
 #### Scenario: Deployment rejected
 - **GIVEN** a deploy is started for an environment Mishka should hold
@@ -156,7 +185,7 @@ A workflow SHALL run the suites with its secrets kept in a protected `e2e` envir
 #### Scenario: Push to develop
 - **GIVEN** a commit lands on `develop`
 - **WHEN** the e2e workflow runs
-- **THEN** it builds the App image from that commit, starts it and the tunnel, and runs every suite
+- **THEN** it builds the App image from that commit and runs every suite against it
 
 #### Scenario: Pull request from a fork
 - **GIVEN** a pull request
