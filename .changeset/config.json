@@ -4,5 +4,6 @@
   "commit": false,
   "baseBranch": "develop",
   "updateInternalDependencies": "patch",
-  "access": "public"
+  "access": "public",
+  "stagedPublishing": true
 }

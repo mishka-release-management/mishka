@@ -48,10 +48,11 @@ The release workflow SHALL refuse to version or publish when the branch and the 
 
 ### Requirement: Maintainer-only publishing
 
-Publishing to npm and pushing the App image SHALL wait for the maintainer's approval, and SHALL run only from `develop` or `main`.
+New npm versions SHALL stay staged until the maintainer approves them on npm, pushing the App image SHALL wait for the maintainer's approval, and both SHALL run only from `develop` or `main`.
 
 #### Scenario: Publishing waits for the maintainer
 - **GIVEN** a "Version Packages" PR merged into develop
-- **WHEN** the release workflow reaches the publish or image job
-- **THEN** the job waits in the "npm" or "ghcr" environment until BlaiseMoses01 approves it
-- **AND** npm accepts the publish only from a job in the "npm" environment
+- **WHEN** the release workflow runs the publish job
+- **THEN** npm holds the new versions as staged until BlaiseMoses01 approves them on npm
+- **AND** npm accepts the staged publish only from a job in the "npm" environment
+- **AND** the image job waits in the "ghcr" environment until BlaiseMoses01 approves it
