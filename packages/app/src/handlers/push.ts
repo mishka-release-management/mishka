@@ -66,8 +66,10 @@ export async function refreshAsBot(
       runHook: workspace.runHook,
     });
     const { rev, moved, superseded, ignored } = refreshed;
-    for (const { url } of ignored) {
-      logger.warn(`${key}: ignored an event comment by an untrusted author: ${url}`);
+    for (const { url, reason } of ignored) {
+      logger.warn(
+        `${key}: ignored an event comment ${reason === 'edited' ? 'that was edited' : 'by an untrusted author'}: ${url}`,
+      );
     }
     for (const repo of superseded) logger.info(`${key}: ${repo} moved again meanwhile`);
     logger.info(`${key}: refreshed; manifest rev ${rev}, ${moved.length} repo(s) moved`);

@@ -4,6 +4,7 @@
  */
 import type { CentralConfig } from '../config/schema/v1.js';
 import { evaluateGates } from '../gates/evaluate.js';
+import { resolveTeamMembers } from '../gates/teams.js';
 import { gatesFor } from '../gates/model.js';
 import type { GitHubClient } from '../github/client.js';
 import { trustFrom, type AuditEvent } from '../state/events.js';
@@ -247,6 +248,13 @@ export async function protectionRecord(
         events,
         trust,
         tickerOf,
+        teamMembers: await resolveTeamMembers(client, {
+          config,
+          environment: name,
+          manifest,
+          body: issue.body,
+          tickerOf,
+        }),
         runCommandGate: notChecked,
         at,
       });

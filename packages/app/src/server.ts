@@ -108,8 +108,44 @@ export function createServer(options: ServerOptions): AppServer {
   const deliveries = new DeliveryLog(options.now ? { now: options.now } : {});
   const queue = options.queue ?? new ReleaseQueue();
   let sharedInUse = 0;
-  /** Settles once every event so far is queued, and never rejects. */
-  let queued: Promise<void> = Promise.resolve();
+  /** Counts deliveries, so that tasks for one release can be queued in arrival order. */
+  let arrivals = 0;
+  /**
+   * Tasks whose keys are known, waiting for the end of the tick: for each key, those of the
+   * deliveries that resolved together, which are queued in arrival order (#138).
+   */
+  const resolved = new Map<string, { order: [number, number]; start: () => void }[]>();
+  let flushing = false;
+
+  /** Queues the tasks of every key, those that arrived first first. */
+  function flushResolved(): void {
+    flushing = false;
+    const batches = [...resolved.values()];
+    resolved.clear();
+    for (const batch of batches) {
+      batch.sort((a, b) => a.order[0] - b.order[0] || a.order[1] - b.order[1]);
+      for (const { start } of batch) start();
+    }
+  }
+
+  /** Settles once `start` has run. */
+  function submit(key: string, order: [number, number], start: () => void): Promise<void> {
+    return new Promise((resolve) => {
+      const batch = resolved.get(key) ?? [];
+      batch.push({
+        order,
+        start: () => {
+          start();
+          resolve();
+        },
+      });
+      resolved.set(key, batch);
+      if (!flushing) {
+        flushing = true;
+        queueMicrotask(flushResolved);
+      }
+    });
+  }
   let draining = false;
   /** The webhook requests that are not answered yet, and who waits for there to be none. */
   let receiving = 0;
@@ -207,25 +243,39 @@ export function createServer(options: ServerOptions): AppServer {
 
     // Held until the releases are known and queued, so that a shutdown waits for this too.
     const release = queue.hold(`delivery ${deliveryId}`);
-    // The releases are looked up at once, but queued only after those of every earlier event:
-    // until those are known, any of them might be the same release as one of these.
-    const found = Promise.all(matched.map(find));
-    queued = queued.then(async () => {
-      for (const result of await found) {
-        if (!result) continue;
-        const { handler, client, keys } = result;
-        for (const key of keys) {
-          queue
-            .run(key, () =>
-              withDeadline(handlerTimeoutMs, (signal) =>
-                handler.handle({ eventName, payload, deliveryId, key, client, signal }),
-              ),
-            )
-            .catch(failed(`the handler for ${key}`));
-        }
+    const arrival = (arrivals += 1);
+    // Every lookup starts at once, so a slow one delays only the releases it names. A delivery
+    // whose lookup is still running does not hold back later ones: a handler reads the release
+    // from GitHub when its turn comes, so running after a later event only repeats the work.
+    // A lookup that failed or timed out has nothing to queue, which frees its place.
+    const queuedAll = matched.map(async (handler, index) => {
+      const result = await find(handler);
+      if (!result) return;
+      const { client, keys } = result;
+      const started: Promise<void>[] = [];
+      for (const key of keys) {
+        started.push(
+          submit(key, [arrival, index], () => {
+            queue
+              .run(key, () =>
+                withDeadline(handlerTimeoutMs, (signal) =>
+                  handler.handle({
+                    eventName,
+                    payload,
+                    deliveryId,
+                    key,
+                    client,
+                    signal,
+                  }),
+                ),
+              )
+              .catch(failed(`the handler for ${key}`));
+          }),
+        );
       }
+      await Promise.all(started);
     });
-    queued = queued.catch(failed('queueing')).finally(release);
+    void Promise.all(queuedAll).catch(failed('queueing')).finally(release);
   }
 
   async function webhook(request: IncomingMessage, response: ServerResponse): Promise<void> {

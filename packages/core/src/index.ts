@@ -13,7 +13,7 @@ export {
 export type { Issue, IssueComment, IssueRef } from './github/adapters/issues.js';
 export { selfManagedTokenAuth } from './github/auth.js';
 export type { AuthStrategy, GhRunner, SelfManagedAuthOptions } from './github/auth.js';
-export { createGitHubClient } from './github/client.js';
+export { bindSignal, createGitHubClient } from './github/client.js';
 export type { CallCounts, GitHubClient, GitHubClientOptions } from './github/client.js';
 export { GitHubApiError, GitHubAuthError } from './github/errors.js';
 export type { RateLimit } from './github/errors.js';
@@ -40,6 +40,8 @@ export {
 } from './github/adapters/repos.js';
 export type { EnsuredRepo, NewRepo, TreeEntry } from './github/adapters/repos.js';
 export { viewerLogin } from './github/adapters/users.js';
+export { gitExec, GitNotFoundError, resolveGit } from './git-exec.js';
+export type { GitExecOptions, ResolveGitOptions } from './git-exec.js';
 export { originRepo, parseGitHubRemote, type GitRunner } from './github/remote.js';
 export { checkPermissions, REQUIRED_PERMISSIONS } from './github/permissions.js';
 export type {
@@ -51,6 +53,8 @@ export type {
 } from './github/permissions.js';
 export {
   DamagedSectionError,
+  idPart,
+  idPartMessage,
   parseSections,
   readSection,
   writeSection,
@@ -109,6 +113,7 @@ export { sampleHookInput, type SampleHookOptions } from './prechecks/sample.js';
 export { gateId, gatesFor } from './gates/model.js';
 export type { CommandGate, Gate, SignoffGate } from './gates/model.js';
 export { tickersFromEditHistory, type TickerOf } from './gates/attribution.js';
+export { resolveTeamMembers, type TeamAnswer, type TeamMembers } from './gates/teams.js';
 export { evaluateGates, type EvaluateGatesOptions, type GateState } from './gates/evaluate.js';
 export { buildGatesView } from './render/gates.js';
 export { IssueConflictError, UnpostedEventsError, updateIssueGuarded } from './release/guard.js';
@@ -129,8 +134,14 @@ export {
 } from './github/adapters/apps.js';
 export { anonymousAuth } from './github/auth.js';
 export { createTag, TagConflictError } from './github/adapters/tags.js';
-export { listWorkflowRuns, listWorkflowRunsSince } from './github/adapters/runs.js';
-export type { WorkflowRun } from './github/adapters/runs.js';
+export {
+  listCustomRuleApps,
+  listPendingEnvironments,
+  listWaitingRuns,
+  listWorkflowRuns,
+  listWorkflowRunsSince,
+} from './github/adapters/runs.js';
+export type { WaitingRun, WorkflowRun } from './github/adapters/runs.js';
 export { compareRefs } from './github/adapters/compare.js';
 export type { ChangedFile, ComparedCommit, Comparison } from './github/adapters/compare.js';
 export { closeIssue, listOpenIssues } from './github/adapters/issues.js';

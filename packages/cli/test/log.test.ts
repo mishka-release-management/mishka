@@ -1,6 +1,7 @@
-import { rm, writeFile } from 'node:fs/promises';
+import { readFile, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import type { Fixture } from '../../core/test/helpers/fake-fetch.js';
 import { forgedRoutes, metaDirectory, mishka } from './release-helpers.js';
 
 let cwd: string;
@@ -71,6 +72,26 @@ describe('mishka log', () => {
       'Warning: Ignored an audit event posted by @mallory, who is not a release owner: ' +
         'https://github.com/acme/demo-meta/issues/42#issuecomment-999\n',
     );
+  });
+
+  it('CLI reads bot events', async () => {
+    const config = await readFile(join(cwd, 'mishka.yml'), 'utf8');
+    await writeFile(
+      join(cwd, 'mishka.yml'),
+      config.replace(/^release:\n/m, 'release:\n  bot: mallory[bot]\n'),
+    );
+    const routes = forgedRoutes();
+    const key = 'GET /repos/acme/demo-meta/issues/42/comments';
+    const forged = routes[key] as Fixture;
+    const botted = (forged.body as { user: { login: string } }[]).map((comment) =>
+      comment.user.login === 'mallory' ? { ...comment, user: { login: 'mallory[bot]' } } : comment,
+    );
+    routes[key] = { ...forged, body: botted };
+
+    const result = await mishka(cwd, ['log', '--type', 'gate.waived'], routes);
+
+    expect(result.stderr).toBe('');
+    expect(result.stdout).toContain('Forged');
   });
 
   it('ignores every event when there are no release owners', async () => {

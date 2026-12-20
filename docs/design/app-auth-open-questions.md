@@ -22,13 +22,7 @@ These handlers are merged into develop, not main. Each writes to GitHub as the b
 | Protection rule (#58) | A deploy job waits on a protected environment | Approves or rejects the job |
 | Reconcile (#59) | Hourly | Whatever the three handlers above would have written |
 
-**Question 0: does "no write access at first" cover these?** There are three options:
-
-- **(a)** It covers only person-initiated release actions (slash commands). The bookkeeping above stays.
-- **(b)** It covers everything. The App would ship in an observe-only mode that reads and logs what it would do, plus the protection rule, which only answers GitHub.
-- **(c)** It covers everything, including the protection rule.
-
-Until this is answered, no App work goes to main.
+**Question 0: answered (Blaise, 2026-12-14).** The bookkeeping above is allowed, and Blaise called it essential. The App may refresh, sync, record gates, post audit comments and answer the protection rule. "No write access at first" means the App does not create tags, merge, promote, waive, close, cancel or run hooks. Those stay with owners in the CLI until the questions below are settled.
 
 ## Auth levels to decide
 
@@ -38,7 +32,7 @@ Until this is answered, no App work goes to main.
    - A GitHub team.
 2. **Which meta repos may the App act for?** Today, any installed repo with a root `mishka.yml` counts as a meta repo (#73). Choose between an allow-list in the App's environment, a repo topic set by an org owner, or installing on selected repositories only (#145).
 3. **Where do owners come from?** Today it's the `release.owners` list in `mishka.yml`, so whoever can merge to the meta repo's default branch controls it. Should branch protection with required review on the meta repo be a documented prerequisite?
-4. **Which App permissions are needed?** The manifest requests `contents: write` (tags), `issues: write`, `deployments: write`, `actions: read`, `pull_requests: read` and `metadata: read`. An observe-only first release could drop to read on everything except `deployments`.
+4. **Which App permissions are needed?** The manifest requests `contents: write` (tags), `issues: write`, `deployments: write`, `actions: read`, `pull_requests: read` and `metadata: read`, and the organization permission `members: read` (#113), which reads team membership for team approvers. An observe-only first release could drop to read on everything except `deployments`.
 5. **Hooks in App mode.** Should they never run, or run in a sandbox (a separate container or job with no App credentials), or run in the service with the secrets filtered (built and off)? The security review found that filtering the environment isn't a sandbox: a hook runs as the App's user.
 6. **Manifest provenance.** Refresh can rebuild a missing `manifest.revised` from the editable issue body. Should the App ever do that unattended (#145)?
 7. **Edited comments.** Users who can edit the bot's comments can rewrite the record. Should Mishka detect edits to its own comments and flag them (#122)?

@@ -1,12 +1,21 @@
 /** Version 1 of `mishka.yml` and `.mishka.yml`. A published contract: change it with care. */
 import { z } from 'zod';
+import { gateId as effectiveGateId } from '../../gates/model.js';
+import { idPart, idPartMessage } from '../../render/sections.js';
 
 const text = z.string().min(1);
+
+/** A name or ID that becomes part of section and item IDs, such as `deploy:<env>:<repo>`. */
+const name = z.string().regex(idPart, {
+  error: idPartMessage,
+  // A kebab-case rule added on top would only repeat the complaint.
+  abort: true,
+});
 
 const SLUG = /^[a-z0-9]+(-[a-z0-9]+)*$/;
 
 /** Lets slash commands name a gate: `/mishka waive cr-approved`. */
-const gateId = z.string().regex(SLUG, 'Must be kebab-case');
+const gateId = name.regex(SLUG, 'Must be kebab-case');
 
 /** Seconds. The hook runner applies the default. */
 const timeout = z.number().int().positive();
@@ -15,7 +24,7 @@ const commandFields = { run: text, label: text, timeout: timeout.optional() };
 
 /** A command precheck. Only `mishka.yml` can define one: it runs on the release owner's machine. */
 const precheck = z.strictObject({
-  id: z.string().regex(SLUG, 'Must be kebab-case'),
+  id: name.regex(SLUG, 'Must be kebab-case'),
   type: z.literal('command'),
   ...commandFields,
   /** Repos it always runs for. Any other repo can opt in by listing `id` in its `.mishka.yml`. */
@@ -63,21 +72,54 @@ const login = z
   .string()
   .regex(/^@?[A-Za-z0-9][A-Za-z0-9_-]*$/, 'Must be a GitHub login, such as "@octocat"');
 
+/** The App's bot login, such as "acme-mishka[bot]". */
+const botLogin = z
+  .string()
+  .regex(/^[A-Za-z0-9][A-Za-z0-9_-]*\[bot\]$/, 'Must be a bot login ending in "[bot]"');
+
 const release = z.strictObject({
   id: text.default('rel/{version}'),
   rc_tags: z.boolean().default(false),
   issue_labels: z.array(text).optional(),
   /** Who runs releases. Only their audit events, and the App bot's, are believed. */
   owners: z.array(login).optional(),
+  /** The App's bot login, so the CLI believes its events too. */
+  bot: botLogin.optional(),
 });
 
-const environment = z.strictObject({
-  name: text,
-  gates: z.array(gate).optional(),
-});
+const environment = z
+  .strictObject({
+    name,
+    gates: z.array(gate).optional(),
+  })
+  // Two gates with one effective ID would make every later read of the environment throw.
+  .superRefine((env, ctx) => {
+    const seen = new Set<string>();
+    (env.gates ?? []).forEach((gate, index) => {
+      let id: string;
+      try {
+        id = effectiveGateId(gate);
+      } catch (error) {
+        ctx.addIssue({
+          code: 'custom',
+          path: ['gates', index],
+          message: error instanceof Error ? error.message : String(error),
+        });
+        return;
+      }
+      if (seen.has(id)) {
+        ctx.addIssue({
+          code: 'custom',
+          path: ['gates', index],
+          message: `duplicate gate id "${id}"; give one of them an explicit id`,
+        });
+      }
+      seen.add(id);
+    });
+  });
 
 const repo = z.strictObject({
-  name: text,
+  name,
   repo: z.string().regex(/^[A-Za-z0-9-]+\/[A-Za-z0-9._-]+$/, 'Must be "owner/name"'),
   source: text,
   target: text,

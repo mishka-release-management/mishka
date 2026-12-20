@@ -6,6 +6,8 @@ import {
   createRepo,
   GitHubAuthError,
   hasTopic,
+  idPart,
+  idPartMessage,
   isRepoFullName,
   META_REPO_TOPIC,
   PLACEHOLDER_APPROVER,
@@ -45,6 +47,10 @@ const required = (answer: string) => (answer ? undefined : 'An answer is require
 const githubName = (answer: string) =>
   GITHUB_NAME.test(answer) ? undefined : 'Use letters, digits, ".", "_" and "-"';
 
+/** A repo short name becomes part of section and item IDs, so it follows the config's rule. */
+const idSafe = (answer: string) =>
+  idPart.test(answer) ? undefined : `Invalid name "${answer}": ${idPartMessage}`;
+
 function parseRepoFlag(value: string): Pick<Repo, 'name' | 'repo'> {
   const split = value.indexOf('=');
   const name = value.slice(0, split);
@@ -52,6 +58,8 @@ function parseRepoFlag(value: string): Pick<Repo, 'name' | 'repo'> {
   if (split < 1 || !repo) {
     throw new UsageError(`Invalid --repo "${value}": expected <name>=<owner/repo>`);
   }
+  const problem = idSafe(name);
+  if (problem) throw new UsageError(problem);
   return { name, repo };
 }
 
@@ -76,6 +84,8 @@ async function askForRepos(prompter: Prompter): Promise<Pick<Repo, 'name' | 'rep
       ...(taken.has(short) ? {} : { defaultValue: short }),
       validate: (answer) => {
         if (!answer) return 'An answer is required';
+        const problem = idSafe(answer);
+        if (problem) return problem;
         return taken.has(answer) ? `"${answer}" is already used` : undefined;
       },
     });
@@ -239,7 +249,10 @@ export async function init(options: InitOptions, context: CliContext): Promise<v
   const newRepo = client ? await gatherNewRepo(options, context) : undefined;
   const approver = await currentApprover(context);
   // Rendered before any write, so that bad answers change nothing.
-  const text = renderCentralConfig({ repos, ...(approver ? { approver } : {}) });
+  const text = renderCentralConfig({
+    repos,
+    ...(approver ? { approver, owner: approver } : {}),
+  });
 
   let metaRepo: string | undefined;
   if (client && newRepo) {
@@ -251,7 +264,11 @@ export async function init(options: InitOptions, context: CliContext): Promise<v
 
   await writeConfig(path, text, force);
   output.ok(`Wrote ${FILE}`);
-  if (!approver) output.note(`Replace ${PLACEHOLDER_APPROVER} in ${FILE} with your approvers.`);
+  if (!approver) {
+    output.note(
+      `Replace ${PLACEHOLDER_APPROVER} in ${FILE} with your approvers, and in release.owners with who runs releases.`,
+    );
+  }
 
   await tagMetaRepo(context, metaRepo ?? (await context.originRepo(context.cwd)));
   if (metaRepo) output.note(`Commit ${FILE} and push it to https://github.com/${metaRepo}.`);

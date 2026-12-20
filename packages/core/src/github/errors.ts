@@ -83,6 +83,8 @@ function rateLimitOf(failure: OctokitFailure): RateLimit | undefined {
  */
 export function toGitHubError(error: unknown, redact: (text: string) => string): Error {
   if (error instanceof GitHubAuthError || error instanceof GitHubApiError) return error;
+  // Refused by `withSignal` before it was sent: not a failure of GitHub's.
+  if (error instanceof DOMException && error.name === 'AbortError') return error;
 
   const failure = (error ?? {}) as OctokitFailure;
   const rateLimit = rateLimitOf(failure);

@@ -3,8 +3,16 @@
  * `<!-- mishka:end <id> -->`, each on a line of its own; everything else is left byte for byte.
  */
 
+const PART = '[A-Za-z0-9._-]+';
+
+/** One `:`-separated part of an ID. A config name that becomes one must match it. */
+export const idPart = new RegExp(`^${PART}$`);
+
+/** What is wrong with a name that does not match `idPart`. */
+export const idPartMessage = 'use only letters, digits, ".", "_" and "-"';
+
 /** The grammar of section IDs, and of checkbox item IDs. */
-export const ID = '[A-Za-z0-9._-]+(?::[A-Za-z0-9._-]+)*';
+export const ID = `${PART}(?::${PART})*`;
 const SECTION_ID = new RegExp(`^${ID}$`);
 const MARKER = new RegExp(`^ *<!-- mishka:(begin|end) (${ID}) --> *$`);
 /**

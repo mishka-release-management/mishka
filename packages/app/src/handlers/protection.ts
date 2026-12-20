@@ -9,6 +9,7 @@ import {
   isRepoFullName,
   protectionDecision,
   protectionRecord,
+  type GitHubClient,
   type ProtectionDecision,
 } from '@mishka-release/core';
 import { installationOf, type Handler, type WebhookPayload } from '../registry.js';
@@ -32,7 +33,7 @@ const CALLBACK =
 const text = (value: unknown): string => (typeof value === 'string' ? value : '');
 
 /** What the payload asks. A missing value is empty, which nothing approves. */
-function asked(payload: WebhookPayload) {
+function asked(payload: WebhookPayload): ProtectionAsk {
   const fullName = text((payload['repository'] as { full_name?: unknown } | null)?.full_name);
   return {
     repo: isRepoFullName(fullName) ? fullName : '',
@@ -49,52 +50,104 @@ function runOf(payload: WebhookPayload, repo: string): number | undefined {
   return sameRepo && Number.isSafeInteger(run) ? run : undefined;
 }
 
+/** What a request for an answer asks. A missing value is empty, which nothing approves. */
+export interface ProtectionAsk {
+  repo: string;
+  environment: string;
+  sha: string;
+}
+
+/** The releases that change a repo: their queue keys, sorted, and whether one could not be read. */
+export interface ConcernedReleases {
+  keys: string[];
+  skipped: boolean;
+}
+
+/** The releases a request for `repo` concerns. */
+export async function concernedReleases(
+  runtime: Runtime,
+  installation: number,
+  repo: string,
+): Promise<ConcernedReleases> {
+  let skipped = false;
+  const releases = repo
+    ? await runtime.releasesFor(installation, repo, () => (skipped = true))
+    : [];
+  return { keys: releases.map(({ key }) => key).sort(), skipped };
+}
+
+/**
+ * The one queue key under which a request is answered, however many releases it concerns, so that
+ * exactly one answer is sent.
+ */
+export const answerKey = ({ keys }: ConcernedReleases, repo: string): string =>
+  keys[0] ?? `${NONE}${repo.toLowerCase()}`;
+
+/**
+ * What to answer a request: the one decision of the webhook handler and of reconcile, so that
+ * the two cannot disagree. Approves only when every release that changes the repo does, and one
+ * that could not be read never does. Otherwise the reasons of all. An error is thrown on, so that
+ * nothing is answered.
+ */
+export async function decideProtection(
+  runtime: Runtime,
+  client: GitHubClient,
+  request: ProtectionAsk,
+  { keys, skipped }: ConcernedReleases,
+): Promise<ProtectionDecision> {
+  const decisions: ProtectionDecision[] = [];
+  for (const key of keys) {
+    const loaded = await runtime.load(client, key);
+    if (!loaded) continue;
+    const { config, release } = loaded;
+    const bot = await runtime.botLogin();
+    const record = await protectionRecord(client, config, release, { bot });
+    const decision = protectionDecision(config, release, { ...request, ...record });
+    if (decision.state !== 'abstained') decisions.push(decision);
+  }
+  if (skipped) decisions.push({ state: 'rejected', comment: UNREADABLE });
+
+  const rejections = decisions.filter(({ state }) => state === 'rejected');
+  const state = decisions.length && !rejections.length ? 'approved' : 'rejected';
+  const said = state === 'approved' ? decisions : rejections;
+  return { state, comment: said.map(({ comment }) => comment).join('\n\n') || NO_RELEASE };
+}
+
+/**
+ * Sends an answer to a run's protection rule, to the client's own API origin. `abstained` sends
+ * nothing and returns false.
+ */
+export async function answerRun(
+  client: GitHubClient,
+  { repo, run, environment }: { repo: string; run: number; environment: string },
+  { state, comment }: ProtectionDecision,
+): Promise<boolean> {
+  if (state === 'abstained') return false;
+  const [owner = '', name = ''] = repo.split('/');
+  await client.rest.actions.reviewCustomGatesForRun({
+    owner,
+    repo: name,
+    run_id: run,
+    environment_name: environment,
+    state,
+    comment: comment.slice(0, MAX_COMMENT),
+  });
+  return true;
+}
+
 export function protectionHandler(runtime: Runtime): Handler {
   const { logger } = runtime;
   /** The releases each request concerns, from `keyOf` to `handle`. */
-  const concerned = new WeakMap<WebhookPayload, { keys: string[]; skipped: boolean }>();
-
-  /**
-   * Approves only when every release that changes the repo does, and one that could not be read
-   * never does. Otherwise the reasons of all. An error is thrown on, so that nothing is
-   * answered.
-   */
-  async function decide(
-    { client, payload }: Parameters<Handler['handle']>[0],
-    { keys, skipped }: { keys: readonly string[]; skipped: boolean },
-  ): Promise<ProtectionDecision> {
-    const request = asked(payload);
-    const decisions: ProtectionDecision[] = [];
-    for (const key of keys) {
-      const loaded = await runtime.load(client, key);
-      if (!loaded) continue;
-      const { config, release } = loaded;
-      const bot = await runtime.botLogin();
-      const record = await protectionRecord(client, config, release, { bot });
-      const decision = protectionDecision(config, release, { ...request, ...record });
-      if (decision.state !== 'abstained') decisions.push(decision);
-    }
-    if (skipped) decisions.push({ state: 'rejected', comment: UNREADABLE });
-
-    const rejections = decisions.filter(({ state }) => state === 'rejected');
-    const state = decisions.length && !rejections.length ? 'approved' : 'rejected';
-    const said = state === 'approved' ? decisions : rejections;
-    return { state, comment: said.map(({ comment }) => comment).join('\n\n') || NO_RELEASE };
-  }
+  const concerned = new WeakMap<WebhookPayload, ConcernedReleases>();
 
   return {
     async keyOf(_eventName, payload) {
       const installation = installationOf(payload);
       const { repo } = asked(payload);
       if (installation === undefined) return [];
-      let skipped = false;
-      const releases = repo
-        ? await runtime.releasesFor(installation, repo, () => (skipped = true))
-        : [];
-      const keys = releases.map(({ key }) => key).sort();
-      concerned.set(payload, { keys, skipped });
-      // One key, however many releases there are, so that exactly one answer is sent.
-      return [keys[0] ?? `${NONE}${repo.toLowerCase()}`];
+      const found = await concernedReleases(runtime, installation, repo);
+      concerned.set(payload, found);
+      return [answerKey(found, repo)];
     },
 
     async handle(context) {
@@ -114,28 +167,20 @@ export function protectionHandler(runtime: Runtime): Handler {
       // Without it a release could be missed, so nothing is answered.
       if (!found) throw new Error('keyOf did not run for this request');
       const { client } = context;
-      const { state, comment } = await decide(context, found);
+      const decision = await decideProtection(runtime, client, asked(payload), found);
       // A run that took too long writes nothing.
       signal.throwIfAborted();
 
-      const [owner = '', name = ''] = repo.split('/');
       const what = `run ${run} of ${repo}`;
       try {
         // The client's own API origin, with only the run's number taken from the callback.
-        await client.rest.actions.reviewCustomGatesForRun({
-          owner,
-          repo: name,
-          run_id: run,
-          environment_name: environment,
-          state,
-          comment: comment.slice(0, MAX_COMMENT),
-        });
+        await answerRun(client, { repo, run, environment }, decision);
       } catch (error) {
         // Not retried: the job keeps waiting, and re-running it asks again.
         logger.error(`${what}: the answer could not be sent: ${(error as Error).message}`);
         return;
       }
-      logger.info(`${what}: ${state}`);
+      logger.info(`${what}: ${decision.state}`);
     },
   };
 }

@@ -1,8 +1,8 @@
-import { execFile } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
 import { constants } from 'node:fs';
 import { access, chmod, readFile, realpath, rename, rm, writeFile } from 'node:fs/promises';
-import { dirname } from 'node:path';
+import { dirname, resolve } from 'node:path';
+import { gitExec } from '@mishka-release/core';
 
 /**
  * One assignment, with its line ending. A quoted value may run over several lines, so that a
@@ -62,10 +62,12 @@ export async function writeEnvFile(path: string, entries: Record<string, string>
 }
 
 /** False unless git says it ignores the file, so also outside a repository. */
-export function isIgnoredByGit(path: string): Promise<boolean> {
-  return new Promise((resolve) => {
-    execFile('git', ['check-ignore', '--quiet', '--', path], { cwd: dirname(path) }, (error) =>
-      resolve(!error),
-    );
-  });
+export async function isIgnoredByGit(path: string): Promise<boolean> {
+  const file = resolve(path);
+  try {
+    await gitExec(dirname(file), ['check-ignore', '--quiet', '--', file]);
+    return true;
+  } catch {
+    return false;
+  }
 }

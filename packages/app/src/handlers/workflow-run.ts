@@ -45,8 +45,10 @@ export async function syncAsBot(
     signal,
   });
   for (const warning of warnings) logger.warn(`${key}: ${warning}`);
-  for (const { url } of ignored) {
-    logger.warn(`${key}: ignored an event comment by an untrusted author: ${url}`);
+  for (const { url, reason } of ignored) {
+    logger.warn(
+      `${key}: ignored an event comment ${reason === 'edited' ? 'that was edited' : 'by an untrusted author'}: ${url}`,
+    );
   }
   logger.info(`${key}: recorded ${runs.length} deploy run(s)`);
 }

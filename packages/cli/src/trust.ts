@@ -11,12 +11,12 @@ import { UsageError } from './errors.js';
 import { printableLine, type Output } from './output.js';
 
 export function warnIgnored(output: Output, ignored: readonly IgnoredComment[]): void {
-  for (const { author, url } of ignored) {
-    output.fail(
-      printableLine(
-        `Warning: Ignored an audit event posted by @${author}, who is not a release owner: ${url}`,
-      ),
-    );
+  for (const { author, url, reason } of ignored) {
+    const why =
+      reason === 'edited'
+        ? `posted by @${author} and edited afterwards, so it cannot be trusted`
+        : `posted by @${author}, who is not a release owner`;
+    output.fail(printableLine(`Warning: Ignored an audit event ${why}: ${url}`));
   }
 }
 

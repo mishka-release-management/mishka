@@ -1,6 +1,7 @@
 /** Waiving a gate: a release owner's recorded decision, with a reason, to go on without it. */
 import type { CentralConfig } from '../config/schema/v1.js';
 import { evaluateGates } from '../gates/evaluate.js';
+import { resolveTeamMembers } from '../gates/teams.js';
 import { gatesFor } from '../gates/model.js';
 import type { GitHubClient } from '../github/client.js';
 import { redact } from '../prechecks/redact.js';
@@ -110,6 +111,13 @@ export async function waiveGate(
       events: record.events,
       trust,
       tickerOf: record.tickerOf,
+      teamMembers: await resolveTeamMembers(client, {
+        config,
+        environment,
+        manifest,
+        body: current.body,
+        tickerOf: record.tickerOf,
+      }),
       runCommandGate: notChecked,
       at,
     });

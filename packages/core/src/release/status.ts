@@ -7,6 +7,7 @@ import { publishedJsonSchemas } from '../config/json-schema.js';
 import type { CentralConfig } from '../config/schema/v1.js';
 import { tickersFromEditHistory } from '../gates/attribution.js';
 import { evaluateGates } from '../gates/evaluate.js';
+import { resolveTeamMembers } from '../gates/teams.js';
 import { gatesFor } from '../gates/model.js';
 import type { GitHubClient } from '../github/client.js';
 import { readIssueEvents, trustFrom, type IgnoredComment } from '../state/events.js';
@@ -67,6 +68,13 @@ export async function releaseStatus(
         events,
         trust,
         tickerOf,
+        teamMembers: await resolveTeamMembers(client, {
+          config,
+          environment: name,
+          manifest,
+          body: issue.body,
+          tickerOf,
+        }),
         runCommandGate: notChecked,
         at,
       });

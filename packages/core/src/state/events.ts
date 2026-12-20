@@ -334,6 +334,8 @@ export interface PostedEvent {
 export interface IgnoredComment {
   url: string;
   author: string;
+  /** Who posted it is not trusted, or it was edited after it was posted. */
+  reason: 'untrusted-author' | 'edited';
 }
 
 export interface ReadEvents {
@@ -364,9 +366,11 @@ export function trustFrom(
   config: Pick<CentralConfig, 'release'>,
   { bot }: { bot?: string } = {},
 ): EventTrust {
+  // The App's own login wins; `release.bot` lets the CLI trust the same App.
+  const trusted = bot ?? config.release.bot;
   return {
     owners: (config.release.owners ?? []).map(normalizeLogin),
-    ...(bot !== undefined && { bot }),
+    ...(trusted !== undefined && { bot: trusted }),
   };
 }
 
@@ -412,10 +416,15 @@ export function readEvents(comments: IssueComment[], trust: EventTrust): ReadEve
   for (const comment of comments) {
     const { author, url, body } = comment;
     if (isTrusted(author, trust)) {
+      // An edit could have changed what a trusted author wrote. Mishka appends, never edits.
+      if (comment.updatedAt !== comment.createdAt) {
+        if (body.startsWith(HEADER_START)) ignored.push({ url, author, reason: 'edited' });
+        continue;
+      }
       const event = parseEventComment(comment);
       if (event) events.push({ event, author });
     } else if (body.startsWith(HEADER_START)) {
-      ignored.push({ url, author });
+      ignored.push({ url, author, reason: 'untrusted-author' });
     }
   }
   return { events, ignored };

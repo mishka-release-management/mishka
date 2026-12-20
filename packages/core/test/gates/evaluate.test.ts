@@ -11,6 +11,7 @@ import {
   type HookResult,
   type Manifest,
   type PostedEvent,
+  type TeamAnswer,
   type TickerOf,
 } from '../../src/index.js';
 import {
@@ -149,7 +150,82 @@ describe('evaluateGates', () => {
     const team = await evaluate({ config: approvers(['@acme/release-managers']) });
     expect(team.gates[0]).toMatchObject({
       status: 'open',
-      summary: 'ticked by blaise, who is not an approver; team approvers are not supported yet',
+      summary:
+        'ticked by blaise, who is not an approver; ' +
+        '@acme/release-managers membership could not be read: ' +
+        'the org "Members: read" permission is missing',
+    });
+  });
+
+  describe('team approvers', () => {
+    const teamConfig = {
+      environments: [
+        {
+          name: 'uat',
+          gates: [{ type: 'signoff' as const, approvers: ['@acme/release-managers'] }],
+        },
+      ],
+    };
+    const asking = (answer: TeamAnswer) => vi.fn((): TeamAnswer => answer);
+
+    it('Team member signs off', async () => {
+      const teamMembers = asking('member');
+      const result = await evaluate({ config: teamConfig, tickerOf: () => 'Dana', teamMembers });
+
+      expect(result.gates).toEqual([
+        {
+          id: 'signoff',
+          type: 'signoff',
+          status: 'passed',
+          summary: 'signed off by @Dana, of @acme/release-managers',
+        },
+      ]);
+      expect(result.events).toMatchObject([{ type: 'gate.passed', actor: 'Dana' }]);
+      expect(teamMembers).toHaveBeenCalledWith('@acme/release-managers', 'Dana');
+    });
+
+    it('does not count a sign-off by someone who is not on the team', async () => {
+      const result = await evaluate({
+        config: teamConfig,
+        tickerOf: () => 'mallory',
+        teamMembers: asking('not-member'),
+      });
+
+      expect(result.gates[0]).toMatchObject({
+        status: 'open',
+        summary:
+          'ticked by mallory, who is not an approver; not an active member of @acme/release-managers',
+      });
+      expect(result.events).toMatchObject([{ type: 'signoff.ignored', by: 'mallory' }]);
+    });
+
+    it('does not count a sign-off when membership cannot be read, and says why', async () => {
+      const result = await evaluate({
+        config: teamConfig,
+        tickerOf: () => 'dana',
+        teamMembers: asking('unreadable'),
+      });
+
+      expect(result.gates[0]!.status).toBe('open');
+      expect(result.gates[0]!.summary).toContain('"Members: read" permission is missing');
+    });
+
+    it('does not ask about a team when a direct approver ticked', async () => {
+      const teamMembers = asking('not-member');
+      const result = await evaluate({
+        config: {
+          environments: [
+            {
+              name: 'uat',
+              gates: [{ type: 'signoff', approvers: ['@acme/release-managers', '@blaise'] }],
+            },
+          ],
+        },
+        teamMembers,
+      });
+
+      expect(result.gates[0]!.status).toBe('passed');
+      expect(teamMembers).not.toHaveBeenCalled();
     });
   });
 

@@ -5,6 +5,7 @@
  */
 import type { CentralConfig } from '../config/schema/v1.js';
 import type { GitHubClient } from './client.js';
+import { parseTeam, teamMembership } from './adapters/teams.js';
 import { GitHubApiError } from './errors.js';
 
 export type Permission =
@@ -15,13 +16,16 @@ export type Permission =
   | 'Actions: read'
   | 'Deployments: read';
 
+/** An organization permission, probed on its own. */
+export type OrgPermission = 'Members: read';
+
 export const REQUIRED_PERMISSIONS: Readonly<Record<'meta' | 'service', readonly Permission[]>> = {
   meta: ['Issues: write', 'Contents: read'],
   service: ['Contents: write', 'Pull requests: read', 'Actions: read', 'Deployments: read'],
 };
 
 export interface PermissionCheck {
-  permission: Permission;
+  permission: Permission | OrgPermission;
   /** `unknown` when GitHub's answer to a probe says neither yes nor no. */
   status: 'ok' | 'missing' | 'unknown';
   /** The HTTP status behind an `unknown`. */
@@ -50,6 +54,8 @@ export interface PermissionReport {
   token: TokenIdentity;
   /** The meta repo first, then the services in the order of `mishka.yml`. */
   repos: RepoPermissions[];
+  /** Present when a team is an approver: whether the token can read team membership. */
+  teams?: { team: string; check: PermissionCheck };
 }
 
 type Coordinates = { owner: string; repo: string };
@@ -181,6 +187,30 @@ function required(metaRepo: string, config: CentralConfig): Map<string, Set<Perm
 }
 
 /**
+ * When any approver is a team, probes one membership read. It is a read, so it writes nothing: a
+ * 403 says the org "Members: read" permission is missing, and any other answer says the token may
+ * ask (a 404 is the answer for a login that is not on the team).
+ */
+async function checkTeamAccess(
+  client: GitHubClient,
+  config: Pick<CentralConfig, 'environments'>,
+  { login }: TokenIdentity,
+): Promise<PermissionReport['teams']> {
+  const approvers = config.environments.flatMap(({ gates = [] }) =>
+    gates.flatMap((gate) => (gate.type === 'signoff' ? gate.approvers : [])),
+  );
+  const approver = approvers.find((name) => parseTeam(name));
+  const team = approver && parseTeam(approver);
+  if (!approver || !team) return undefined;
+  const permission = 'Members: read';
+  // An installation token has no user, so a login that cannot be on the team is asked about.
+  const answer = await teamMembership(client, team, login ?? 'mishka-doctor-probe');
+  const check: PermissionCheck =
+    answer === 'unreadable' ? { permission, status: 'missing' } : { permission, status: 'ok' };
+  return { team: approver, check };
+}
+
+/**
  * Checks the token against the meta repo and every service repo in `mishka.yml`. GitHub errors
  * that say nothing about access, such as bad credentials or a rate limit, are thrown.
  */
@@ -195,8 +225,11 @@ export async function checkPermissions(
       checkRepo(client, repo, [...permissions], token.scopes),
     ),
   );
-  const ok = repos.every(
-    ({ reachable, checks }) => reachable && checks.every(({ status }) => status === 'ok'),
-  );
-  return { ok, token, repos };
+  const teams = await checkTeamAccess(client, config, token);
+  const ok =
+    repos.every(
+      ({ reachable, checks }) => reachable && checks.every(({ status }) => status === 'ok'),
+    ) &&
+    (teams === undefined || teams.check.status === 'ok');
+  return { ok, token, repos, ...(teams && { teams }) };
 }

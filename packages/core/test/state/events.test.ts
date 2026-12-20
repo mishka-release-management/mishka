@@ -164,6 +164,7 @@ const comment = (body: string, id = 501): IssueComment => ({
   author: 'octocat',
   body,
   createdAt: at,
+  updatedAt: at,
   url: `https://github.com/${REPO}/issues/42#issuecomment-${id}`,
 });
 
@@ -524,7 +525,7 @@ describe('Trusted event authors', () => {
   it('Forged event ignored', () => {
     expect(readEvents([by('mallory')], owners('@blaise'))).toEqual({
       events: [],
-      ignored: [{ url: comment('').url, author: 'mallory' }],
+      ignored: [{ url: comment('').url, author: 'mallory', reason: 'untrusted-author' }],
     });
   });
 
@@ -533,6 +534,38 @@ describe('Trusted event authors', () => {
       events: [{ event: waived, author: 'mishka[bot]' }],
       ignored: [],
     });
+  });
+
+  it('Edited event ignored', () => {
+    const edited: IssueComment = { ...by('blaise'), updatedAt: '2026-12-03T10:00:00Z' };
+
+    expect(readEvents([edited], owners('@blaise'))).toEqual({
+      events: [],
+      ignored: [{ url: edited.url, author: 'blaise', reason: 'edited' }],
+    });
+    // A damaged header in an edited comment cannot fail the read either.
+    const damaged = { ...edited, body: '<!-- mishka:event {"v":1, -->' };
+    expect(readEvents([damaged], owners('@blaise')).ignored).toHaveLength(1);
+    // An edited human comment is not an event, so there is nothing to warn about.
+    const chat = { ...edited, body: 'Looks good' };
+    expect(readEvents([chat], owners('@blaise'))).toEqual({ events: [], ignored: [] });
+  });
+
+  it('CLI reads bot events', () => {
+    const configured = trustFrom(
+      parseCentralConfig(
+        JSON.stringify({
+          version: 1,
+          release: { owners: ['@blaise'], bot: 'acme-mishka[bot]' },
+          environments: [{ name: 'prod' }],
+          repos: [{ name: 'api', repo: 'acme/api', source: 'develop', target: 'main' }],
+          deploy_order: ['api'],
+        }),
+      ),
+    );
+
+    expect(readEvents([by('acme-mishka[bot]')], configured).events).toHaveLength(1);
+    expect(readEvents([by('other[bot]')], configured).ignored).toHaveLength(1);
   });
 
   it('Owner events trusted', () => {

@@ -17,6 +17,7 @@ import { refreshAsBot } from './handlers/push.js';
 import { syncAsBot } from './handlers/workflow-run.js';
 import type { ReleaseQueue } from './queue.js';
 import type { ClientFor } from './registry.js';
+import { answerWaitingDeploys } from './waiting-deploys.js';
 import { keyFor, type Runtime } from './runtime.js';
 import { HANDLER_TIMEOUT_MS } from './server.js';
 
@@ -49,6 +50,7 @@ export async function reconcileRelease(
   client: GitHubClient,
   key: string,
   signal: AbortSignal,
+  installationId: number,
 ): Promise<void> {
   const gone = () =>
     runtime.logger.info(`${key}: the release is no longer open; nothing was reconciled`);
@@ -79,6 +81,17 @@ export async function reconcileRelease(
   } catch (error) {
     if (signal.aborted) throw error;
     runtime.logger.error(`Reconcile: ${key} gates failed: ${describeError(error)}`);
+  }
+  // A missed protection request: the job still waits, and GitHub does not send it again (#148).
+  // Last, so that the answer is taken from the record as it now stands.
+  try {
+    const latest = await runtime.load(client, key);
+    if (!latest) return gone();
+    signal.throwIfAborted();
+    await answerWaitingDeploys(runtime, { client, key, loaded: latest, installationId, signal });
+  } catch (error) {
+    if (signal.aborted) throw error;
+    runtime.logger.error(`Reconcile: ${key} waiting deploys failed: ${describeError(error)}`);
   }
 }
 
@@ -127,10 +140,12 @@ export function startReconcile({
   /** So that a read that never answers cannot end the schedule. */
   const within = <T>(work: () => Promise<T>) => withDeadline(timeoutMs, work);
 
-  const reconcile = (client: GitHubClient, key: string) =>
+  const reconcile = (client: GitHubClient, key: string, installationId: number) =>
     queue.run(key, async () => {
       if (stopped) return;
-      await withDeadline(timeoutMs, (signal) => reconcileRelease(runtime, client, key, signal));
+      await withDeadline(timeoutMs, (signal) =>
+        reconcileRelease(runtime, client, key, signal, installationId),
+      );
     });
 
   /** Queues every open release, and settles when all of them have been reconciled. */
@@ -156,7 +171,7 @@ export function startReconcile({
           try {
             const { issue } = await within(() => findOpenRelease(client, repo));
             const key = keyFor(repo, issue.number);
-            tasks.push(inSlot(() => reconcile(client, key)).catch(failed(key)));
+            tasks.push(inSlot(() => reconcile(client, key, id)).catch(failed(key)));
           } catch (error) {
             if (!(error instanceof NoOpenReleaseError)) {
               failed(`finding the release of ${repo}`)(error);

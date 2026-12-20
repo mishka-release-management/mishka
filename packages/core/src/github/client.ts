@@ -1,3 +1,4 @@
+import { AsyncLocalStorage } from 'node:async_hooks';
 import { Octokit } from '@octokit/core';
 import { paginateRest, type PaginateInterface } from '@octokit/plugin-paginate-rest';
 import { restEndpointMethods, type Api } from '@octokit/plugin-rest-endpoint-methods';
@@ -37,6 +38,64 @@ export interface GitHubClient {
   readonly calls: Readonly<CallCounts>;
   /** Logs the totals at debug level. Call it when a command finishes. */
   reportCallBudget(): void;
+  /**
+   * The same client, sharing its auth, throttle and call counts, that throws `AbortError` before
+   * sending any request that writes once `signal` is aborted. Reads still go through, and a
+   * request already in flight is not cancelled (#138).
+   */
+  withSignal(signal: AbortSignal): GitHubClient;
+}
+
+/** Whether a GraphQL document changes anything. A query is a read. */
+function writesGraphql(query: string): boolean {
+  return /(^|[\s}])mutation\b/.test(query.replace(/#[^\n]*/g, ''));
+}
+
+function abortError(): Error {
+  return new DOMException('The release run was cancelled before this write', 'AbortError');
+}
+
+/**
+ * Runs every function reached through `target` with `signal` in scope, wherever it awaits, so
+ * that the request hook can tell which client a request came through.
+ */
+function scoped<T extends object>(
+  target: T,
+  signal: AbortSignal,
+  store: AsyncLocalStorage<AbortSignal>,
+): T {
+  return new Proxy(target, {
+    get(object, property, receiver) {
+      const value: unknown = Reflect.get(object, property, receiver);
+      if (typeof value === 'function') {
+        return new Proxy(scopedMembers(value, signal, store), {
+          apply: (fn, _this, args: unknown[]) =>
+            store.run(signal, () => Reflect.apply(fn as never, object, args) as unknown),
+        });
+      }
+      if (typeof value === 'object' && value !== null) return scoped(value, signal, store);
+      return value;
+    },
+  });
+}
+
+/** Endpoint methods carry members, such as `endpoint`, that are read through the proxy too. */
+function scopedMembers<T extends object>(
+  fn: T,
+  signal: AbortSignal,
+  store: AsyncLocalStorage<AbortSignal>,
+): T {
+  return new Proxy(fn, {
+    get(object, property) {
+      const value: unknown = Reflect.get(object, property);
+      return typeof value === 'object' && value !== null ? scoped(value, signal, store) : value;
+    },
+  });
+}
+
+/** `client` as `withSignal` returns it, or `client` itself when there is no signal. */
+export function bindSignal(client: GitHubClient, signal?: AbortSignal): GitHubClient {
+  return signal ? client.withSignal(signal) : client;
 }
 
 export interface GitHubClientOptions {
@@ -57,6 +116,30 @@ export async function createGitHubClient(options: GitHubClientOptions = {}): Pro
   const { auth = selfManagedTokenAuth(), logger = noopLogger } = options;
   const calls: CallCounts = { rest: 0, graphql: 0 };
   const tokens = new Set<string>();
+  /** The signal of the `withSignal` client a call came through, if any. */
+  const scope = new AsyncLocalStorage<AbortSignal>();
+  /**
+   * The signal of each request, found where the request is made. The throttle runs the request
+   * from its own queue, where `scope` is not the caller's, so the signal is carried by the
+   * request itself for the checks that follow it, such as before a retry.
+   */
+  const signals = new WeakMap<object, AbortSignal>();
+
+  /** Throws `AbortError` for a request that writes once its client's signal is aborted. */
+  function refuseIfCancelled(requestOptions: {
+    method: string;
+    url: string;
+    [key: string]: unknown;
+  }): void {
+    const signal = signals.get(requestOptions) ?? scope.getStore();
+    if (!signal?.aborted) return;
+    const isGraphql = requestOptions.method === 'POST' && requestOptions.url === '/graphql';
+    const query = requestOptions['query'];
+    const writes = isGraphql
+      ? typeof query !== 'string' || writesGraphql(query)
+      : requestOptions.method !== 'GET' && requestOptions.method !== 'HEAD';
+    if (writes) throw abortError();
+  }
 
   const redact = (text: string): string =>
     [...tokens, ...SECRET_SHAPES].reduce<string>(
@@ -77,6 +160,7 @@ export async function createGitHubClient(options: GitHubClientOptions = {}): Pro
   function authAndCount(octokit: Octokit): void {
     octokit.hook.wrap('request', async (request, requestOptions) => {
       const isGraphql = requestOptions.method === 'POST' && requestOptions.url === '/graphql';
+      refuseIfCancelled(requestOptions);
       const send = async (token: string) => {
         // An empty token is `anonymousAuth`: the request is sent without credentials.
         if (token) requestOptions.headers.authorization = `${auth.scheme ?? 'token'} ${token}`;
@@ -129,6 +213,11 @@ export async function createGitHubClient(options: GitHubClientOptions = {}): Pro
 
   // Registered after the plugins, so it only sees what is left once retries are over.
   octokit.hook.wrap('request', async (request, requestOptions) => {
+    // Outermost, so still in the caller's scope: the first attempt is checked here, and the
+    // inner hook finds the signal again for a retry.
+    const signal = scope.getStore();
+    if (signal) signals.set(requestOptions, signal);
+    refuseIfCancelled(requestOptions);
     try {
       return await request(requestOptions);
     } catch (error) {
@@ -136,7 +225,7 @@ export async function createGitHubClient(options: GitHubClientOptions = {}): Pro
     }
   });
 
-  return {
+  const client: GitHubClient = {
     rest: octokit.rest,
     paginate: octokit.paginate,
     async graphql<T>(query: string, variables: Record<string, unknown> = {}): Promise<T> {
@@ -151,5 +240,10 @@ export async function createGitHubClient(options: GitHubClientOptions = {}): Pro
     reportCallBudget() {
       logger.debug(`github calls: rest=${calls.rest} graphql=${calls.graphql}`);
     },
+    // Of `this`, not of `client`: a copy that adds to the client, such as a `commentNote`, keeps it.
+    withSignal(this: GitHubClient, signal) {
+      return scoped(this, signal, scope);
+    },
   };
+  return client;
 }
