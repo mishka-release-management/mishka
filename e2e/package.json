@@ -1,0 +1,31 @@
+{
+  "name": "@mishka-release/e2e",
+  "version": "0.0.0",
+  "private": true,
+  "license": "Apache-2.0",
+  "type": "module",
+  "description": "End-to-end suites for Mishka, run against the sandbox org. Never published.",
+  "engines": {
+    "node": ">=24"
+  },
+  "scripts": {
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "up": "tsx scripts/up.ts",
+    "reset": "tsx scripts/reset.ts"
+  },
+  "dependencies": {
+    "@mishka-release/app": "workspace:*",
+    "@mishka-release/cli": "workspace:*",
+    "@mishka-release/core": "workspace:*"
+  },
+  "devDependencies": {
+    "@cucumber/cucumber-expressions": "^18.0.1",
+    "@cucumber/gherkin": "^32.1.0",
+    "@cucumber/messages": "^27.2.0",
+    "quickpickle": "^1.12.0",
+    "tsx": "^4.23.16",
+    "vitest": "^5.1.2",
+    "yaml": "^2.9.1"
+  }
+}

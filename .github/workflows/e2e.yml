@@ -1,0 +1,95 @@
+name: E2E
+
+# Runs the test plan against the sandbox org. Never on pull_request: the secrets in the `e2e`
+# environment must not reach a fork. Every run resets the sandbox, so runs never overlap.
+on:
+  push:
+    branches: [develop]
+  schedule:
+    - cron: '0 7 * * *'
+  workflow_dispatch:
+    inputs:
+      suite:
+        description: 'One suite to run, by letter (a to f). Empty runs all six.'
+        required: false
+        default: ''
+
+permissions:
+  contents: read
+
+concurrency:
+  group: e2e
+  cancel-in-progress: false
+
+env:
+  CLOUDFLARED_VERSION: 2026.12.2
+  CLOUDFLARED_SHA256: 758796d8fdea3c095a6899865e50a7a80b99d12d63a6e0e881ac14dcb1da51c2
+
+jobs:
+  e2e:
+    runs-on: ubuntu-latest
+    environment: e2e
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm build
+
+      - name: Check out the sandbox tool
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: ${{ vars.E2E_ORG }}/sandbox-setup
+          ref: ${{ vars.SANDBOX_SETUP_REF }}
+          path: .sandbox-setup
+          token: ${{ secrets.E2E_GH_TOKEN }}
+          persist-credentials: false
+      - name: Build the sandbox tool
+        working-directory: .sandbox-setup
+        run: npm ci && npm run build
+
+      - run: docker build --tag mishka-app:e2e .
+
+      - name: Install cloudflared
+        run: |
+          curl -sSfL -o "$RUNNER_TEMP/cloudflared" \
+            "https://github.com/cloudflare/cloudflared/releases/download/${CLOUDFLARED_VERSION}/cloudflared-linux-amd64"
+          echo "${CLOUDFLARED_SHA256}  $RUNNER_TEMP/cloudflared" | sha256sum --check --strict
+          chmod +x "$RUNNER_TEMP/cloudflared"
+          echo "$RUNNER_TEMP" >> "$GITHUB_PATH"
+
+      - name: Run the suites
+        working-directory: e2e
+        env:
+          SUITE: ${{ inputs.suite }}
+          E2E_APP: container
+          E2E_IMAGE: mishka-app:e2e
+          E2E_SANDBOX_SETUP_DIR: ${{ github.workspace }}/.sandbox-setup
+          E2E_ORG: ${{ vars.E2E_ORG }}
+          E2E_APP_SLUG: ${{ vars.E2E_APP_SLUG }}
+          E2E_GH_TOKEN: ${{ secrets.E2E_GH_TOKEN }}
+          E2E_SECOND_GH_TOKEN: ${{ secrets.E2E_SECOND_GH_TOKEN }}
+          E2E_APP_ID: ${{ secrets.E2E_APP_ID }}
+          E2E_APP_PRIVATE_KEY: ${{ secrets.E2E_APP_PRIVATE_KEY }}
+          E2E_WEBHOOK_SECRET: ${{ secrets.E2E_WEBHOOK_SECRET }}
+        run: |
+          case "$SUITE" in
+            '') pnpm test ;;
+            [a-f]) pnpm test "features/${SUITE}-" ;;
+            *) echo "suite must be a letter from a to f" >&2; exit 1 ;;
+          esac
+
+      - name: Keep the report and App logs
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: e2e-reports
+          path: e2e/reports/
+          if-no-files-found: ignore
+          retention-days: 14

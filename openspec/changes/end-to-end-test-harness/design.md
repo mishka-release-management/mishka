@@ -22,7 +22,7 @@ QuickPickle's special tags carry the harness's markers:
 
 | Tag | Effect | Used for |
 |---|---|---|
-| `@sequential` | scenarios in a feature run in order | every feature, since cases build on each other |
+| `@suite-a` to `@suite-f` | the suite a feature belongs to | every feature; scenarios in a feature always run top to bottom, since cases build on each other |
 | `@skip` | skipped | cases whose steps the API cannot do (none planned; see the table below) |
 | `@known` plus `@K<n>` | `test.fails`: passes while the case fails, fails once it passes | cases blocked by a known issue |
 | `@second-account` | skipped by a `Before` hook when `E2E_SECOND_GH_TOKEN` is unset | B4, B5, B11, E3 |

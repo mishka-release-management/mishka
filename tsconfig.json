@@ -11,6 +11,11 @@
     "packages/*/scripts",
     "scripts/*.ts",
     "test",
+    "e2e/src",
+    "e2e/steps",
+    "e2e/scripts",
+    "e2e/test",
+    "e2e/*.config.ts",
     "*.config.ts"
   ]
 }

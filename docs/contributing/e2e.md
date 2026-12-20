@@ -1,0 +1,87 @@
+# End-to-end tests
+
+The `e2e/` package runs the 72 cases of the MVP test plan against the `mishka-demo` sandbox org, with the real CLI, the real App and real GitHub. It is private and never published. `pnpm test` does not run it; it needs secrets and the network.
+
+Each case is a Gherkin scenario in `e2e/features/`, one feature file per suite (A to F), run by Vitest with QuickPickle. Test names start with the case ID, so `-t "B7"` picks one case.
+
+## What a run does
+
+1. Checks that `<E2E_ORG>/demo-meta` carries the `mishka-sandbox` topic, and stops before any write if not.
+2. Starts the App: the workspace build with Node (default), the Docker image (`E2E_APP=container`, as CI does), or none, using the one `up` started (`E2E_APP=attach`).
+3. Starts a Cloudflare quick tunnel to it and points the App's webhook at `<tunnel>/webhooks`. Quick tunnels need no Cloudflare account.
+4. Before each suite, resets the sandbox with `mishka-demo/sandbox-setup`, sets `release.bot` and `release.owners` in `demo-meta`'s `mishka.yml`, and adds the App as a deployment protection rule on `uat` and `prod`.
+5. Runs the scenarios in order, checking what landed on GitHub: comments, audit events, issue bodies, approvals.
+6. Stops the tunnel and the App, and writes the App's log to `e2e/reports/`.
+
+## Running it on your machine
+
+You need Node 24, pnpm, [`cloudflared`](https://developers.cloudflare.com/cloudflare-one/connections/connect-networks/downloads/) (`brew install cloudflared` on a Mac), and Docker only for `E2E_APP=container` and case F7.
+
+```bash
+pnpm install
+pnpm build
+git clone https://github.com/mishka-demo/sandbox-setup ../sandbox-setup
+(cd ../sandbox-setup && npm ci && npm run build)
+cp e2e/.env.example e2e/.env   # then fill it in
+```
+
+`e2e/.env` is ignored by git. Never commit it.
+
+| Command | What it does |
+|---|---|
+| `pnpm --filter @mishka-release/e2e up` | Starts the App and a tunnel, points the webhook at it, applies the sandbox preconditions, prints the URL and streams the App's log. Stays up until Ctrl-C, for playing around in `mishka-demo` with the CLI in another terminal. Does not reset. |
+| `pnpm --filter @mishka-release/e2e up --watch` | The same, and rebuilds and restarts the App when `packages/app/src` or `packages/core/src` changes. The tunnel and webhook stay the same. |
+| `pnpm --filter @mishka-release/e2e test` | Runs all six suites. Add a path to run one suite, for example `test features/c-`, or `-t "C3"` for one case. |
+| `E2E_APP=attach pnpm --filter @mishka-release/e2e test -t "B7"` | Runs one case against the App `up` already started, without restarting anything. Cases that restart the App are skipped. |
+| `pnpm --filter @mishka-release/e2e reset` | Resets the sandbox and reapplies the preconditions. |
+
+Remember to run `pnpm build` after changing the CLI or the App, unless `up --watch` is doing it for you.
+
+## Sharing mishka-demo
+
+The suites and manual testing use the same org and the same App, so:
+
+- A suite resets the org, which wipes a release you were trying by hand.
+- Only one App receives webhooks at a time. Starting `up` or a run moves the webhook to your tunnel, so a run on someone else's machine, or in CI, stops getting events.
+- Between runs nothing answers the App's webhooks. A deploy started then waits on its protection rule until an App comes back.
+
+The CI workflow runs one e2e run at a time, but it cannot see local runs. Say in the team chat before you start one.
+
+## Settings
+
+| Name | Required | What it is |
+|---|---|---|
+| `E2E_ORG` | yes | The sandbox org, `mishka-demo` |
+| `E2E_GH_TOKEN` | yes | Classic token of an org owner with `repo`, `workflow`, `admin:org` and `project` |
+| `E2E_SECOND_GH_TOKEN` | no | Token of a second org member with write access to `demo-meta`. Without it, B4, B5, B11 and E3 are skipped |
+| `E2E_APP_ID` | yes | The mishka-demo App's ID |
+| `E2E_APP_SLUG` | yes | The App's slug, `mishka-mishka-demo`. The bot login is `<slug>[bot]` |
+| `E2E_APP_PRIVATE_KEY` | yes | The App's private key, newlines written as `\n` |
+| `E2E_WEBHOOK_SECRET` | yes | The App's webhook secret |
+| `E2E_SANDBOX_SETUP_DIR` | yes | A built checkout of `mishka-demo/sandbox-setup`, relative to `e2e/` |
+| `E2E_APP` | no | `process` (default), `container` or `attach` |
+| `E2E_IMAGE` | no | Image for `container` mode, default `mishka-app:e2e` |
+| `E2E_WAIT_SECONDS` | no | How long to wait for an effect, default 60 |
+| `E2E_QUIET_SECONDS` | no | How long "nothing is posted" watches, default 20 |
+| `E2E_DEPLOY_WAIT_SECONDS` | no | How long to wait for a deploy run, default 300 |
+
+## CI
+
+`.github/workflows/e2e.yml` runs on every push to `develop`, nightly at 07:00 UTC, and by hand from the Actions tab with an optional suite letter. It never runs on pull requests, so forks never see its secrets.
+
+It uses the `e2e` environment. Set it up once under **Settings > Environments**:
+
+- Required reviewers: the maintainer. Deployment branches: `develop`, plus a `feature/*` branch while it is being worked on.
+- Variables: `E2E_ORG`, `E2E_APP_SLUG`, and `SANDBOX_SETUP_REF` (the `sandbox-setup` commit to use).
+- Secrets: `E2E_GH_TOKEN`, `E2E_APP_ID`, `E2E_APP_PRIVATE_KEY`, `E2E_WEBHOOK_SECRET`, and optionally `E2E_SECOND_GH_TOKEN`.
+
+Each run uploads `e2e-reports`, holding the JUnit report and each suite's App log.
+
+## Tags
+
+| Tag | Meaning |
+|---|---|
+| `@suite-a` to `@suite-f` | The suite a feature belongs to |
+| `@second-account` | Needs `E2E_SECOND_GH_TOKEN`; skipped without it |
+| `@owns-app` | Stops or restarts the App; skipped in `attach` mode |
+| `@known` | A known issue: the case is expected to fail, and the run fails if it starts passing. A second tag names the issue |

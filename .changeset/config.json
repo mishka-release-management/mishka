@@ -5,5 +5,9 @@
   "baseBranch": "develop",
   "updateInternalDependencies": "patch",
   "access": "public",
-  "stagedPublishing": true
+  "stagedPublishing": true,
+  "privatePackages": {
+    "version": false,
+    "tag": false
+  }
 }
