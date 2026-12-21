@@ -48,3 +48,7 @@ Issues labeled `type/chore`, `type/test` or `area/docs` change no product behavi
 - Branch prefixes: `feature/`, `fix/` and `chore/`.
 - Branch from `develop` and open pull requests into `develop`. `main` only receives promotions from `develop`.
 - A pull request closes its issue with `Closes #<number>`, and includes a changeset when it changes a published package. GitHub only closes issues automatically for pull requests merged into the default branch, so `develop` should be the repository's default branch.
+
+## End-to-end tests
+
+The test plan's cases run against the `mishka-demo` sandbox org from the private `e2e/` package. See [End-to-end tests](e2e.md) for running them locally, keeping an App up for manual testing, and the CI setup.

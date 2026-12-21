@@ -1,0 +1,7 @@
+2026-12-20T21:00:01Z INF Thank you for trying Cloudflare Tunnel. Doing so, without a Cloudflare account, is a quick way to experiment and try it out.
+2026-12-20T21:00:01Z INF Requesting new quick Tunnel on trycloudflare.com...
+2026-12-20T21:00:03Z INF +--------------------------------------------------------------------------------------------+
+2026-12-20T21:00:03Z INF |  Your quick Tunnel has been created! Visit it at (it may take some time to be reachable):  |
+2026-12-20T21:00:03Z INF |  https://mild-river-example-test.trycloudflare.com                                         |
+2026-12-20T21:00:03Z INF +--------------------------------------------------------------------------------------------+
+2026-12-20T21:00:04Z INF Registered tunnel connection connIndex=0 connection=00000000-0000-0000-0000-000000000000 event=0 ip=198.41.192.7 location=ord01 protocol=quic
