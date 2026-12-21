@@ -4,7 +4,7 @@ import { waitHealthy } from '../src/app.js';
 import { setBox } from '../src/release.js';
 import { guardSandbox, SandboxGuardError } from '../src/sandbox.js';
 import { readSettings, SettingsError } from '../src/settings.js';
-import { pointWebhook, tunnelAddress } from '../src/tunnel.js';
+import { pointWebhook, tunnelAddress, tunnelReady } from '../src/tunnel.js';
 import { staysTrue, UnexpectedChangeError, waitFor, WaitTimeoutError } from '../src/wait.js';
 import { skipReason } from '../steps/world.js';
 import { fakeClient, fakeClock, fakeFetch, fixture } from './fake.js';
@@ -164,6 +164,14 @@ describe('App in the test run', () => {
         { fetch, clock: fakeClock(), timeoutMs: 5_000 },
       ),
     ).rejects.toThrow(/App log ---\nMISHKA_WEBHOOK_SECRET is not set/);
+  });
+
+  it('waits for cloudflared to register a connection, not just print the address', () => {
+    const output = readFileSync(new URL('./fixtures/cloudflared.txt', import.meta.url), 'utf8');
+    const printedOnly = output.split('\n').slice(0, 6).join('\n');
+    expect(tunnelAddress(printedOnly)).toBeDefined();
+    expect(tunnelReady(printedOnly)).toBe(false);
+    expect(tunnelReady(output)).toBe(true);
   });
 
   it("reads the tunnel's address from cloudflared's output", () => {

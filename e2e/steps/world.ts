@@ -10,7 +10,14 @@ import { runCli, type CliResult } from '../src/cli.js';
 import { createClients, loginOf, type Clients } from '../src/github.js';
 import type { ReleaseScope } from '../src/release.js';
 import { comments as listIssueComments } from '../src/release.js';
-import { prepareSuite } from '../src/sandbox.js';
+import {
+  cloneMeta,
+  ensureBotLogin,
+  ensureProtectionRules,
+  guardSandbox,
+  resetSandbox,
+} from '../src/sandbox.js';
+import { Timings } from '../src/timing.js';
 import {
   botLogin,
   loadEnvFile,
@@ -19,7 +26,7 @@ import {
   REPO_ROOT,
   type Settings,
 } from '../src/settings.js';
-import { pointWebhook, startTunnel, type Tunnel } from '../src/tunnel.js';
+import { pointWebhook, startTunnel, tunnelFetch, type Tunnel } from '../src/tunnel.js';
 
 export interface Suite {
   settings: Settings;
@@ -133,22 +140,46 @@ const slug = (text: string) =>
 BeforeAll(async (common: Common) => {
   loadEnvFile();
   const settings = readSettings();
-  const clients = await createClients(settings);
-  const owner = await loginOf(clients.user);
-  const second = clients.second ? await loginOf(clients.second) : undefined;
+  const timings = new Timings();
+  const clients = await timings.time('logins', async () => createClients(settings));
+  const [owner, second] = await timings.time('logins', () =>
+    Promise.all([
+      loginOf(clients.user),
+      clients.second ? loginOf(clients.second) : Promise.resolve(undefined),
+    ]),
+  );
   const app = createAppRunner(settings);
 
   let tunnel: Tunnel | undefined;
   if (app.owned) {
-    await app.start();
-    tunnel = await startTunnel();
-    await pointWebhook(clients.app, tunnel.url);
-    await waitHealthy(tunnel.url, app);
+    // The App and the tunnel start side by side; the health check waits for both.
+    [, tunnel] = await timings.time('app + tunnel', () =>
+      Promise.all([app.start(), startTunnel()]),
+    );
+    // The App itself first, so a broken App is not blamed on the tunnel.
+    await timings.time('health', () => waitHealthy(LOCAL_URL, app));
+    await timings.time('webhook', () => pointWebhook(clients.app, tunnel!.url));
+    await timings.time('tunnel health', () =>
+      waitHealthy(tunnel!.url, app, { fetch: tunnelFetch }),
+    );
   } else {
-    await waitHealthy(LOCAL_URL, app);
+    await timings.time('health', () => waitHealthy(LOCAL_URL, app));
   }
 
-  const meta = await prepareSuite(clients.user, settings);
+  await timings.time('guard', () => guardSandbox(clients.user, settings.org));
+  if (settings.reset) await timings.time('reset', () => resetSandbox(settings));
+  await timings.time('preconditions', () =>
+    Promise.all([
+      ensureBotLogin(clients.user, settings),
+      ensureProtectionRules(clients.user, settings),
+    ]),
+  );
+  const meta = await timings.time('clone', () => cloneMeta(settings));
+  console.log(
+    timings.summary(
+      `[${common.info.feature}] setup${settings.reset ? '' : ' (no reset: E2E_RESET=false)'}`,
+    ),
+  );
   common.suite = {
     settings,
     clients,

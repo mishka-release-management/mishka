@@ -4,6 +4,7 @@
  * uses it.
  */
 import { defineParameterType, Given, Then, When } from 'quickpickle';
+import { slowStep } from '../src/timing.js';
 import type { E2EWorld } from './world.js';
 
 export type Kind = 'Given' | 'When' | 'Then';
@@ -37,5 +38,22 @@ const register = { Given, When, Then };
 
 export function step(kind: Kind, expression: string, run: StepDefinition['run']): void {
   definitions.push({ kind, expression, run });
-  register[kind](expression, run);
+  register[kind](expression, timed(kind, expression, run));
+}
+
+/** Prints a step that took longer than the run's threshold, so slow spots show up live. */
+function timed(kind: Kind, expression: string, run: StepDefinition['run']): StepDefinition['run'] {
+  return async (world, ...args) => {
+    const start = performance.now();
+    try {
+      await run(world, ...args);
+    } finally {
+      const line = slowStep(
+        `${kind} ${world.info.step ?? expression}`,
+        performance.now() - start,
+        world.suite?.settings.slowStepMs ?? 5000,
+      );
+      if (line) console.log(line);
+    }
+  };
 }

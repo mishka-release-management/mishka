@@ -40,6 +40,19 @@ cp e2e/.env.example e2e/.env   # then fill it in
 
 Remember to run `pnpm build` after changing the CLI or the App, unless `up --watch` is doing it for you.
 
+## Where the time goes
+
+Each suite prints its setup time by phase (reset, App and tunnel, health checks, preconditions, clone), and every step slower than `E2E_SLOW_STEP_SECONDS` is printed with its time as it finishes. The reset and `mishka open` are usually the slowest parts. For a quick rerun of one case:
+
+```bash
+# once, in another terminal
+pnpm --filter @mishka-release/e2e up
+# then, as often as you like
+E2E_APP=attach E2E_RESET=false pnpm --filter @mishka-release/e2e test features/a- -t "A2"
+```
+
+This skips the App and tunnel startup and the reset. Cases that build on earlier ones may need those earlier cases, or a `reset`, first.
+
 ## Sharing mishka-demo
 
 The suites and manual testing use the same org and the same App, so:
@@ -67,6 +80,9 @@ The CI workflow runs one e2e run at a time, but it cannot see local runs. Say in
 | `E2E_WAIT_SECONDS` | no | How long to wait for an effect, default 60 |
 | `E2E_QUIET_SECONDS` | no | How long "nothing is posted" watches, default 20 |
 | `E2E_DEPLOY_WAIT_SECONDS` | no | How long to wait for a deploy run, default 300 |
+| `E2E_RESET` | no | `false` skips the sandbox reset before each suite, to rerun a case quickly |
+| `E2E_SLOW_STEP_SECONDS` | no | Steps at least this slow are printed with their time, default 5 |
+| `E2E_CLOUDFLARED` | no | Path to `cloudflared`, when it is not on `PATH` |
 
 ## CI
 

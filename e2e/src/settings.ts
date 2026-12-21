@@ -34,6 +34,10 @@ export interface Settings {
   quietMs: number;
   /** How long a wait for a deploy run polls, in milliseconds. */
   deployWaitMs: number;
+  /** Whether each suite resets the sandbox first. Off only to rerun cases quickly. */
+  reset: boolean;
+  /** Steps at least this slow are printed with their time, in milliseconds. */
+  slowStepMs: number;
 }
 
 export class SettingsError extends Error {
@@ -103,6 +107,8 @@ export function readSettings(env: NodeJS.ProcessEnv = process.env): Settings {
     waitMs: seconds(env, 'E2E_WAIT_SECONDS', 60),
     quietMs: seconds(env, 'E2E_QUIET_SECONDS', 20),
     deployWaitMs: seconds(env, 'E2E_DEPLOY_WAIT_SECONDS', 300),
+    reset: env.E2E_RESET?.trim().toLowerCase() !== 'false',
+    slowStepMs: seconds(env, 'E2E_SLOW_STEP_SECONDS', 5),
   };
 }
 

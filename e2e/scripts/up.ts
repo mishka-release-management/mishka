@@ -9,12 +9,12 @@
 import { spawn } from 'node:child_process';
 import { watch } from 'node:fs';
 import { join } from 'node:path';
-import { createAppRunner, waitHealthy } from '../src/app.js';
+import { createAppRunner, LOCAL_URL, waitHealthy } from '../src/app.js';
 import { createClients } from '../src/github.js';
 import { ensureBotLogin, ensureProtectionRules, guardSandbox } from '../src/sandbox.js';
 import { preflight } from '../src/preflight.js';
 import { loadEnvFile, readSettings, REPO_ROOT } from '../src/settings.js';
-import { pointWebhook, startTunnel } from '../src/tunnel.js';
+import { pointWebhook, startTunnel, tunnelFetch } from '../src/tunnel.js';
 
 const watching = process.argv.includes('--watch');
 
@@ -46,7 +46,8 @@ const app = createAppRunner(settings, { echo: true });
 await app.start();
 const tunnel = await startTunnel();
 await pointWebhook(clients.app, tunnel.url);
-await waitHealthy(tunnel.url, app);
+await waitHealthy(LOCAL_URL, app);
+await waitHealthy(tunnel.url, app, { fetch: tunnelFetch });
 await ensureBotLogin(clients.user, settings);
 await ensureProtectionRules(clients.user, settings);
 
@@ -66,7 +67,7 @@ if (watching && settings.appMode === 'process') {
       try {
         await build();
         await app.restart();
-        await waitHealthy(tunnel.url, app);
+        await waitHealthy(LOCAL_URL, app);
         console.log('Restarted the App with your changes.');
       } catch (error) {
         console.error(`Not restarted: ${(error as Error).message}`);
