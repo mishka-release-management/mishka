@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { parse } from 'yaml';
+import config from '../vitest.config.js';
 
 interface Step {
   uses?: string;
@@ -44,10 +45,11 @@ describe('CI workflow', () => {
     expect(workflow.concurrency).toEqual({ group: 'e2e', 'cancel-in-progress': false });
   });
 
-  it('Results kept: always uploads the JUnit report and App logs', () => {
+  it('Results kept: always uploads the HTML and JUnit reports and App logs', () => {
     const upload = steps.find((step) => step.uses?.startsWith('actions/upload-artifact@'));
     expect(upload?.if).toBe('always()');
     expect(upload?.with?.path).toBe('e2e/reports/');
+    expect(config.test?.reporters).toContainEqual(['html', { outputDir: 'reports/html' }]);
   });
 
   it('checks the cloudflared download against a pinned checksum', () => {

@@ -30,7 +30,12 @@ export default defineConfig({
     fileParallelism: false,
     testTimeout: 60 * MINUTE,
     hookTimeout: 20 * MINUTE,
-    reporters: process.env.CI ? ['default', 'junit'] : ['default'],
+    // An HTML report in reports/html after every run; open it with `pnpm report`.
+    reporters: [
+      'default',
+      ['html', { outputDir: 'reports/html' }],
+      ...(process.env.CI ? (['junit'] as const) : []),
+    ],
     outputFile: { junit: 'reports/junit.xml' },
   },
 });

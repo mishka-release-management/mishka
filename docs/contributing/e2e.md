@@ -34,6 +34,7 @@ cp e2e/.env.example e2e/.env   # then fill it in
 | `pnpm --filter @mishka-release/e2e test` | Runs all six suites. Add a path to run one suite, for example `test features/c-`, or `-t "C3"` for one case. |
 | `E2E_APP=attach pnpm --filter @mishka-release/e2e test -t "B7"` | Runs one case against the App `up` already started, without restarting anything. Cases that restart the App are skipped. |
 | `pnpm --filter @mishka-release/e2e reset` | Resets the sandbox and reapplies the preconditions. |
+| `pnpm --filter @mishka-release/e2e report` | Opens the HTML report of the last run in your browser. |
 
 Remember to run `pnpm build` after changing the CLI or the App, unless `up --watch` is doing it for you.
 
@@ -75,7 +76,15 @@ It uses the `e2e` environment. Set it up once under **Settings > Environments**:
 - Variables: `E2E_ORG`, `E2E_APP_SLUG`, and `SANDBOX_SETUP_REF` (the `sandbox-setup` commit to use).
 - Secrets: `E2E_GH_TOKEN`, `E2E_APP_ID`, `E2E_APP_PRIVATE_KEY`, `E2E_WEBHOOK_SECRET`, and optionally `E2E_SECOND_GH_TOKEN`.
 
-Each run uploads `e2e-reports`, holding the JUnit report and each suite's App log.
+Each run uploads `e2e-reports`, holding the HTML report, the JUnit report and each suite's App log. To view the HTML report from CI, unzip it and run `npx vite preview --outDir html --open` in the unzipped folder; the report loads its data over HTTP, so opening `index.html` straight from disk shows nothing.
+
+## Reports
+
+Every run, local or CI, writes `e2e/reports/`:
+
+- `html/`: Vitest's HTML report, with each case, its steps, its error and its timing. `pnpm --filter @mishka-release/e2e report` serves and opens it.
+- `junit.xml`: in CI only, one entry per case.
+- `<feature>.app.log`: the App's log for each suite.
 
 ## Tags
 

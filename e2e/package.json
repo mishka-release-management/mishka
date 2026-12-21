@@ -12,7 +12,8 @@
     "test": "vitest run",
     "test:watch": "vitest",
     "up": "tsx scripts/up.ts",
-    "reset": "tsx scripts/reset.ts"
+    "reset": "tsx scripts/reset.ts",
+    "report": "vite preview --outDir reports/html --open"
   },
   "dependencies": {
     "@mishka-release/app": "workspace:*",
@@ -23,8 +24,10 @@
     "@cucumber/cucumber-expressions": "^18.0.1",
     "@cucumber/gherkin": "^32.1.0",
     "@cucumber/messages": "^27.2.0",
+    "@vitest/ui": "^5.1.2",
     "quickpickle": "^1.12.0",
     "tsx": "^4.23.16",
+    "vite": "^8.4.4",
     "vitest": "^5.1.2",
     "yaml": "^2.9.1"
   }
