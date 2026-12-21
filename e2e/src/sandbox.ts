@@ -3,6 +3,7 @@
  * preconditions (S3 and S4 of the test plan) that every suite starts from.
  */
 import { execFile } from 'node:child_process';
+import { existsSync } from 'node:fs';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -50,6 +51,11 @@ export async function guardSandbox(client: GitHubClient, org: string): Promise<v
 /** Runs the sandbox tool's reset: rewinds every repo, closes issues, deletes `rel/*` tags. */
 export async function resetSandbox(settings: Settings): Promise<void> {
   const cli = join(settings.sandboxSetupDir, 'dist', 'cli.js');
+  if (!existsSync(cli)) {
+    throw new Error(
+      `Sandbox reset failed: no built sandbox tool at ${cli}. Point E2E_SANDBOX_SETUP_DIR at your mishka-demo/sandbox-setup checkout (relative to e2e/, absolute, or ~/...) and run \`npm ci && npm run build\` there.`,
+    );
+  }
   try {
     await run(
       process.execPath,

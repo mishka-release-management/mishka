@@ -1,7 +1,7 @@
 /** Suite setup: the reset and the S3 and S4 preconditions, with recorded fixtures. */
 import { chmod, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { homedir, tmpdir } from 'node:os';
+import { join, resolve } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import { createAppRunner } from '../src/app.js';
 import {
@@ -10,7 +10,7 @@ import {
   prepareSuite,
   resetSandbox,
 } from '../src/sandbox.js';
-import { readSettings, SERVICES } from '../src/settings.js';
+import { readSettings, REPO_ROOT, SERVICES } from '../src/settings.js';
 import { fakeClient, fakeFetch, fixture, type Recorded } from './fake.js';
 
 const ENV = {
@@ -132,6 +132,25 @@ describe('Known starting state', () => {
     expect(posts.map((call) => call.body)).toEqual(Array(6).fill({ integration_id: 12345 }));
     expect(await ensureProtectionRules(client, settings)).toBe(0);
     expect(calls.filter((call) => call.method === 'POST')).toHaveLength(6);
+  });
+});
+
+describe('Sandbox tool path', () => {
+  it('resolves a relative path from the e2e folder, so ../../ is the repos folder', () => {
+    const dir = settingsWith('../../mishka-demo/sandbox-setup').sandboxSetupDir;
+    expect(dir).toBe(resolve(REPO_ROOT, '..', 'mishka-demo', 'sandbox-setup'));
+  });
+
+  it('expands ~ to the home folder', () => {
+    expect(settingsWith('~/Repos/mishka-demo/sandbox-setup').sandboxSetupDir).toBe(
+      join(homedir(), 'Repos', 'mishka-demo', 'sandbox-setup'),
+    );
+  });
+
+  it('Setup fails: names the path and the fix when the sandbox tool is not there', async () => {
+    await expect(resetSandbox(settingsWith('/nowhere/sandbox-setup'))).rejects.toThrow(
+      /no built sandbox tool at \/nowhere\/sandbox-setup\/dist\/cli\.js.*E2E_SANDBOX_SETUP_DIR/,
+    );
   });
 });
 

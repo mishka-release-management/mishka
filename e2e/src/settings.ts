@@ -3,6 +3,7 @@
  * happens here, so a run with a missing setting stops before it touches GitHub.
  */
 import { existsSync } from 'node:fs';
+import { homedir } from 'node:os';
 import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -38,6 +39,10 @@ export interface Settings {
 export class SettingsError extends Error {
   override readonly name = 'SettingsError';
 }
+
+/** `~/x` is the home folder's `x`, as in a shell. */
+export const expandHome = (path: string) =>
+  path === '~' || path.startsWith('~/') ? homedir() + path.slice(1) : path;
 
 /** Fails with the fix when a workspace build the run needs is missing. */
 export function requireBuilt(file: string, what: string): string {
@@ -94,7 +99,7 @@ export function readSettings(env: NodeJS.ProcessEnv = process.env): Settings {
     appMode,
     image: env.E2E_IMAGE?.trim() || 'mishka-app:e2e',
     // A relative path is relative to e2e/, where .env lives.
-    sandboxSetupDir: resolve(E2E_DIR, required('E2E_SANDBOX_SETUP_DIR')),
+    sandboxSetupDir: resolve(E2E_DIR, expandHome(required('E2E_SANDBOX_SETUP_DIR'))),
     waitMs: seconds(env, 'E2E_WAIT_SECONDS', 60),
     quietMs: seconds(env, 'E2E_QUIET_SECONDS', 20),
     deployWaitMs: seconds(env, 'E2E_DEPLOY_WAIT_SECONDS', 300),

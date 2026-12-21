@@ -20,8 +20,9 @@ You need Node 24, pnpm, [`cloudflared`](https://developers.cloudflare.com/cloudf
 ```bash
 pnpm install
 pnpm build
-git clone https://github.com/mishka-demo/sandbox-setup ../sandbox-setup
-(cd ../sandbox-setup && npm ci && npm run build)
+# any folder works; this puts it at <repos>/mishka-demo/sandbox-setup
+git clone https://github.com/mishka-demo/sandbox-setup ../mishka-demo/sandbox-setup
+(cd ../mishka-demo/sandbox-setup && npm ci && npm run build)
 cp e2e/.env.example e2e/.env   # then fill it in
 ```
 
@@ -59,7 +60,7 @@ The CI workflow runs one e2e run at a time, but it cannot see local runs. Say in
 | `E2E_APP_SLUG` | yes | The App's slug, `mishka-mishka-demo`. The bot login is `<slug>[bot]` |
 | `E2E_APP_PRIVATE_KEY` | yes | The App's private key, newlines written as `\n` |
 | `E2E_WEBHOOK_SECRET` | yes | The App's webhook secret |
-| `E2E_SANDBOX_SETUP_DIR` | yes | A built checkout of `mishka-demo/sandbox-setup`, relative to `e2e/` |
+| `E2E_SANDBOX_SETUP_DIR` | yes | A built checkout of `mishka-demo/sandbox-setup`: relative to the `e2e/` folder (so `../../mishka-demo/sandbox-setup` when it sits beside `mishka/` in one repos folder), absolute, or `~/...` |
 | `E2E_APP` | no | `process` (default), `container` or `attach` |
 | `E2E_IMAGE` | no | Image for `container` mode, default `mishka-app:e2e` |
 | `E2E_WAIT_SECONDS` | no | How long to wait for an effect, default 60 |
