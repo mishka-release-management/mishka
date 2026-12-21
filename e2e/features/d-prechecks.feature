@@ -55,9 +55,7 @@ Feature: Suite D, prechecks
     And I tick the prod sign-off box
     Then exactly one gate.passed event for prod is recorded
     When a change is merged into api main through a pull request
-    And the api deploy to prod runs
-    And the web deploy to prod runs
-    And the worker deploy to prod runs
+    And the api, web and worker deploys to prod run
     And I run "mishka sync"
     And I run "mishka close"
     Then it exits with code 0

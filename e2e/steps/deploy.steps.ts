@@ -74,6 +74,26 @@ step('When', 'the {service} deploy to {env} runs', async (world, service: Servic
   await runDeploy(world, service, env);
 });
 
+// The services' deploys are independent runs in separate repos, so they run side by side:
+// one runner wait instead of three.
+step('When', 'the api, web and worker deploys to {env} run', async (world, env: string) => {
+  await world.act();
+  const services: Service[] = ['api', 'web', 'worker'];
+  const done = await Promise.all(
+    services.map(async (service) => {
+      const run = await startDeploy(
+        world.suite.clients.user,
+        serviceRepo(world.suite.settings.org, service),
+        { environment: env, ref: 'develop' },
+      );
+      return { service, run: await finish(world, service, run) };
+    }),
+  );
+  for (const { service, run } of done) {
+    expect(run.conclusion, `${service} deploy to ${env}: ${run.url}`).toBe('success');
+  }
+});
+
 step(
   'Given',
   'the {service} deploy to {env} has run',
