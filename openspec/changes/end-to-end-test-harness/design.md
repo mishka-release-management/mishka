@@ -56,6 +56,8 @@ E5 and E6 stop the App, act, and start it again; E9 restarts it and reads its ex
 
 The harness never reads `fly logs` or any hosting provider. Where the plan says "watch the logs", the case checks GitHub over a quiet period instead (Decision 5). The App's log is kept as a run artifact for debugging only.
 
+Changed during the build (Dec 21, with Blaise): the App and the tunnel start once per run in Vitest's global setup, not once per suite, and the suites reach the App through a small control server on localhost for the restart cases. A named tunnel is optional: when `E2E_TUNNEL_TOKEN` and `E2E_WEBHOOK_URL` are both set, the run uses it, for a fixed URL and a quicker start (the maintainer and CI); otherwise it opens a quick tunnel, so contributors need no Cloudflare account.
+
 ## Decision 3a: local use for manual dev work
 
 Running locally takes `cloudflared` and Node, plus Docker only for the container mode and F7. Settings are read from `e2e/.env` (git-ignored; `e2e/.env.example` lists them). The package has three scripts:

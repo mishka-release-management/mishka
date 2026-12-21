@@ -10,27 +10,29 @@ import { step } from './registry.js';
 import type { E2EWorld } from './world.js';
 
 /** The URL GitHub delivers to: the tunnel, or the local App when attached. */
-const base = (world: E2EWorld) => world.suite.tunnel?.url ?? LOCAL_URL;
+const base = (world: E2EWorld) => world.suite.publicUrl;
+/** After a restart the tunnel is still up, so the App answering locally is enough. */
+const backUp = (world: E2EWorld) => waitHealthy(LOCAL_URL, world.suite.app);
 
 step('Given', 'the App is stopped', async (world) => {
   await world.suite.app.stop();
   // Whatever happens next, the next scenario needs the App back.
   world.undo(async () => {
     await world.suite.app.start();
-    await waitHealthy(base(world), world.suite.app);
+    await backUp(world);
   });
 });
 
 step('When', 'the App starts again', async (world) => {
   await world.act();
   await world.suite.app.start();
-  await waitHealthy(base(world), world.suite.app);
+  await backUp(world);
 });
 
 step('When', 'the App restarts straight away', async (world) => {
   await world.act();
   world.data.exitCode = await world.suite.app.restart();
-  await waitHealthy(base(world), world.suite.app);
+  await backUp(world);
 });
 
 step('Then', 'the App exited with code {int}', (world, code: number) => {

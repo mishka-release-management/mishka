@@ -44,7 +44,7 @@ if (settings.appMode === 'process') await build();
 await preflight({ ...process.env, E2E_APP: settings.appMode }, { sandboxTool: false });
 const app = createAppRunner(settings, { echo: true });
 await app.start();
-const tunnel = await startTunnel();
+const tunnel = await startTunnel(settings.tunnel ? { named: settings.tunnel } : {});
 await pointWebhook(clients.app, tunnel.url);
 await waitHealthy(LOCAL_URL, app);
 await waitHealthy(tunnel.url, app, { fetch: tunnelFetch });

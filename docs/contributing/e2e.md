@@ -8,11 +8,11 @@ Each case is a Gherkin scenario in `e2e/features/`, one feature file per suite (
 
 1. Checks this machine first: the settings, the CLI and App builds, the sandbox tool and `cloudflared` (or Docker and the image in container mode). Every problem is listed at once and nothing runs.
 1. Checks that `<E2E_ORG>/demo-meta` carries the `mishka-sandbox` topic, and stops before any write if not.
-2. Starts the App: the workspace build with Node (default), the Docker image (`E2E_APP=container`, as CI does), or none, using the one `up` started (`E2E_APP=attach`).
-3. Starts a Cloudflare quick tunnel to it and points the App's webhook at `<tunnel>/webhooks`. Quick tunnels need no Cloudflare account.
+2. Starts the App once for the whole run: the workspace build with Node (default), the Docker image (`E2E_APP=container`, as CI does), or none, using the one `up` started (`E2E_APP=attach`).
+3. Starts one Cloudflare tunnel to it, waits until the tunnel is connected, and points the App's webhook at `<tunnel>/webhooks`. See [Tunnels](#tunnels).
 4. Before each suite, resets the sandbox with `mishka-demo/sandbox-setup`, sets `release.bot` and `release.owners` in `demo-meta`'s `mishka.yml`, and adds the App as a deployment protection rule on `uat` and `prod`.
 5. Runs the scenarios in order, checking what landed on GitHub: comments, audit events, issue bodies, approvals.
-6. Stops the tunnel and the App, and writes the App's log to `e2e/reports/`.
+6. At the end, stops the tunnel and the App, and writes the App's log to `e2e/reports/app.log`.
 
 ## Running it on your machine
 
@@ -40,9 +40,25 @@ cp e2e/.env.example e2e/.env   # then fill it in
 
 Remember to run `pnpm build` after changing the CLI or the App, unless `up --watch` is doing it for you.
 
+## Tunnels
+
+GitHub has to reach the App on your machine, so every run opens a Cloudflare tunnel. There are two kinds:
+
+- **Quick tunnel (default).** Needs nothing but `cloudflared`: no Cloudflare account, no settings. Each run gets a new random `trycloudflare.com` address. This is what contributors use. It takes a few seconds longer to start, and Cloudflare gives it no uptime guarantee.
+- **Named tunnel (optional).** A tunnel in your own Cloudflare account, with a fixed hostname. It starts faster and is steadier, so it suits the maintainer and CI. Set both `E2E_TUNNEL_TOKEN` and `E2E_WEBHOOK_URL`, and the run uses it; leave both unset for a quick tunnel.
+
+To set up a named tunnel, with a domain on Cloudflare:
+
+1. In the Cloudflare dashboard, go to **Networking > Tunnels**, click **Create Tunnel**, and name it, for example `mishka-e2e`.
+2. Pick **Docker** as the environment and copy the token after `--token` in the command shown. Don't run the command.
+3. Open the tunnel, click **Add route**, pick **Published application**, and route a hostname such as `e2e-webhooks.<your-domain>` to `http://localhost:3000`.
+4. Set `E2E_TUNNEL_TOKEN` to the token and `E2E_WEBHOOK_URL` to `https://e2e-webhooks.<your-domain>/webhooks`, in `e2e/.env` or, for CI, as the `E2E_TUNNEL_TOKEN` secret and `E2E_WEBHOOK_URL` variable of the `e2e` environment.
+
+Only one machine can use a named tunnel at a time, the same as the App's webhook.
+
 ## Where the time goes
 
-Each suite prints its setup time by phase (reset, App and tunnel, health checks, preconditions, clone), and every step slower than `E2E_SLOW_STEP_SECONDS` is printed with its time as it finishes. The reset and `mishka open` are usually the slowest parts. For a quick rerun of one case:
+The run prints how long the App and tunnel took to start, each suite prints its setup time by phase (reset, preconditions, clone), and every step slower than `E2E_SLOW_STEP_SECONDS` is printed with its time as it finishes. The reset and `mishka open` are usually the slowest parts. For a quick rerun of one case:
 
 ```bash
 # once, in another terminal
@@ -51,7 +67,7 @@ pnpm --filter @mishka-release/e2e up
 E2E_APP=attach E2E_RESET=false pnpm --filter @mishka-release/e2e test features/a- -t "A2"
 ```
 
-This skips the App and tunnel startup and the reset. Cases that build on earlier ones may need those earlier cases, or a `reset`, first.
+This skips the App and tunnel start and the reset. Cases that build on earlier ones may need those earlier cases, or a `reset`, first.
 
 ## Sharing mishka-demo
 
@@ -82,6 +98,8 @@ The CI workflow runs one e2e run at a time, but it cannot see local runs. Say in
 | `E2E_DEPLOY_WAIT_SECONDS` | no | How long to wait for a deploy run, default 300 |
 | `E2E_RESET` | no | `false` skips the sandbox reset before each suite, to rerun a case quickly |
 | `E2E_SLOW_STEP_SECONDS` | no | Steps at least this slow are printed with their time, default 5 |
+| `E2E_TUNNEL_TOKEN` | no | A named tunnel's token; with `E2E_WEBHOOK_URL`, used instead of a quick tunnel |
+| `E2E_WEBHOOK_URL` | no | The named tunnel's webhook URL, `https://<hostname>/webhooks` |
 | `E2E_CLOUDFLARED` | no | Path to `cloudflared`, when it is not on `PATH` |
 
 ## CI
@@ -93,8 +111,9 @@ It uses the `e2e` environment. Set it up once under **Settings > Environments**:
 - Required reviewers: the maintainer. Deployment branches: `develop`, plus a `feature/*` branch while it is being worked on.
 - Variables: `E2E_ORG`, `E2E_APP_SLUG`, and `SANDBOX_SETUP_REF` (the `sandbox-setup` commit to use).
 - Secrets: `E2E_GH_TOKEN`, `E2E_APP_ID`, `E2E_APP_PRIVATE_KEY`, `E2E_WEBHOOK_SECRET`, and optionally `E2E_SECOND_GH_TOKEN`.
+- Optionally, for a named tunnel: the `E2E_TUNNEL_TOKEN` secret and the `E2E_WEBHOOK_URL` variable.
 
-Each run uploads `e2e-reports`, holding the HTML report, the JUnit report and each suite's App log. To view the HTML report from CI, unzip it and run `npx vite preview --outDir html --open` in the unzipped folder; the report loads its data over HTTP, so opening `index.html` straight from disk shows nothing.
+Each run uploads `e2e-reports`, holding the HTML report, the JUnit report and the App's log. To view the HTML report from CI, unzip it and run `npx vite preview --outDir html --open` in the unzipped folder; the report loads its data over HTTP, so opening `index.html` straight from disk shows nothing.
 
 ## Reports
 
@@ -102,7 +121,7 @@ Every run, local or CI, writes `e2e/reports/`:
 
 - `html/`: Vitest's HTML report, with each case, its steps, its error and its timing. `pnpm --filter @mishka-release/e2e report` serves and opens it.
 - `junit.xml`: in CI only, one entry per case.
-- `<feature>.app.log`: the App's log for each suite.
+- `app.log`: the App's log for the whole run.
 
 ## Tags
 

@@ -73,13 +73,35 @@ export const tunnelFetch = (async (input: string | URL | Request, init?: Request
   }
 }) as typeof globalThis.fetch;
 
+/** A named tunnel set up in a Cloudflare account: a fixed hostname, routed to the App's port. */
+export interface NamedTunnel {
+  token: string;
+  /** The tunnel's public base URL, such as `https://e2e.example.com`. */
+  url: string;
+}
+
+/**
+ * Starts `cloudflared` and resolves once it has registered a connection. With `named`, it runs
+ * that tunnel by its token (passed in the environment, never on the command line); without,
+ * it opens a quick tunnel, which needs no account.
+ */
 export async function startTunnel({
   target = LOCAL_URL,
   binary = process.env.E2E_CLOUDFLARED ?? 'cloudflared',
   timeoutMs = 60_000,
-}: { target?: string; binary?: string; timeoutMs?: number } = {}): Promise<Tunnel> {
-  const child: ChildProcess = spawn(binary, ['tunnel', '--no-autoupdate', '--url', target], {
+  named,
+}: {
+  target?: string;
+  binary?: string;
+  timeoutMs?: number;
+  named?: NamedTunnel;
+} = {}): Promise<Tunnel> {
+  const args = named
+    ? ['tunnel', '--no-autoupdate', 'run']
+    : ['tunnel', '--no-autoupdate', '--url', target];
+  const child: ChildProcess = spawn(binary, args, {
     stdio: ['ignore', 'pipe', 'pipe'],
+    env: named ? { ...process.env, TUNNEL_TOKEN: named.token } : process.env,
   });
   let output = '';
   const url = await new Promise<string>((resolve, reject) => {
@@ -91,7 +113,7 @@ export async function startTunnel({
     }, timeoutMs);
     const take = (chunk: Buffer) => {
       output += chunk;
-      const found = tunnelAddress(output);
+      const found = named ? named.url : tunnelAddress(output);
       if (found && tunnelReady(output)) {
         clearTimeout(timer);
         resolve(found);
@@ -105,7 +127,7 @@ export async function startTunnel({
     });
     child.once('exit', (code) => {
       clearTimeout(timer);
-      reject(new Error(`cloudflared exited with ${code} before printing an address:\n${output}`));
+      reject(new Error(`cloudflared exited with ${code} before the tunnel was ready:\n${output}`));
     });
   });
   return {

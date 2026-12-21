@@ -34,6 +34,8 @@ export interface Settings {
   quietMs: number;
   /** How long a wait for a deploy run polls, in milliseconds. */
   deployWaitMs: number;
+  /** A named Cloudflare tunnel to use instead of a quick tunnel, when both settings are set. */
+  tunnel?: { token: string; url: string };
   /** Whether each suite resets the sandbox first. Off only to rerun cases quickly. */
   reset: boolean;
   /** Steps at least this slow are printed with their time, in milliseconds. */
@@ -107,9 +109,32 @@ export function readSettings(env: NodeJS.ProcessEnv = process.env): Settings {
     waitMs: seconds(env, 'E2E_WAIT_SECONDS', 60),
     quietMs: seconds(env, 'E2E_QUIET_SECONDS', 20),
     deployWaitMs: seconds(env, 'E2E_DEPLOY_WAIT_SECONDS', 300),
+    ...namedTunnel(env),
     reset: env.E2E_RESET?.trim().toLowerCase() !== 'false',
     slowStepMs: seconds(env, 'E2E_SLOW_STEP_SECONDS', 5),
   };
+}
+
+/** E2E_TUNNEL_TOKEN and E2E_WEBHOOK_URL together pick a named tunnel; one alone is a mistake. */
+function namedTunnel(env: NodeJS.ProcessEnv): { tunnel?: { token: string; url: string } } {
+  const token = env.E2E_TUNNEL_TOKEN?.trim();
+  const webhook = env.E2E_WEBHOOK_URL?.trim();
+  if (!token && !webhook) return {};
+  if (!token || !webhook) {
+    throw new SettingsError(
+      `A named tunnel needs both E2E_TUNNEL_TOKEN and E2E_WEBHOOK_URL; only ${token ? 'E2E_TUNNEL_TOKEN' : 'E2E_WEBHOOK_URL'} is set. Unset both to use a quick tunnel.`,
+    );
+  }
+  let url: URL;
+  try {
+    url = new URL(webhook);
+  } catch {
+    throw new SettingsError(`E2E_WEBHOOK_URL is not a URL: ${webhook}`);
+  }
+  if (url.protocol !== 'https:')
+    throw new SettingsError('E2E_WEBHOOK_URL must start with https://');
+  const base = `${url.origin}${url.pathname.replace(/\/webhooks\/?$/, '').replace(/\/$/, '')}`;
+  return { tunnel: { token, url: base } };
 }
 
 /** The bot login the App posts as. */

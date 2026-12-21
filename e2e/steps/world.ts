@@ -1,11 +1,11 @@
 /**
  * The suite and scenario state, and the hooks that set a suite up and tear it down. A suite is
- * one feature file: it starts from a reset sandbox, with its own App and tunnel.
+ * one feature file: it starts from a reset sandbox, with the run's one App and tunnel.
  */
-import { mkdir, writeFile } from 'node:fs/promises';
-import { join } from 'node:path';
+import { inject } from 'vitest';
 import { AfterAll, Before, BeforeAll, QuickPickleWorld, setWorldConstructor } from 'quickpickle';
-import { createAppRunner, LOCAL_URL, waitHealthy, type AppRunner } from '../src/app.js';
+import { createAppRunner, type AppRunner } from '../src/app.js';
+import { ControlledApp } from '../src/run-app.js';
 import { runCli, type CliResult } from '../src/cli.js';
 import { createClients, loginOf, type Clients } from '../src/github.js';
 import type { ReleaseScope } from '../src/release.js';
@@ -18,15 +18,7 @@ import {
   resetSandbox,
 } from '../src/sandbox.js';
 import { Timings } from '../src/timing.js';
-import {
-  botLogin,
-  loadEnvFile,
-  metaRepo,
-  readSettings,
-  REPO_ROOT,
-  type Settings,
-} from '../src/settings.js';
-import { pointWebhook, startTunnel, tunnelFetch, type Tunnel } from '../src/tunnel.js';
+import { botLogin, loadEnvFile, metaRepo, readSettings, type Settings } from '../src/settings.js';
 
 export interface Suite {
   settings: Settings;
@@ -37,7 +29,8 @@ export interface Suite {
   /** The second account's login, when its token is set. */
   second?: string;
   app: AppRunner;
-  tunnel?: Tunnel;
+  /** The URL GitHub delivers to, without `/webhooks`. */
+  publicUrl: string;
   /** The CLI's working directory: a clone of the meta repo. */
   metaDir: string;
   removeMeta(): Promise<void>;
@@ -131,12 +124,6 @@ export class E2EWorld extends QuickPickleWorld {
 
 setWorldConstructor(E2EWorld);
 
-const slug = (text: string) =>
-  text
-    .toLowerCase()
-    .replace(/[^a-z0-9]+/g, '-')
-    .replace(/^-|-$/g, '');
-
 BeforeAll(async (common: Common) => {
   loadEnvFile();
   const settings = readSettings();
@@ -148,23 +135,11 @@ BeforeAll(async (common: Common) => {
       clients.second ? loginOf(clients.second) : Promise.resolve(undefined),
     ]),
   );
-  const app = createAppRunner(settings);
-
-  let tunnel: Tunnel | undefined;
-  if (app.owned) {
-    // The App and the tunnel start side by side; the health check waits for both.
-    [, tunnel] = await timings.time('app + tunnel', () =>
-      Promise.all([app.start(), startTunnel()]),
-    );
-    // The App itself first, so a broken App is not blamed on the tunnel.
-    await timings.time('health', () => waitHealthy(LOCAL_URL, app));
-    await timings.time('webhook', () => pointWebhook(clients.app, tunnel!.url));
-    await timings.time('tunnel health', () =>
-      waitHealthy(tunnel!.url, app, { fetch: tunnelFetch }),
-    );
-  } else {
-    await timings.time('health', () => waitHealthy(LOCAL_URL, app));
-  }
+  // The App and tunnel were started once for the run, in global-setup.ts.
+  const runApp = inject('runApp');
+  const app = runApp.controlUrl
+    ? new ControlledApp(settings.appMode, runApp.controlUrl)
+    : createAppRunner(settings);
 
   await timings.time('guard', () => guardSandbox(clients.user, settings.org));
   if (settings.reset) await timings.time('reset', () => resetSandbox(settings));
@@ -187,7 +162,7 @@ BeforeAll(async (common: Common) => {
     owner,
     ...(second ? { second } : {}),
     app,
-    ...(tunnel ? { tunnel } : {}),
+    publicUrl: runApp.publicUrl,
     metaDir: meta.dir,
     removeMeta: meta.remove,
     notes: {},
@@ -195,14 +170,8 @@ BeforeAll(async (common: Common) => {
 });
 
 AfterAll(async (common: Common) => {
-  const suite = common.suite;
-  if (!suite) return;
-  const reports = join(REPO_ROOT, 'e2e', 'reports');
-  await mkdir(reports, { recursive: true });
-  await writeFile(join(reports, `${slug(common.info.feature)}.app.log`), await suite.app.logs());
-  await suite.tunnel?.stop();
-  if (suite.app.owned) await suite.app.stop();
-  await suite.removeMeta();
+  // The run's App log is written once, at the end, by global-setup.ts.
+  await common.suite?.removeMeta();
 });
 
 /** Why a scenario with these tags cannot run here, or nothing when it can. */
