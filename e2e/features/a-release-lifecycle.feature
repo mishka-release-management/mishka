@@ -144,14 +144,15 @@ Feature: Suite A, the release lifecycle with the CLI
   Scenario: A14 Waive by an owner
     Given a commit is pushed to api develop
     And release 0.2.0 is open
-    When I run "mishka waive signoff --env uat --reason 'Tested on staging'"
+    # --version: if A18 failed, 0.1.0 is still open; this case is about waiving, not picking.
+    When I run "mishka waive signoff --env uat --version 0.2.0 --reason 'Tested on staging'"
     Then it exits with code 0
     And exactly one gate.waived event for uat with reason "Tested on staging" is recorded
     And the status shows the uat gate "signoff" as "waived"
 
   Scenario: A20 Cancel
     Given release 0.2.0 is open
-    When I run "mishka cancel --reason 'Blocking bug in payments'"
+    When I run "mishka cancel --version 0.2.0 --reason 'Blocking bug in payments'"
     Then it exits with code 0
     And exactly one release.cancelled event with reason "Blocking bug in payments" is recorded
     And the release issue is closed as "not_planned"
