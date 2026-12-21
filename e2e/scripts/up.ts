@@ -12,6 +12,7 @@ import { join } from 'node:path';
 import { createAppRunner, waitHealthy } from '../src/app.js';
 import { createClients } from '../src/github.js';
 import { ensureBotLogin, ensureProtectionRules, guardSandbox } from '../src/sandbox.js';
+import { preflight } from '../src/preflight.js';
 import { loadEnvFile, readSettings, REPO_ROOT } from '../src/settings.js';
 import { pointWebhook, startTunnel } from '../src/tunnel.js';
 
@@ -39,6 +40,8 @@ const clients = await createClients(settings);
 await guardSandbox(clients.user, settings.org);
 
 if (settings.appMode === 'process') await build();
+// `up` resets nothing, so it does not need the sandbox tool.
+await preflight({ ...process.env, E2E_APP: settings.appMode }, { sandboxTool: false });
 const app = createAppRunner(settings, { echo: true });
 await app.start();
 const tunnel = await startTunnel();

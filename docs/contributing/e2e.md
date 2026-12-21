@@ -6,6 +6,7 @@ Each case is a Gherkin scenario in `e2e/features/`, one feature file per suite (
 
 ## What a run does
 
+1. Checks this machine first: the settings, the CLI and App builds, the sandbox tool and `cloudflared` (or Docker and the image in container mode). Every problem is listed at once and nothing runs.
 1. Checks that `<E2E_ORG>/demo-meta` carries the `mishka-sandbox` topic, and stops before any write if not.
 2. Starts the App: the workspace build with Node (default), the Docker image (`E2E_APP=container`, as CI does), or none, using the one `up` started (`E2E_APP=attach`).
 3. Starts a Cloudflare quick tunnel to it and points the App's webhook at `<tunnel>/webhooks`. Quick tunnels need no Cloudflare account.
@@ -35,7 +36,7 @@ cp e2e/.env.example e2e/.env   # then fill it in
 | `pnpm --filter @mishka-release/e2e test` | Runs all six suites. Add a path to run one suite, for example `test features/c-`, or `-t "C3"` for one case. |
 | `E2E_APP=attach pnpm --filter @mishka-release/e2e test -t "B7"` | Runs one case against the App `up` already started, without restarting anything. Cases that restart the App are skipped. |
 | `pnpm --filter @mishka-release/e2e reset` | Resets the sandbox and reapplies the preconditions. |
-| `pnpm --filter @mishka-release/e2e report` | Opens the HTML report of the last run in your browser. |
+| `pnpm --filter @mishka-release/e2e report` | Opens the HTML report of the last run in your browser. Use this rather than the `npx vite preview` hint Vitest prints, whose path only works from `e2e/`. |
 
 Remember to run `pnpm build` after changing the CLI or the App, unless `up --watch` is doing it for you.
 

@@ -49,7 +49,10 @@ describe('CI workflow', () => {
     const upload = steps.find((step) => step.uses?.startsWith('actions/upload-artifact@'));
     expect(upload?.if).toBe('always()');
     expect(upload?.with?.path).toBe('e2e/reports/');
-    expect(config.test?.reporters).toContainEqual(['html', { outputDir: 'reports/html' }]);
+    expect(config.test?.reporters).toContainEqual([
+      'html',
+      { outputDir: expect.stringMatching(/\/e2e\/reports\/html$/) },
+    ]);
   });
 
   it('checks the cloudflared download against a pinned checksum', () => {

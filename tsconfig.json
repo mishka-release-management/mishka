@@ -16,6 +16,7 @@
     "e2e/scripts",
     "e2e/test",
     "e2e/*.config.ts",
+    "e2e/global-setup.ts",
     "*.config.ts"
   ]
 }

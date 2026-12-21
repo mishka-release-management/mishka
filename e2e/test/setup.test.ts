@@ -10,6 +10,7 @@ import {
   prepareSuite,
   resetSandbox,
 } from '../src/sandbox.js';
+import { preflight, PreflightError } from '../src/preflight.js';
 import { readSettings, REPO_ROOT, SERVICES } from '../src/settings.js';
 import { fakeClient, fakeFetch, fixture, type Recorded } from './fake.js';
 
@@ -162,5 +163,55 @@ describe('Local use', () => {
     expect(app.owned).toBe(false);
     await expect(app.start()).resolves.toBeUndefined();
     await expect(app.stop()).rejects.toThrow(/started by `up`/);
+  });
+});
+
+describe('Preflight', () => {
+  const env = { ...ENV, E2E_SANDBOX_SETUP_DIR: '/tools/sandbox-setup' };
+  const everything = () => true;
+
+  it('passes when the builds, the sandbox tool and cloudflared are there', async () => {
+    await expect(
+      preflight(env, { check: async () => true, exists: everything }),
+    ).resolves.toMatchObject({
+      org: 'mishka-demo',
+    });
+  });
+
+  it('fails the whole run at once, naming cloudflared and how to install it', async () => {
+    const run = preflight(env, {
+      check: async (command) => command !== 'cloudflared',
+      exists: everything,
+    });
+    await expect(run).rejects.toThrow(PreflightError);
+    await expect(
+      preflight(env, { check: async (command) => command !== 'cloudflared', exists: everything }),
+    ).rejects.toThrow(/brew install cloudflared/);
+  });
+
+  it('lists every problem together', async () => {
+    const error = (await preflight(env, { check: async () => false, exists: () => false }).then(
+      () => undefined,
+      (caught: unknown) => caught,
+    )) as Error;
+    expect(error.message).toMatch(/mishka CLI is not built/);
+    expect(error.message).toMatch(/No built sandbox tool at \/tools\/sandbox-setup/);
+    expect(error.message).toMatch(/cloudflared/);
+    expect(error.message).toMatch(/The App is not built/);
+  });
+
+  it('does not need cloudflared when attached to an App started by up', async () => {
+    await expect(
+      preflight({ ...env, E2E_APP: 'attach' }, { check: async () => false, exists: everything }),
+    ).resolves.toBeDefined();
+  });
+
+  it('Missing setting: reports the setting before checking anything else', async () => {
+    const check = async () => {
+      throw new Error('should not probe');
+    };
+    await expect(preflight({ ...env, E2E_ORG: '' }, { check, exists: everything })).rejects.toThrow(
+      /E2E_ORG/,
+    );
   });
 });

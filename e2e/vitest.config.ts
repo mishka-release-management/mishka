@@ -4,6 +4,13 @@ import { defineConfig } from 'vitest/config';
 
 const MINUTE = 60_000;
 
+/** Vitest's own hint gives a path relative to e2e/; this one works from anywhere. */
+const reportHint = {
+  onTestRunEnd() {
+    console.log('\nOpen the HTML report with: pnpm --filter @mishka-release/e2e report\n');
+  },
+};
+
 export default defineConfig({
   plugins: [
     quickpickle({
@@ -25,6 +32,7 @@ export default defineConfig({
   },
   test: {
     include: ['features/**/*.feature'],
+    globalSetup: ['global-setup.ts'],
     setupFiles: ['steps/index.ts'],
     // The suites share one sandbox org, so one feature runs at a time.
     fileParallelism: false,
@@ -33,7 +41,9 @@ export default defineConfig({
     // An HTML report in reports/html after every run; open it with `pnpm report`.
     reporters: [
       'default',
-      ['html', { outputDir: 'reports/html' }],
+      reportHint,
+      // Absolute, so the report lands in e2e/reports whatever the working directory.
+      ['html', { outputDir: fileURLToPath(new URL('reports/html', import.meta.url)) }],
       ...(process.env.CI ? (['junit'] as const) : []),
     ],
     outputFile: { junit: 'reports/junit.xml' },
