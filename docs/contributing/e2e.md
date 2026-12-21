@@ -85,7 +85,7 @@ The CI workflow runs one e2e run at a time, but it cannot see local runs. Say in
 |---|---|---|
 | `E2E_ORG` | yes | The sandbox org, `mishka-demo` |
 | `E2E_GH_TOKEN` | yes | Classic token of an org owner with `repo`, `workflow`, `admin:org` and `project` |
-| `E2E_SECOND_GH_TOKEN` | no | Token of a second org member with write access to `demo-meta`. Without it, B4, B5, B11 and E3 are skipped |
+| `E2E_SECOND_GH_TOKEN` | no | Token of a second org member with the Write role on `demo-meta`: a fine-grained token owned by the org, for `demo-meta` only, with Issues read and write (Metadata read comes with it). It ticks sign-off boxes and posts a comment. Without it, B4, B5, B11 and E3 are skipped |
 | `E2E_APP_ID` | yes | The mishka-demo App's ID |
 | `E2E_APP_SLUG` | yes | The App's slug, `mishka-mishka-demo`. The bot login is `<slug>[bot]` |
 | `E2E_APP_PRIVATE_KEY` | yes | The App's private key, newlines written as `\n` |
