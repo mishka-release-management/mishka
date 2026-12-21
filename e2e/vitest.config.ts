@@ -1,6 +1,7 @@
 import { fileURLToPath } from 'node:url';
 import { quickpickle } from 'quickpickle';
 import { defineConfig } from 'vitest/config';
+import { LiveReporter } from './src/live-reporter.js';
 
 const MINUTE = 60_000;
 
@@ -40,7 +41,9 @@ export default defineConfig({
     hookTimeout: 20 * MINUTE,
     // An HTML report in reports/html after every run; open it with `pnpm report`.
     reporters: [
+      // The summary waits for the end; LiveReporter prints each case and its error as it ends.
       'default',
+      new LiveReporter(),
       reportHint,
       // Absolute, so the report lands in e2e/reports whatever the working directory.
       ['html', { outputDir: fileURLToPath(new URL('reports/html', import.meta.url)) }],
